@@ -1,0 +1,62 @@
+// shared_pending.vein — one identity's pending writes are shared by every binding of it in the unit.
+//
+//   veinc run samples/shared_pending.vein --ticks 2
+//   bash tools/check-backend.sh          (the same program, emitted to C# and diffed against the above)
+//
+// A unit writes `a.Pos.x`, then reads the same identity again: through an SF that binds it, through a fn,
+// through a nested `target … on a`. Each must see the write — and a write made in the nested binding or the
+// SF must be what the outer binding reads afterwards, and contributed once (`hp folds sum` would count it
+// twice otherwise). The interpreter always did this (its bindings of one identity share a layer); compiled
+// code read the frame's start through any other binding, so the two runtimes landed a lunge's hit a frame
+// apart in VeinTera.
+
+bundle SharedPending by you {
+    need "Vein.Console"
+
+    shape $Pos { x: float = 0.0 }
+    shape $Life { hp: float folds sum, max: float = 100.0 }
+
+    fn xOf(e: Entity) return float {
+        var x = -1.0
+        target $Pos on e as p { x = p.Pos.x }
+        return x
+    }
+
+    SF peekAndPush(e: Entity) {
+        target $Pos on e as p {
+            do print("  the SF sees x \(p.Pos.x)")
+            p.Pos.x = p.Pos.x + 100.0
+        }
+        target $Life on e as l { l.Life.hp -= 1.0 }
+    }
+
+    shard Seed {
+        run once {
+            let e = spawn()
+            attach $Pos to e { }
+            attach $Life to e { hp: 50.0 }
+        }
+    }
+
+    shard Step {
+        each tick {
+            target $Pos $Life as a {
+                a.Pos.x = a.Pos.x + 1.0
+                a.Life.hp -= 10.0
+                do print("x \(a.Pos.x) after the step")
+                do print("  a fn sees x \(xOf(a))")
+                do peekAndPush(a)
+                do print("  after the SF: x \(a.Pos.x)")
+                target $Pos on a as again {
+                    do print("  a nested target sees x \(again.Pos.x)")
+                    again.Pos.x = again.Pos.x + 1000.0
+                }
+                do print("  after the nested target: x \(a.Pos.x)")
+            }
+        }
+    }
+
+    shard Report {
+        settled { target $Pos $Life as a { do print("committed: x \(a.Pos.x), hp \(a.Life.hp)") } }
+    }
+}

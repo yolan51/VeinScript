@@ -417,7 +417,62 @@ public sealed partial class Lower
         CheckRecordsInTypedFields(module);
         CheckStatesAsText(module);
         CheckPayloadWriters();
+        CheckCallerVars(module);
         return module;
+    }
+
+    /// The shard vars a bundle-level fn or SF names: a bare name that is no parameter, local or loop variable of
+    /// its own, and is some shard's var. An SF runs inline in its caller (RULES 20b), so such a name is the CALLING
+    /// shard's var — the C# backend emits these SFs into each shard that reaches them (CSharpBackend.FindShardSfs).
+    internal static HashSet<string> ShardVarsRead(IrFunction f, ISet<string> shardVars)
+    {
+        var own = new HashSet<string>(f.Params.Select(x => x.Name), StringComparer.Ordinal);
+        WalkBody(f.Body, (_, _) => { }, (st, _) =>
+        {
+            if (st is IrLet l) own.Add(l.Name);
+            if (st is IrLoop { Var: { } lv }) own.Add(lv);
+        });
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        WalkBody(f.Body, (e, _) => { if (e is IrLocalRef r && !own.Contains(r.Name) && shardVars.Contains(r.Name)) read.Add(r.Name); });
+        return read;
+    }
+
+    /// VS0412: an SF names a shard var, and is called from a shard that HAS no such var. It runs inline, so there
+    /// it reads nothing (empty, zero) in the interpreter, and compiled code cannot build that shard's copy. Found
+    /// while fixing VeinTera's VEIN_NOTES 4, whose SF was called from one shard only — which now compiles.
+    private void CheckCallerVars(IrModule module)
+    {
+        var all = module.Shards.SelectMany(s => s.State).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+        if (all.Count == 0) return;
+        var byName = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
+        var reads = module.Functions.ToDictionary(f => f.Name, f => ShardVarsRead(f, all), StringComparer.Ordinal);
+        var calls = module.Functions.ToDictionary(f => f.Name, f =>
+        {
+            var c = new HashSet<string>(StringComparer.Ordinal);
+            WalkBody(f.Body, (e, _) => { if (e is IrCall { Callee: IrLocalRef r } && byName.ContainsKey(r.Name)) c.Add(r.Name); });
+            return c;
+        }, StringComparer.Ordinal);
+        var said = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var shard in module.Shards)
+        {
+            var mine = shard.State.Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+            var todo = new Stack<string>();
+            foreach (var m in shard.Methods)
+                WalkBody(m.Body, (e, _) => { if (e is IrCall { Callee: IrLocalRef r } && byName.ContainsKey(r.Name)) todo.Push(r.Name); });
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            while (todo.Count > 0)
+            {
+                var name = todo.Pop();
+                if (!seen.Add(name)) continue;
+                foreach (var c in calls[name]) todo.Push(c);
+                foreach (var v in reads[name].Where(v => !mine.Contains(v)).OrderBy(v => v, StringComparer.Ordinal))
+                    if (said.Add(name + "|" + v))
+                        _diag.Warning("VS0412",
+                            $"'{name}' uses '{v}', a shard var, and shard {shard.Name} calls it without one: an SF runs in its " +
+                            $"caller, so there '{v}' is nothing. Give {shard.Name} a var '{v}', or pass the value in as a parameter.",
+                            new Lexing.SourceSpan(module.Name, 1, 1, 0));
+            }
+        }
     }
 
     /// The field types a record cannot honestly go into: it is not text, a number, a truth or an identity.

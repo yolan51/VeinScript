@@ -453,6 +453,61 @@ public sealed class VeinWorld
         else Of<T>().Add(entity, snapshot, current, Unit);
     }
 
+    // ---- lending: a unit's own writes, seen by the fn or SF it calls ------------------------------------------
+    //
+    // A binding works on its own copy of a component and contributes it when it ends. A fn or SF it calls that
+    // binds the SAME identity's component used to read the committed value, so `a.Pos.x = 5  do peek(a)` showed
+    // the old x in compiled code and the new one in the interpreter, whose bindings of one identity share their
+    // pending writes (EntityStore.Write). Now the caller LENDS its working copies for the call: the callee's
+    // bindings start from them (Bind) and hand their result back into them (Settle) instead of contributing, and
+    // the caller takes them back. Only calls into code that binds anything lend, so a `sin` costs nothing.
+    // Found by VeinTera (VEIN_NOTES 5).
+
+    public int LentCount => L.Lent.Count;
+
+    public void Lend<T>(int entity, T value) where T : struct, IVeinComponent<T> => L.Lent.Add((entity, typeof(T), value));
+
+    /// Lend inside an expression (a fn call): passes `mark` through, so the lends chain in one expression.
+    public int Lend<T>(int entity, T value, int mark) where T : struct, IVeinComponent<T>
+    {
+        L.Lent.Add((entity, typeof(T), value));
+        return mark;
+    }
+
+    /// What the callee left in the copy lent at `index`.
+    public T Lent<T>(int index) where T : struct, IVeinComponent<T> => (T)L.Lent[index].Value;
+
+    public void Unlend(int mark)
+    {
+        var lent = L.Lent;
+        lent.RemoveRange(mark, lent.Count - mark);
+    }
+
+    public TResult Unlend<TResult>(int mark, TResult result)
+    {
+        Unlend(mark);
+        return result;
+    }
+
+    /// A binding inside a fn or SF: the caller's working copy when it lent one, else the committed value.
+    public T Bind<T>(int entity) where T : struct, IVeinComponent<T>
+    {
+        var lent = L.Lent;
+        for (int i = lent.Count - 1; i >= 0; i--)
+            if (lent[i].Entity == entity && lent[i].Type == typeof(T)) return (T)lent[i].Value;
+        return Get<T>(entity);
+    }
+
+    /// The end of such a binding: back into the caller's copy when it lent one, else an ordinary contribution.
+    public void Settle<T>(int entity, T snapshot, T current) where T : struct, IVeinComponent<T>
+    {
+        var lent = L.Lent;
+        bool back = false;
+        for (int i = lent.Count - 1; i >= 0; i--)
+            if (lent[i].Entity == entity && lent[i].Type == typeof(T)) { lent[i] = (entity, typeof(T), current); back = true; }
+        if (!back) Contribute(entity, snapshot, current);
+    }
+
     // ---- trays (the multithreading plan, P2) ---------------------------------------------------------------
     //
     // With Threads above one, the units of a phase (or the handlers of one event) are cut into runs of
@@ -525,6 +580,8 @@ public sealed class VeinWorld
     {
         public Tray? Tray;
         public VeinUnit? Unit;
+        /// The working copies a unit has lent to the fn or SF it is calling (Lend): innermost last.
+        public readonly List<(int Entity, Type Type, object Value)> Lent = new();
         public long Line;
         public VeinSystem? Sender;
         public readonly Stack<VeinSystem?> OuterSystems = new();

@@ -48,6 +48,18 @@ public sealed partial class CSharpBackend : IVeinBackend
     private readonly HashSet<string> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IrFunction> _functionDecls = new(StringComparer.Ordinal);
 
+    /// ONE IDENTITY'S PENDING WRITES ARE SHARED BY ITS BINDINGS, as in the interpreter (EntityStore.Write):
+    /// `a.Pos.x = 5` then a nested `target $Pos on a`, or an SF that binds `a`, reads 5 — not the frame's start.
+    /// Each binding here works on a struct copy, so:
+    ///   - a nested binding of the same identity and component, in the same method, is a `ref` to the outer copy;
+    ///   - a call into a fn or SF that binds anything LENDS the open copies (VeinWorld.Lend) for its duration,
+    ///     and the callee's bindings start from them and hand their result back (VeinWorld.Bind / Settle).
+    /// `_open` is the bindings open in the method being emitted, outermost first; `_binders` the fns and SFs that
+    /// bind a component, themselves or through a call. Found by VeinTera (its VEIN_NOTES 5).
+    private readonly List<(string Ent, string Comp, string Local)> _open = new();
+    private readonly HashSet<string> _binders = new(StringComparer.Ordinal);
+    private bool _inFns;
+
     /// The C# type of each shard var and of each local, by C# name — what CsOf answers for a name. A value
     /// with no static type (a `fromJson` record, a list element, a `dictionary` parameter) is `object`.
     private readonly Dictionary<string, string> _fieldCs = new(StringComparer.Ordinal);
@@ -139,6 +151,61 @@ public sealed partial class CSharpBackend : IVeinBackend
     private static string SelfLocal(string bind, string comp) => $"{Ident(bind)}_{Ident(comp)}";
     private static string Snap(string bind, string comp) => $"__snap_{Ident(bind)}_{Ident(comp)}";
 
+    /// The fns and SFs (module and shard-own) that bind a component, directly or through a call to one.
+    private void FindBinders()
+    {
+        _binders.Clear();
+        var callees = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var (name, f) in _functionDecls)
+        {
+            var called = callees[name] = new HashSet<string>(StringComparer.Ordinal);
+            WalkIr(f.Body, n =>
+            {
+                if (n is IrLoop { Query.Components.Count: > 0 }) _binders.Add(name);
+                if (n is IrCall { Callee: IrLocalRef r } && _functionDecls.ContainsKey(r.Name)) called.Add(r.Name);
+            });
+        }
+        for (bool grew = true; grew;)
+        {
+            grew = false;
+            foreach (var (name, called) in callees)
+                if (!_binders.Contains(name) && called.Any(_binders.Contains)) grew = _binders.Add(name);
+        }
+    }
+
+    /// Every IR node under `node`, by reflection over the records' properties: the IR is a tree of records in
+    /// one namespace, and a walker per node type would have to learn every new one.
+    private static void WalkIr(object? node, Action<object> visit)
+    {
+        switch (node)
+        {
+            case null or string: return;
+            case System.Collections.IEnumerable items:
+                foreach (var item in items) WalkIr(item, visit);
+                return;
+        }
+        var type = node.GetType();
+        if (type.Namespace != typeof(IrStmt).Namespace || type.IsEnum || type.IsPrimitive) return;
+        if (node is IrStmt or IrExpr) visit(node);
+        foreach (var p in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            if (p.GetIndexParameters().Length == 0 && !p.PropertyType.IsPrimitive && p.PropertyType != typeof(string))
+                WalkIr(p.GetValue(node), visit);
+    }
+
+    /// A call to a fn that binds, from inside open bindings: their copies lent for the call, in one expression.
+    private string LendAround(string name, string call)
+    {
+        if (_open.Count == 0 || !_binders.Contains(name)) return call;
+        string chain = "World.LentCount";
+        foreach (var o in _open) chain = $"World.Lend({o.Ent}, {o.Local}, {chain})";
+        return $"World.Unlend({chain}, {call})";
+    }
+
+    private string Lent(string name, string call) => ReturnsNothing(name) ? call : LendAround(name, call);
+
+    private bool ReturnsNothing(string name) =>
+        _functionDecls.TryGetValue(name, out var f) && Cs(f.Return) == "void";
+
     /// Set when an `ordered by` block is emitted, so the comparer class is appended to the file. It is
     /// emitted INTO the generated file rather than taken from the runtime, so the ordering semantics
     /// travel with the code that depends on them.
@@ -167,6 +234,8 @@ public sealed partial class CSharpBackend : IVeinBackend
         foreach (var s in module.Shards)
             foreach (var m in s.Methods.Where(m => m.Attrs.All(a => a.Name is not ("schedule" or "hear"))))
                 _functionDecls.TryAdd(m.Name, m);
+        FindBinders();
+        FindShardSfs(module);
         foreach (var t in module.Types)
             if (t.Kind == IrTypeKind.Component) { _components.Add(t.Name); _componentTypes[t.Name] = t; }
             // AN IMPORTED EVENT IS EMITTED UNLESS ITS MEANING IS TRANSPORT.
@@ -754,14 +823,16 @@ public sealed partial class CSharpBackend : IVeinBackend
         // assembly, so this static belongs to exactly one game.
         sb.AppendLine("    public static VeinWorld World = null!;");
         sb.AppendLine();
-        foreach (var f in module.Functions)
+        foreach (var f in module.Functions.Where(f => !_inShard.Contains(f.Name)))
         {
             _bound.Clear();
             ResetLocals();
             foreach (var p in f.Params) _bound.Add(p.Name);
             sb.AppendLine($"    public static {Decl(Cs(f.Return))} {Ident(f.Name)}({Params(f)})");
             _currentReturn = f.Return;
+            _inFns = true;
             EmitBlock(sb, f.Body, 1);
+            _inFns = false;
             _currentReturn = null;
             sb.AppendLine();
         }
@@ -948,7 +1019,9 @@ public sealed partial class CSharpBackend : IVeinBackend
                 foreach (var p in m.Params) _bound.Add(p.Name);
                 sb.AppendLine($"    private {Decl(Cs(m.Return))} {Ident(m.Name)}({Params(m)})");
                 _currentReturn = m.Return;
+                _inFns = true;
                 EmitBlock(sb, m.Body, 1);
+                _inFns = false;
                 _currentReturn = null;
                 continue;
             }
@@ -1029,8 +1102,69 @@ public sealed partial class CSharpBackend : IVeinBackend
             sb.AppendLine("    }");
         }
 
+        // The module SFs and fns that use a shard's vars, as this shard's own methods (FindShardSfs).
+        foreach (var f in _module!.Functions.Where(f => ReachedFrom(shard).Contains(f.Name)))
+        {
+            _bound.Clear();
+            ResetLocals();
+            foreach (var p in f.Params) _bound.Add(p.Name);
+            sb.AppendLine();
+            sb.AppendLine($"    private {Decl(Cs(f.Return))} {Ident(f.Name)}({Params(f)})");
+            _currentReturn = f.Return;
+            _inFns = true;
+            EmitBlock(sb, f.Body, 1);
+            _inFns = false;
+            _currentReturn = null;
+        }
+
         sb.AppendLine("}");
         sb.AppendLine();
+    }
+
+    /// AN SF RUNS INLINE, IN ITS CALLER (RULES 20b) — so one that names a shard's var reads and writes the calling
+    /// shard's. Emitted once as a static method, it had no shard: CS0103, and the game silently fell back to the
+    /// interpreter (a test project's `SF attack() { slimeHp = slimeHp - dmg }`; VeinTera's sweep). Such a fn or
+    /// SF, and every one that calls it, is emitted INTO each shard that reaches it, as an instance method, where
+    /// the var is a field. `_inShard` is that set; Lower.ShardVarsRead decides "names a shard's var".
+    private readonly HashSet<string> _inShard = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _moduleCallees = new(StringComparer.Ordinal);
+    private IrModule? _module;
+
+    private void FindShardSfs(IrModule module)
+    {
+        _module = module;
+        _inShard.Clear();
+        _moduleCallees.Clear();
+        var vars = module.Shards.SelectMany(s => s.State).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+        var names = module.Functions.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var f in module.Functions)
+        {
+            var called = _moduleCallees[f.Name] = new HashSet<string>(StringComparer.Ordinal);
+            WalkIr(f.Body, n => { if (n is IrCall { Callee: IrLocalRef r } && names.Contains(r.Name)) called.Add(r.Name); });
+            if (vars.Count > 0 && Lower.ShardVarsRead(f, vars).Count > 0) _inShard.Add(f.Name);
+        }
+        for (bool grew = true; grew;)
+        {
+            grew = false;
+            foreach (var (name, called) in _moduleCallees)
+                if (!_inShard.Contains(name) && called.Any(_inShard.Contains)) grew = _inShard.Add(name);
+        }
+    }
+
+    /// The in-shard fns and SFs `shard` calls, directly or through each other.
+    private HashSet<string> ReachedFrom(IrShard shard)
+    {
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        var todo = new Stack<string>();
+        foreach (var m in shard.Methods)
+            WalkIr(m.Body, n => { if (n is IrCall { Callee: IrLocalRef r } && _inShard.Contains(r.Name)) todo.Push(r.Name); });
+        while (todo.Count > 0)
+        {
+            var name = todo.Pop();
+            if (!reached.Add(name)) continue;
+            foreach (var c in _moduleCallees.GetValueOrDefault(name) ?? new()) if (_inShard.Contains(c)) todo.Push(c);
+        }
+        return reached;
     }
 
     /// The C# condition for an `audience` (D19), over `__f`, the payload's `from` — Interp.AudiencePermits line
@@ -1270,6 +1404,19 @@ public sealed partial class CSharpBackend : IVeinBackend
                 sb.AppendLine(pad + "}");
                 break;
             }
+
+            // `do sf(…)` from inside bindings, where the SF binds too: lend the open copies, call, take them back.
+            case IrExprStmt { Expr: IrCall { Callee: IrLocalRef sf } } es when _open.Count > 0 && _binders.Contains(sf.Name) && ReturnsNothing(sf.Name):
+                {
+                    string mark = "__lent" + _localSerial++;
+                    sb.AppendLine($"{pad}int {mark} = World.LentCount;");
+                    foreach (var o in _open) sb.AppendLine($"{pad}World.Lend({o.Ent}, {o.Local});");
+                    sb.AppendLine($"{pad}{Expr(es.Expr)};");
+                    for (int i = 0; i < _open.Count; i++)
+                        sb.AppendLine($"{pad}{_open[i].Local} = World.Lent<{_open[i].Comp}>({mark} + {i});");
+                    sb.AppendLine($"{pad}World.Unlend({mark});");
+                    break;
+                }
 
             case IrExprStmt es:
                 {
@@ -1537,11 +1684,39 @@ public sealed partial class CSharpBackend : IVeinBackend
         // Two struct copies per component, both free. `Get` returns by value, and assigning it again gives
         // the working copy — so an activation reads its own pending writes while every other unit still
         // sees the committed value, with no allocation anywhere in the loop.
-        foreach (var c in comps)
+        // Inside a fn or SF the copy may be one the caller lent (Bind), and goes back to it (Settle).
+        string fetch = _inFns ? "Bind" : "Get";
+        string settle = _inFns ? "Settle" : "Contribute";
+        // An enclosing binding of the same component, in this method, may be the SAME identity: then this one is
+        // a `ref` to that copy, so each sees the other's writes and only the outer one contributes.
+        var aliased = new Dictionary<string, string>(StringComparer.Ordinal);   // component -> "this entity is an outer one"
+        void Declare(string c, bool guarded)
         {
-            sb.AppendLine($"{pad}    var {Snap(bind, c)} = World.Get<{c}>({entVar});");
-            sb.AppendLine($"{pad}    var {SelfLocal(bind, c)} = {Snap(bind, c)};");
+            string read = guarded ? $"(World.Has<{c}>({entVar}) ? World.{fetch}<{c}>({entVar}) : default({c}))" : $"World.{fetch}<{c}>({entVar})";
+            var outer = _open.Where(o => o.Comp == c).ToList();
+            if (outer.Count == 0)
+            {
+                sb.AppendLine($"{pad}    var {Snap(bind, c)} = {read};");
+                sb.AppendLine($"{pad}    var {SelfLocal(bind, c)} = {Snap(bind, c)};");
+                return;
+            }
+            string same = string.Join(" || ", outer.Select(o => $"{entVar} == {o.Ent}"));
+            string own = $"__own_{Ident(bind)}_{Ident(c)}";
+            string target = $"ref {own}";
+            foreach (var o in outer) target = $"ref ({entVar} == {o.Ent} ? ref {o.Local} : {target})";
+            sb.AppendLine($"{pad}    var {own} = ({same}) ? default({c}) : {read};");
+            sb.AppendLine($"{pad}    ref {c} {SelfLocal(bind, c)} = {target};");
+            sb.AppendLine($"{pad}    var {Snap(bind, c)} = {SelfLocal(bind, c)};");
+            aliased[c] = same;
         }
+        void Close(string c, bool guarded)
+        {
+            string give = $"World.{settle}({entVar}, {Snap(bind, c)}, {SelfLocal(bind, c)});";
+            string when = (aliased.TryGetValue(c, out var same) ? $"!({same})" : "")
+                        + (guarded ? (aliased.ContainsKey(c) ? " && " : "") + $"World.Has<{c}>({entVar})" : "");
+            sb.AppendLine(when.Length == 0 ? $"{pad}    {give}" : $"{pad}    if ({when}) {give}");
+        }
+        foreach (var c in comps) Declare(c, guarded: false);
 
         // A body may read a component the query did NOT name — `target $Style #Panel as p` whose body
         // says `p.Layout.column`. The interpreter allows it: a binding is an entity, and any component
@@ -1561,20 +1736,17 @@ public sealed partial class CSharpBackend : IVeinBackend
                          .Where(c => !comps.Contains(c))
                          .Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
 
-        foreach (var c in extra)
-        {
-            sb.AppendLine($"{pad}    var {Snap(bind, c)} = World.Has<{c}>({entVar}) ? World.Get<{c}>({entVar}) : default({c});");
-            sb.AppendLine($"{pad}    var {SelfLocal(bind, c)} = {Snap(bind, c)};");
-        }
+        foreach (var c in extra) Declare(c, guarded: true);
 
+        int openedAt = _open.Count;
+        foreach (var c in comps.Concat(extra)) _open.Add((entVar, c, SelfLocal(bind, c)));
         foreach (var s in loop.Body.Statements) EmitStmt(sb, s, depth + 1);
+        _open.RemoveRange(openedAt, _open.Count - openedAt);
 
         // Every component the query bound is contributed, so a fold on any of them reconciles — writing
         // back only the first would silently drop writes to the others.
-        foreach (var c in comps)
-            sb.AppendLine($"{pad}    World.Contribute({entVar}, {Snap(bind, c)}, {SelfLocal(bind, c)});");
-        foreach (var c in extra)
-            sb.AppendLine($"{pad}    if (World.Has<{c}>({entVar})) World.Contribute({entVar}, {Snap(bind, c)}, {SelfLocal(bind, c)});");
+        foreach (var c in comps) Close(c, guarded: false);
+        foreach (var c in extra) Close(c, guarded: true);
         sb.AppendLine(pad + "}");
 
         _entityVar = prevEnt;
@@ -1726,10 +1898,12 @@ public sealed partial class CSharpBackend : IVeinBackend
             => UnimplementedPrebuilt(np.Name, nc),
 
         // A module function is qualified; anything else is emitted as written.
+        // A call that returns a value lends the open copies inside the expression; an SF (no value) is a
+        // statement, and lends around it there (EmitStmt, IrExprStmt).
         IrCall { Callee: IrLocalRef fnRef } fc when _functions.Contains(fnRef.Name)
-            => $"Fns.{Ident(fnRef.Name)}({string.Join(", ", fc.Args.Select((a, i) => Argument(fnRef.Name, i, a)))})",
+            => Lent(fnRef.Name, $"{(_inShard.Contains(fnRef.Name) ? "" : "Fns.")}{Ident(fnRef.Name)}({string.Join(", ", fc.Args.Select((a, i) => Argument(fnRef.Name, i, a)))})"),
         IrCall { Callee: IrLocalRef own } oc when _functionDecls.ContainsKey(own.Name)
-            => $"{Expr(oc.Callee)}({string.Join(", ", oc.Args.Select((a, i) => Argument(own.Name, i, a)))})",
+            => Lent(own.Name, $"{Expr(oc.Callee)}({string.Join(", ", oc.Args.Select((a, i) => Argument(own.Name, i, a)))})"),
         IrCall c => $"{Expr(c.Callee)}({string.Join(", ", c.Args.Select(Expr))})",
         IrList l => ListLiteral(l),
         // D23's way out writes through the weave reader's formats, which only the interpreter has — said, like `weave`.

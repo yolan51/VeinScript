@@ -41,6 +41,9 @@ public static class DiagnosticGuide
         new("VS0411", "The other half of VS0220: the same thing under another name. `$Position2d` is a new component nothing reads — hosts, collision and Coop look for `$Position` — so the identity silently does not draw, move or sync. Fires only for a standard name plus copy words (`My`, `Data`, `Component`, `2d`, `3D` …), so `$Player` and `$PoolSize` are left alone. A warning: rename it to say what is different if it truly is.",
             "docs/VOCABULARY.md — lookalike names"),
 
+        new("VS0412", "An SF runs in its caller (rule 20b), so a shard var it names is the CALLING shard's — both runtimes compile it into each shard that calls it. A shard that calls it WITHOUT that var reads nothing there, and its compiled copy cannot build. A warning: give that shard the var, or pass the value as a parameter.",
+            "docs/RULES.md — rule 20b, an SF runs inline"),
+
         new("VS0332", "Unifying by bare name is deliberate — it is how a capability bundle sees the principal's data (rule 15b). Unifying two declarations that DISAGREE is a name clash wearing that feature's costume: one bundle would silently win by module order, and the other's shards would read fields the component does not have. So the app does not link.",
             "docs/RULES.md §252"),
 

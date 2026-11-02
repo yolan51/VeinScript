@@ -1,0 +1,47 @@
+// sf_shard_vars.vein — an SF runs in its caller, so a shard var it names is the CALLING shard's.
+//
+//   veinc run samples/sf_shard_vars.vein --ticks 3
+//   bash tools/check-backend.sh          (the same program, emitted to C# and diffed against the above)
+//
+// `bump` and `report` are bundle-level SFs that name `tally` and `label`, which no SF declares: each runs inside
+// the shard that calls it (RULES 20b), so Apples' call changes Apples' tally and Pears' call changes Pears'.
+// `twice` names no var itself, but calls `bump`, so it runs in its caller too.
+//
+// The interpreter always did this. Compiled code emitted every SF once, as a static method with no shard to
+// find `tally` in: the program did not build and ran interpreted instead, silently. Now such an SF is emitted
+// into each shard that reaches it. (A shard that calls one without having the var gets VS0412.)
+
+bundle SfShardVars by you {
+    need "Vein.Console"
+
+    SF bump(step: int) {
+        tally = tally + step
+    }
+
+    SF twice() {
+        do bump(1)
+        do bump(1)
+    }
+
+    SF report() {
+        do print("\(label): \(tally)")
+    }
+
+    shard Apples {
+        var tally: int = 0
+        var label: string = "apples"
+        each tick {
+            do bump(10)
+            do report()
+        }
+    }
+
+    shard Pears {
+        var tally: int = 100
+        var label: string = "pears"
+        each tick {
+            do twice()
+            do report()
+        }
+    }
+}

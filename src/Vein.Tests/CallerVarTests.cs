@@ -1,0 +1,50 @@
+using Vein.Compiler.Backends;
+using Vein.Compiler.Diagnostics;
+using Vein.Compiler.Service;
+using Xunit;
+
+namespace Vein.Tests;
+
+/// An SF runs in its caller (RULES 20b), so a shard var it names is the calling shard's — in both runtimes now.
+/// Compiled code emitted every SF as one static method with no shard, so such a program did not build and
+/// silently ran interpreted (VeinTera, VEIN_NOTES 4). VS0412 is left for the case that cannot work anywhere:
+/// a shard calling it without having the var. samples/sf_shard_vars.vein is the program, in check-backend.
+public class CallerVarTests
+{
+    private const string Head = "bundle T by me {\n  need \"Vein.Console\"\n";
+
+    private static IReadOnlyList<Diagnostic> Check(string body) =>
+        new VeinCompilerService().Compile(new CompileRequest("t.vein", Head + body + "\n}")).Diagnostics;
+
+    [Fact]
+    public void An_SF_using_its_callers_var_is_fine_and_compiles_into_that_shard()
+    {
+        const string body =
+            "  SF show() { do print(\"\" + spread) }\n" +
+            "  shard Timeline { var spread: float = 0.1  run once { do show() } }";
+        Assert.DoesNotContain(Check(body), x => x.Code == "VS0412");
+
+        var r = new VeinCompilerService().Compile(new CompileRequest("t.vein", Head + body + "\n}"));
+        string cs = new CSharpBackend().Emit(r.Modules[0]).Files[0].Contents;
+        Assert.Contains("private void show()", cs);           // an instance method of the shard, where spread is a field
+        Assert.DoesNotContain("public static void show()", cs);
+    }
+
+    [Fact]
+    public void A_shard_calling_it_without_the_var_is_warned()
+    {
+        var d = Assert.Single(Check(
+            "  SF show() { do print(\"\" + spread) }\n" +
+            "  shard Timeline { var spread: float = 0.1  run once { do show() } }\n" +
+            "  shard Other { run once { do show() } }"), x => x.Code == "VS0412");
+        Assert.Equal(Severity.Warning, d.Severity);
+        Assert.Contains("'show' uses 'spread', a shard var, and shard Other calls it without one", d.Message);
+    }
+
+    [Fact]
+    public void A_parameter_or_local_of_that_name_is_its_own() =>
+        Assert.DoesNotContain(Check(
+            "  SF show(spread: float) { let rate = spread * 2.0  do print(\"\" + rate) }\n" +
+            "  shard Timeline { var spread: float = 0.1  var rate: float = 1.0  run once { do show(spread) } }\n" +
+            "  shard Other { run once { do show(1.0) } }"), x => x.Code == "VS0412");
+}

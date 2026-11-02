@@ -127,4 +127,23 @@ public class WriteClashTests : IDisposable
         Assert.Contains("Alpha.Mine and Beta.Theirs", d.Message);
         Assert.Contains("in different bundles", d.Message);
     }
+
+    // A write that leaves the field as its unit found it is no write, so it cannot win over a shard that changed
+    // the field: Hold, declared LAST, writes back what it read. It used to land last and undo Turn — in the
+    // interpreter only, so the runtimes disagreed (VeinTera, samples/unchanged_write.vein).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_unchanged_write_does_not_undo_a_change_in_the_same_phase(bool holdLast)
+    {
+        string hold = "  shard Hold { each tick { target $Dial as d { d.Dial.angle = d.Dial.angle - 0.0 } } }\n";
+        string turn = "  shard Turn { each tick { target $Dial as d { d.Dial.angle = d.Dial.angle + 10.0 } } }\n";
+        var output = Run(
+            "  shape $Dial { angle: float = 0.0 }\n" +
+            "  shard Seed { run once { let d = spawn()  attach $Dial to d { } } }\n" +
+            (holdLast ? turn + hold : hold + turn) +
+            "  shard Show { settled { target $Dial as d { " + P("\"angle \" + d.Dial.angle") + " } } }", ticks: 2);
+
+        Assert.Equal(new[] { "angle 10", "angle 20" }, output);
+    }
 }

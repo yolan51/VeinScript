@@ -233,6 +233,13 @@ snapshot. Reading `hp` during the tick sees an unreconciled value — death chec
 A field WITHOUT a fold keeps one writer's value, chosen by the order the shards run in: two shards setting it to
 different values on one identity in one phase is said at the commit (`has no fold and was written as … in one
 phase`), once a run, on both runtimes. Writes of one shard, of the same value, or to different identities are fine.
+A write that leaves the field as the unit found it (`yaw = yaw - 0 * turn`) is NO write: it never undoes another
+shard's change (`samples/unchanged_write.vein`).
+
+**One identity's pending writes are shared by all its bindings in a unit**: write `a.Pos.x`, then a nested
+`target $Pos on a`, a fn or an SF that binds `a` reads the new value, and what they write is what `a` reads after
+them — contributed once, so a `folds sum` is not counted twice (`samples/shared_pending.vein`). Other identities
+written earlier in the same loop still read their committed value: a contribution lands at the commit.
 
 **13b. `folds` ACCUMULATES across ticks — it does not recompute.** A `folds sum` field keeps its value
 and each tick's contributions land on top: a per-tick "count my children" reads 2, then 4, then 6.
@@ -660,6 +667,11 @@ whose `bring`s land where you called it and one whose fragments arrive after eve
 `do navBar(r.path)` in `samples/web_app` is an SF for exactly this reason — plus a shard on `hear @Request`
 would emit for EVERY path, and an unrouted path emitting no `@Html` is how the view tells a 404 from a
 page. A builder cannot hold statements at all, so it can never run a query.
+
+**Inline means in its caller's SHARD too:** a bundle-level SF that names a var it does not declare (`SF attack() {
+slimeHp = slimeHp - dmg }`) reads and writes the calling shard's var, on both runtimes. Compiled code emits such
+an SF into each shard that reaches it (`samples/sf_shard_vars.vein`); before 2026-11-02 it could not, and the game
+silently ran interpreted. A shard calling it WITHOUT that var is **VS0412**: there it reads nothing.
 
 **20c. An SF is called `do name(…)`; an fn is called bare.** `do attack()` changes the world, `roll(1, 6)`
 cannot, and the call says which (SYNTAX-DECISIONS D15). Qualified, the `do` goes in front of the whole

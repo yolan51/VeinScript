@@ -323,8 +323,11 @@ public sealed class EntityStore
         // Into the layer of the activation that OWNS this identity: `a.Fighter.ready = …` inside an inner query
         // is the outer binding's write, and the outer query reads it back after the inner one ends — as compiled
         // code does, where each binding writes its own copy. Any other identity's write is the innermost's.
+        // The OUTERMOST binding of the identity, not the innermost: a nested `target … on a`, or an SF binding `a`,
+        // is a binding of the same identity too, and writing into its own layer contributed its value separately —
+        // the outer binding's contribution then landed over it, and the inner write was lost (shared_pending.vein).
         int owner = _layers.Count - 1;
-        for (int i = _layers.Count - 1; i >= 0; i--)
+        for (int i = 0; i < _layers.Count; i++)
             if (_layers[i].Entity == entity) { owner = i; break; }
         var (_, pending, snapshots) = _layers[owner];
         if (!snapshots.ContainsKey(cell)) snapshots[cell] = Read(entity, shape, field);
@@ -363,6 +366,10 @@ public sealed class EntityStore
             var ordered = group.OrderBy(c => c.Order).ToList();
             var fold = ordered[0].Fold;
 
+            // A write that left the field as its unit found it is no write: `yaw = yaw - 0 * turn` in one shard
+            // used to land last and wipe another shard's real turn, so the answer depended on declaration order —
+            // and disagreed with compiled code, which keeps only the copies that changed (VeinTera, VEIN_NOTES 2).
+            var changed = ordered.Where(c => c.Changed).ToList();
             object? result = fold switch
             {
                 FoldReducer.Sum => ordered.Aggregate(Committed(cell), (acc, c) => Add(acc, c.Value)),
@@ -370,8 +377,8 @@ public sealed class EntityStore
                 FoldReducer.Max => ordered.Select(c => c.Value).Aggregate((a, b) => Compare(a, b) >= 0 ? a : b),
                 FoldReducer.All => ordered.All(c => Truthy(c.Value)),
                 FoldReducer.Any => ordered.Any(c => Truthy(c.Value)),
-                FoldReducer.First => ordered[0].Value,
-                _ => ordered[^1].Value,          // Replace, and an unfolded field: last writer wins
+                FoldReducer.First => (changed.Count > 0 ? changed[0] : ordered[0]).Value,
+                _ => (changed.Count > 0 ? changed[^1] : ordered[^1]).Value,   // Replace, and an unfolded field: last writer wins
             };
             if (fold is null or FoldReducer.Replace or FoldReducer.First && ordered.Count > 1) FindClash(cell, ordered);
 

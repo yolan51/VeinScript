@@ -1,0 +1,52 @@
+// unchanged_write.vein — a write that leaves a field as it found it is no write.
+//
+//   veinc run samples/unchanged_write.vein --ticks 3
+//   bash tools/check-backend.sh          (the same program, emitted to C# and diffed against the above)
+//
+// Two shards write `$Dial.angle` in the same frame. One turns it (`Turn`); the other writes back what it read
+// (`Hold`, a camera's "turn by the stick" with the stick at rest: `angle = angle - 0 * speed`). The turn must
+// win whichever shard runs last — an unfolded field takes the last writer that CHANGED it (RULES 13).
+//
+// It used to depend on order in the interpreter: with `Hold` declared after `Turn`, its unchanged write landed
+// last and the turn was lost, while compiled code (which keeps only the copies that changed) kept it. Found by
+// VeinTera, whose sim turned the camera and saw it snap back. Both orders are below: `$Dial` with Turn first,
+// `$Gauge` with Hold first.
+
+bundle UnchangedWrite by you {
+    need "Vein.Console"
+
+    shape $Dial { angle: float = 0.0 }
+    shape $Gauge { angle: float = 0.0 }
+
+    shard Seed {
+        run once {
+            let d = spawn()
+            attach $Dial to d { }
+            let g = spawn()
+            attach $Gauge to g { }
+        }
+    }
+
+    // Holds the gauge — declared before its turner.
+    shard HoldGauge {
+        each tick { target $Gauge as g { g.Gauge.angle = g.Gauge.angle - 0.0 } }
+    }
+
+    shard Turn {
+        each tick {
+            target $Dial as d { d.Dial.angle = d.Dial.angle + 10.0 }
+            target $Gauge as g { g.Gauge.angle = g.Gauge.angle + 10.0 }
+        }
+    }
+
+    // Holds the dial — declared after its turner, so its write is the last one.
+    shard HoldDial {
+        each tick { target $Dial as d { d.Dial.angle = d.Dial.angle - 0.0 } }
+    }
+
+    shard Report {
+        settled {
+            target $Dial as d { target $Gauge as g { do print("dial \(d.Dial.angle), gauge \(g.Gauge.angle)") } }
+        }
+    }
+}
