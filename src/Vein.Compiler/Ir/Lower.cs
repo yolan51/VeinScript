@@ -418,6 +418,7 @@ public sealed partial class Lower
         CheckStatesAsText(module);
         CheckPayloadWriters();
         CheckCallerVars(module);
+        CheckOtherShardsVars(module);
         return module;
     }
 
@@ -471,6 +472,43 @@ public sealed partial class Lower
                             $"'{name}' uses '{v}', a shard var, and shard {shard.Name} calls it without one: an SF runs in its " +
                             $"caller, so there '{v}' is nothing. Give {shard.Name} a var '{v}', or pass the value in as a parameter.",
                             new Lexing.SourceSpan(module.Name, 1, 1, 0));
+            }
+        }
+    }
+
+    /// VS0413: a shard names ANOTHER shard's var. A shard's vars are its own — there is no shared or static var
+    /// between shards — so `shard C { … gold … }` beside `shard A { var gold … }` read nothing (empty, zero) in the
+    /// interpreter, without a word, and compiled code could not build it. Found answering "are shard vars shared?".
+    private void CheckOtherShardsVars(IrModule module)
+    {
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var sh in module.Shards)
+            foreach (var v in sh.State) owners.TryAdd(v.Name, sh.Name);
+        if (owners.Count == 0) return;
+        var functions = module.Functions.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var shard in module.Shards)
+        {
+            var mine = shard.State.Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+            var said = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var m in shard.Methods)
+            {
+                var own = new HashSet<string>(mine, StringComparer.Ordinal);
+                foreach (var p in m.Params) own.Add(p.Name);
+                WalkBody(m.Body, (_, _) => { }, (st, _) =>
+                {
+                    if (st is IrLet l) own.Add(l.Name);
+                    if (st is IrLoop { Var: { } lv }) own.Add(lv);
+                });
+                WalkBody(m.Body, (e, at) =>
+                {
+                    if (e is IrLocalRef r && !own.Contains(r.Name) && !functions.Contains(r.Name)
+                        && owners.TryGetValue(r.Name, out var other) && said.Add(r.Name))
+                        _diag.Warning("VS0413",
+                            $"'{r.Name}' is a var of shard {other}, not of {shard.Name}: a shard's vars are its own, so here it " +
+                            $"reads nothing. Give {shard.Name} its own var, put the value on an identity ($Shape) or in an event, " +
+                            $"or make it a setting and read it as !{other}.{r.Name}.",
+                            at is null ? new Lexing.SourceSpan(module.Name, 1, 1, 0) : new Lexing.SourceSpan(at.File, (int)at.Line, 1, 0));
+                });
             }
         }
     }

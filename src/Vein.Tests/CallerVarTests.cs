@@ -47,4 +47,15 @@ public class CallerVarTests
             "  SF show(spread: float) { let rate = spread * 2.0  do print(\"\" + rate) }\n" +
             "  shard Timeline { var spread: float = 0.1  var rate: float = 1.0  run once { do show(spread) } }\n" +
             "  shard Other { run once { do show(1.0) } }"), x => x.Code == "VS0412");
+
+    // A shard's vars are its own: another shard naming one read nothing, silently (VS0413).
+    [Fact]
+    public void A_shard_naming_another_shards_var_is_warned()
+    {
+        var found = Check(
+            "  shard A { var gold: int = 5  run once { gold = gold + 1 } }\n" +
+            "  shard C { run once { do print(\"\" + gold) } }").Where(x => x.Code == "VS0413").ToList();
+        var d = Assert.Single(found);
+        Assert.Contains("'gold' is a var of shard A, not of C", d.Message);
+    }
 }

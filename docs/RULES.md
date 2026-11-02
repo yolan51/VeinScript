@@ -674,6 +674,8 @@ page. A builder cannot hold statements at all, so it can never run a query.
 slimeHp = slimeHp - dmg }`) reads and writes the calling shard's var, on both runtimes. Compiled code emits such
 an SF into each shard that reaches it (`samples/sf_shard_vars.vein`); before 2026-11-02 it could not, and the game
 silently ran interpreted. A shard calling it WITHOUT that var is **VS0412**: there it reads nothing.
+And a shard's vars are its OWN — nothing is shared or static between shards: another shard naming one reads
+nothing (**VS0413**). Share through data (a `$Shape` on an identity, an event) or a setting read as `!Shard.name`.
 
 **20c. An SF is called `do name(…)`; an fn is called bare.** `do attack()` changes the world, `roll(1, 6)`
 cannot, and the call says which (SYNTAX-DECISIONS D15). Qualified, the `do` goes in front of the whole

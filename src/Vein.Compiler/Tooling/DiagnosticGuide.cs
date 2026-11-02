@@ -44,6 +44,9 @@ public static class DiagnosticGuide
         new("VS0412", "An SF runs in its caller (rule 20b), so a shard var it names is the CALLING shard's — both runtimes compile it into each shard that calls it. A shard that calls it WITHOUT that var reads nothing there, and its compiled copy cannot build. A warning: give that shard the var, or pass the value as a parameter.",
             "docs/RULES.md — rule 20b, an SF runs inline"),
 
+        new("VS0413", "A shard's vars are its own: nothing is shared or static between shards. Another shard naming one read nothing (empty, zero) in the interpreter, without a word, and compiled code could not build it. Share through data instead: a $Shape on an identity, an event, or a tune setting read as !Shard.name.",
+            "docs/RULES.md — rule 18e, settings"),
+
         new("VS0332", "Unifying by bare name is deliberate — it is how a capability bundle sees the principal's data (rule 15b). Unifying two declarations that DISAGREE is a name clash wearing that feature's costume: one bundle would silently win by module order, and the other's shards would read fields the component does not have. So the app does not link.",
             "docs/RULES.md §252"),
 
