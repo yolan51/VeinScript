@@ -42,8 +42,10 @@ bundle Graphics by Vein {
         // An identity carrying `$Animation` asks its host to play the clip called `name` on whatever the
         // identity shows (a `$Model`, or an animated `$Image`). Changing `name` switches clip; detaching
         // the shape stops it. `speed` scales playback — 2.0 is twice as fast, 0 holds the current frame.
-        shared("Play the clip called `name` on this identity's model or sprite. `speed` scales playback.")
-        shape $Animation { name: string, speed: float = 1.0 }
+        // `play` starts the clip over when it changes: the same clip again (a second identical swing, a second
+        // stagger) is the same `name`, which alone the host takes as "carry on" — `a.Animation.play += 1`.
+        shared("Play the clip called `name` on this identity's model or sprite. `speed` scales it; a new `play` restarts it.")
+        shape $Animation { name: string, speed: float = 1.0, play: int = 0 }
 
         // Only the host knows when a clip ends — it owns the clock the clip runs on. `Interp.FireAnimationEnded`
         // is that entry point, beside `FireSoundEnded`. Pure data, so the C# backend compiles it.

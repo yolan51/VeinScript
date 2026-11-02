@@ -57,12 +57,12 @@ public sealed record VeinEntity(
 /// `Z` is the place's z — a 2D host's DRAW ORDER: higher is drawn on top, equal keeps creation order.
 /// The looks (*Vein.Graphics.Looks): `Tint*` multiplies the picture (white, opaque without `$Tint`), `Flip*`
 /// mirrors it, `Hidden` (`#Hidden`) means keep it but draw it nowhere. `Animation` is the clip `$Animation`
-/// names, for an `$Image` that is a set of animated frames rather than one picture.
+/// names, for an `$Image` that is a set of animated frames rather than one picture; a new `AnimationPlay` starts it over.
 public readonly record struct VeinDrawable(
     long Id, double X, double Y, double Z, double Rotation, double ScaleX, double ScaleY, string? Image, string? Caption,
     double TintR = 1, double TintG = 1, double TintB = 1, double TintA = 1,
     bool FlipX = false, bool FlipY = false, bool Hidden = false,
-    string? Animation = null, double AnimationSpeed = 1);
+    string? Animation = null, double AnimationSpeed = 1, long AnimationPlay = 0);
 
 /// The view's centre and zoom (VeinGame.Camera), from the identity carrying `*Vein.UI.Surface.$Camera`.
 /// A 2D host reads X, Y and Zoom. A 3D host also reads Z and the camera identity's `$Rotation` (radians,
@@ -84,7 +84,7 @@ public readonly record struct VeinModel(
     double X, double Y, double Z,
     double RotationX, double RotationY, double RotationZ,
     double ScaleX, double ScaleY, double ScaleZ,
-    string? Animation, double AnimationSpeed, bool Hidden = false);
+    string? Animation, double AnimationSpeed, bool Hidden = false, long AnimationPlay = 0);
 
 /// One collision box this frame (VeinGame.Colliders), from `*Vein.Game.Collision.$Collider`: centred on the
 /// identity's place, HALF-extents on each axis (a 2D host ignores Z and HalfDepth), turned by `$Rotation`.

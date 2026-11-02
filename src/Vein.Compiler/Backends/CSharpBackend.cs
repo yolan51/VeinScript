@@ -203,6 +203,10 @@ public sealed partial class CSharpBackend : IVeinBackend
 
     private string Lent(string name, string call) => ReturnsNothing(name) ? call : LendAround(name, call);
 
+    /// An event of this name, carrying every one of these fields: the host's own, not a program's namesake.
+    private bool HostEvent(string name, params string[] fields) =>
+        _eventTypes.TryGetValue(name, out var t) && fields.All(f => t.Fields.Any(x => x.Name == f));
+
     private bool ReturnsNothing(string name) =>
         _functionDecls.TryGetValue(name, out var f) && Cs(f.Return) == "void";
 
@@ -2703,14 +2707,16 @@ public sealed partial class CSharpBackend : IVeinBackend
                 : "        world.DescribeDiagnostic = p => { var d = (Events.DiagnosticRaised)p; return new VeinDiagnostic(d.severity, d.message, \"\", \"\", \"\", 0); };");
         }
 
-        // The network's answers, the same way. The host calls these between frames and drains.
-        if (_events.Contains("Message"))
+        // The network's answers, the same way. The host calls these between frames and drains. Only when the event
+        // of that name IS the host's — it has the fields the host fills: a program's own `@Failed { job, reason }`
+        // (VeinScriptBundle's 05-stack-vm) was wired as an HTTP failure and its C# did not build (CS0117).
+        if (HostEvent("Message", "from", "text"))
             sb.AppendLine("        world.Message = (from, text) => world.Emit(\"Message\", new Events.Message { from = from, text = text });");
-        if (_events.Contains("Undelivered"))
+        if (HostEvent("Undelivered", "to", "text"))
             sb.AppendLine("        world.Undelivered = (to, text) => world.Emit(\"Undelivered\", new Events.Undelivered { to = to, text = text });");
-        if (_events.Contains("Fetched"))
+        if (HostEvent("Fetched", "url", "status", "body"))
             sb.AppendLine("        world.Fetched = (url, status, body) => world.Emit(\"Fetched\", new Events.Fetched { url = url, status = status, body = body });");
-        if (_events.Contains("Failed"))
+        if (HostEvent("Failed", "url", "reason"))
             sb.AppendLine("        world.Failed = (url, why) => world.Emit(\"Failed\", new Events.Failed { url = url, reason = why });");
 
         foreach (var s in module.Shards)

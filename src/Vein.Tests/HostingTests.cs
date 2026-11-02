@@ -543,6 +543,26 @@ public class HostingTests : IDisposable
     }
 
     [Fact]
+    public void Bundles_in_a_listed_folder_of_bundles_can_need_each_other()
+    {
+        // VeinTera lists `action/`, which holds action/Fighters, action/Moves … — a folder OF bundles, with no
+        // .vein at its top. From inside action/Moves the whole folder used to be skipped (it holds "the bundle
+        // being compiled"), so `need "action.Fighters"` was VS0340 and each folder had to be listed on its own.
+        string root = Path.Combine(_dir, "folder-of-bundles");
+        Directory.CreateDirectory(Path.Combine(root, "action", "Base"));
+        Directory.CreateDirectory(Path.Combine(root, "action", "User"));
+        File.WriteAllText(Path.Combine(root, ".veinproj"), "{ \"Principal\": \"action/User/User.vein\", \"Bundles\": [ \"action\" ] }");
+        File.WriteAllText(Path.Combine(root, "action", "Base", "Base.vein"),
+            "bundle Base by action {\n    publicator Api {\n        shared(\"A number.\")\n        fn seven() return int { return 7 }\n    }\n}\n");
+        string user = Path.Combine(root, "action", "User", "User.vein");
+        File.WriteAllText(user, "bundle User by action {\n    need \"action.Base\"\n}\n");
+
+        Assert.Contains("action.Base", Vein.Compiler.Project.BundleIndex.For(Path.Combine(root, "action", "User")).Owners.Keys);
+        var linked = Vein.Compiler.Ir.AppLinker.LinkNeeds(user, File.ReadAllText(user), new Vein.Compiler.Diagnostics.DiagnosticBag());
+        Assert.Equal(new[] { "User", "Base" }, linked!.Bundles);
+    }
+
+    [Fact]
     public void A_project_using_only_libraries_keeps_its_lock_beside_the_program()
     {
         // A library root is installed (locked) but is not the project's bundles/ — the lock must not follow

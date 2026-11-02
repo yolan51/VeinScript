@@ -474,7 +474,7 @@ public class RuntimeParityTests : IDisposable
                     let c = spawn()
                     attach $Position to c { x: 10.0, y: 10.0, z: 0.0 }
                     attach $Image to c { source: "coin.tres" }
-                    attach $Animation to c { name: "spin", speed: 2.0 }
+                    attach $Animation to c { name: "spin", speed: 2.0, play: 3 }
                     attach $Tint to c { r: 1.0, g: 0.5, b: 0.25 }
                     mark c #Coin
                     let g = spawn()
@@ -503,7 +503,7 @@ public class RuntimeParityTests : IDisposable
             if (i == 2)
             {
                 var coin = g.Drawables.Single(d => d.Image == "coin.tres");
-                Assert.Equal((0.5, 0.25, 0.5, "spin", 2.0), (coin.TintG, coin.TintB, coin.TintA, coin.Animation, coin.AnimationSpeed));
+                Assert.Equal((0.5, 0.25, 0.5, "spin", 2.0, 3L), (coin.TintG, coin.TintB, coin.TintA, coin.Animation, coin.AnimationSpeed, coin.AnimationPlay));
                 var ghost = g.Drawables.Single(d => d.Image == "ghost.png");
                 Assert.True(ghost.FlipX && ghost.Hidden);
                 Assert.True(g.Models.Single().Hidden);

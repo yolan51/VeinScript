@@ -241,10 +241,21 @@ public sealed class BundleIndex
             {
                 bool inside = full.Equals(root, StringComparison.OrdinalIgnoreCase)
                            || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-                if (!inside && Directory.Exists(root)) yield return root;
+                // Inside it is a reason to skip only when the folder IS one bundle (`game/`, with game.vein at its
+                // top). A folder OF bundles (`action/Fighters`, `action/Moves` …) stays searched from inside one of
+                // them, or its bundles could not `need` each other — VS0340 (VeinTera, VEIN_NOTES 1). That is how a
+                // `bundles/` folder already behaves.
+                if (Directory.Exists(root) && (!inside || !IsOneBundle(root))) yield return root;
             }
             yield break;
         }
+    }
+
+    private static bool IsOneBundle(string folder)
+    {
+        try { return Directory.EnumerateFiles(folder, "*.vein", SearchOption.TopDirectoryOnly).Any(); }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
     }
 
     /// Whether a root is one of its project's own bundle folders: the nearest `.veinproj` above it lists it.

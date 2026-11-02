@@ -539,7 +539,9 @@ needed by its own tests, because walking up finds only folders NAMED `stdlib` an
 VS0340. Write `"Bundles": [ "game" ]` in `.veinproj`. Then `tests/rules.vein` can say `need "sd.Showdown"`,
 and that need links the game's shards the way an installed bundle's are linked. These bundles are never
 recorded in `vein.lock`, because they are the project rather than something it installed. A file inside a
-listed folder does not search that folder, since that folder holds the bundle being compiled.
+listed folder that IS one bundle (`game/`, with `game.vein` at its top) does not search that folder, since it holds
+the bundle being compiled. A listed folder OF bundles (`"Bundles": [ "action" ]` over `action/Fighters`,
+`action/Moves` …) is searched from inside each, so they can `need` each other.
 
 **Libraries** are bundles shipped as packages — an assembly carrying `.vein` files as `vein/…` resources
 (VeinScriptBundle's Vein.Bundles.*). A host unpacks them outside the project and searches them after the stdlib and `bundles/`

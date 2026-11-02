@@ -638,7 +638,8 @@ public sealed partial class VeinGame
                 scaled ? Num(r, id, "Scale", "z", 1) : 1,
                 animated ? r.Read(id, "Animation", "name")?.ToString() : null,
                 animated ? Num(r, id, "Animation", "speed", 1) : 1,
-                r.Carries(id, "Hidden")));
+                r.Carries(id, "Hidden"),
+                animated ? (long)Num(r, id, "Animation", "play", 0) : 0));
         }
         return list;
     }
@@ -714,7 +715,8 @@ public sealed partial class VeinGame
                 flipped && r.Read(id, "Flip", "y") is true,
                 r.Carries(id, "Hidden"),
                 animated ? r.Read(id, "Animation", "name")?.ToString() : null,
-                animated ? Num(r, id, "Animation", "speed", 1) : 1));
+                animated ? Num(r, id, "Animation", "speed", 1) : 1,
+                animated ? (long)Num(r, id, "Animation", "play", 0) : 0));
         }
         return list;
     }
