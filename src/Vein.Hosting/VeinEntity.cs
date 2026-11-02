@@ -77,14 +77,17 @@ public readonly record struct VeinCamera(
     public double FieldOfView => Math.Clamp(BaseFieldOfView / Zoom, 1, 179);
 }
 
-/// One model to show this frame (VeinGame.Models): which, where, turned and sized how, playing what.
+/// One model to show this frame (VeinGame.Models): which, where, turned and sized how, playing what, coloured how.
 /// Rotation is radians about each axis; `Animation` is the clip `$Animation` names, or null without one.
+/// `Tint*` is `*Vein.Graphics.Looks.$Tint` (white, opaque without one): a host multiplies the model's colours by
+/// it — its dyeable surfaces, when the model marks some (a 3D host's convention, docs/HOSTING.md).
 public readonly record struct VeinModel(
     long Id, string Source,
     double X, double Y, double Z,
     double RotationX, double RotationY, double RotationZ,
     double ScaleX, double ScaleY, double ScaleZ,
-    string? Animation, double AnimationSpeed, bool Hidden = false, long AnimationPlay = 0);
+    string? Animation, double AnimationSpeed, bool Hidden = false, long AnimationPlay = 0,
+    double TintR = 1, double TintG = 1, double TintB = 1, double TintA = 1);
 
 /// One collision box this frame (VeinGame.Colliders), from `*Vein.Game.Collision.$Collider`: centred on the
 /// identity's place, HALF-extents on each axis (a 2D host ignores Z and HalfDepth), turned by `$Rotation`.

@@ -354,6 +354,7 @@ public class RuntimeParityTests : IDisposable
                     attach $Rotation to r { x: 0.0, y: 0.5, z: 0.0 }
                     attach $Scale to r { x: 2.0, y: 2.0, z: 2.0 }
                     attach $Animation to r { name: "walk" }
+                    attach $Tint to r { r: 1.0, g: 0.5, b: 0.25 }
                     mark r #Robot
                     let cam = spawn()
                     attach $Position to cam { x: 0.0, y: 2.0, z: 5.0 }
@@ -374,6 +375,8 @@ public class RuntimeParityTests : IDisposable
             {
                 var robot = Assert.Single(g.Models);
                 Assert.Equal(("res://robot.glb", "walk", -3.0, 2.0), (robot.Source, robot.Animation, robot.Z, robot.ScaleZ));
+                // Its $Tint, for the host to dye it with (a = 1: the default).
+                Assert.Equal((1.0, 0.5, 0.25, 1.0), (robot.TintR, robot.TintG, robot.TintB, robot.TintA));
                 var cam = g.Camera!.Value;
                 Assert.Equal((5.0, -0.3, 35.0), (cam.Z, cam.RotationX, cam.FieldOfView));
             }

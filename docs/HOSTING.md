@@ -79,7 +79,7 @@ The vocabulary is the standard library's; nothing in it is engine-specific.
 | `*Vein.Graphics.Models.$Model { source }` | **3D**: the model to show at the place (`game.Models`: xyz, rotation xyz in radians, scale xyz) |
 | `*Vein.Graphics.Animations.$Animation { name, speed }` | which clip the engine plays on that identity's model (`m.Animation`); how the clip looks is the engine's |
 | `*Vein.Graphics.Animations.@AnimationEnded { entity, name }` | raise it with `game.AnimationEnded(id, clip)` when a non-looping clip finishes |
-| `*Vein.Graphics.Looks.$Tint { r, g, b, a }` | multiply the picture's colour; `a` is opacity (`d.TintR`…`d.TintA`; white without one) |
+| `*Vein.Graphics.Looks.$Tint { r, g, b, a }` | multiply the picture's colour; `a` is opacity (`d.TintR`…`d.TintA`; white without one). On a **3D** model too (`m.TintR`…): a host dyes the surfaces whose material is named `paint…`, or the whole model when none is — so a character's cloth takes a player's colour and its blade stays steel |
 | `*Vein.Game.Collision.$Collider { width, height, depth = 0 }` | **physics**: a collision box (half-extents) per identity (`game.Colliders`); report overlaps with `game.Collided(a, b)` / `game.Separated(a, b)` → `@Collided` / `@Separated { a, b }` (lower id first) |
 | `*Vein.UI.Interaction.@Clicked { target }` | raise it with `game.Clicked(id)` when the player clicks an identity — the host finds what is under the pointer (the frontmost model or sprite) |
 | `*Vein.Graphics.Looks.$Flip { x, y }` | mirror the picture (`d.FlipX`, `d.FlipY`) |

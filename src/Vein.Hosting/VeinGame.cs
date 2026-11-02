@@ -609,14 +609,15 @@ public sealed partial class VeinGame
     /// What a 3D host shows, for every identity with a place and a `*Vein.Graphics.Models.$Model` — the
     /// 3D counterpart of `Drawables`, read the same lean way. Placed at `$World` (else `$Position`), all
     /// three axes; turned by `$Rotation` (radians, all three; 0 without one); sized by `$Scale` ((1, 1, 1)
-    /// without one); and the clip its `*Vein.Graphics.Animations.$Animation` asks for, if it carries one.
+    /// without one); the clip its `*Vein.Graphics.Animations.$Animation` asks for, if it carries one; and its
+    /// `*Vein.Graphics.Looks.$Tint` (white without one).
     public IReadOnlyList<VeinModel> Models => _models ??= BuildModels();
 
     private IReadOnlyList<VeinModel> BuildModels()
     {
         if (_runtime is not { } r || !r.Declared("Model")) return Array.Empty<VeinModel>();
         bool hasWorld = r.Declared("World"), hasRotation = r.Declared("Rotation"), hasScale = r.Declared("Scale");
-        bool hasAnimation = r.Declared("Animation");
+        bool hasAnimation = r.Declared("Animation"), hasTint = r.Declared("Tint");
 
         var list = new List<VeinModel>();
         foreach (long id in r.Ids("Model"))
@@ -627,6 +628,7 @@ public sealed partial class VeinGame
             bool turned = hasRotation && r.Has(id, "Rotation");
             bool scaled = hasScale && r.Has(id, "Scale");
             bool animated = hasAnimation && r.Has(id, "Animation");
+            bool tinted = hasTint && r.Has(id, "Tint");
             list.Add(new VeinModel(
                 id, source,
                 Num(r, id, place, "x", 0), Num(r, id, place, "y", 0), Num(r, id, place, "z", 0),
@@ -639,7 +641,11 @@ public sealed partial class VeinGame
                 animated ? r.Read(id, "Animation", "name")?.ToString() : null,
                 animated ? Num(r, id, "Animation", "speed", 1) : 1,
                 r.Carries(id, "Hidden"),
-                animated ? (long)Num(r, id, "Animation", "play", 0) : 0));
+                animated ? (long)Num(r, id, "Animation", "play", 0) : 0,
+                tinted ? Num(r, id, "Tint", "r", 1) : 1,
+                tinted ? Num(r, id, "Tint", "g", 1) : 1,
+                tinted ? Num(r, id, "Tint", "b", 1) : 1,
+                tinted ? Num(r, id, "Tint", "a", 1) : 1));
         }
         return list;
     }
