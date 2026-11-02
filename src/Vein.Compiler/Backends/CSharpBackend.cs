@@ -775,6 +775,14 @@ public sealed partial class CSharpBackend : IVeinBackend
         sb.AppendLine("        return committed;");
         sb.AppendLine("    }");
 
+        // NOTHING CHANGED, NOTHING CONTRIBUTED. Every arm of Fold and of Clashes skips a field whose current equals
+        // its snapshot — the same comparisons as here — so a copy that changed nothing has no effect at the commit,
+        // and VeinWorld.Contribute drops it at the door. It still cost: a READ is a contribution in compiled code (see
+        // above), and every one was sorted and folded. VeinTera's load test (25 bot players) spent 43% of each frame
+        // committing: fns binding every $Move to find one by key, every frame, every fighter.
+        sb.AppendLine($"    public static bool Same({name} a, {name} b) =>");
+        sb.AppendLine("        " + (t.Fields.Count == 0 ? "true" : string.Join(" && ", t.Fields.Select(f => $"a.{Ident(f.Name)} == b.{Ident(f.Name)}"))) + ";");
+
         // WriteClash (Ir/WriteClash.cs): two shards that changed an unfolded field to different values in one commit.
         // The same comparison as EntityStore.FindClash: the first writer against the first other shard that disagrees.
         var unfolded = t.Fields.Where(f => f.Fold is null or FoldReducer.Replace or FoldReducer.First).ToList();

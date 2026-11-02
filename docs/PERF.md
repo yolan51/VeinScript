@@ -156,6 +156,31 @@ with fewer shareable shards, or a batch of fewer events, runs straight through.
   bring 299 ms. Further: a streaming reader (records straight from the JSON, no dictionaries in between), or
   the parse on a worker — both noted, not built.
 
+## A crowded zone: VeinTera's load test (2026-11-02)
+
+VeinTera (Desktop\VeinTera) asked whether VeinScript could carry an MMO-like zone. Its load test (`--sim crowd-N`,
+tests/crowd.sh there) puts N bot players on a trade road — real heroes, played through the same actions a person
+presses — with monsters, PvP and trade running for all of them.
+
+**`VEIN_PROFILE=1`** (VeinWorld) times every shard's tick and settled, every `hear` by shard and event, and the
+commit's parts, and prints the costliest at the end of a compiled run. Profile on one thread. It found, at 25 bots:
+
+| | ms a frame (25 bots, Debug) |
+|---|---|
+| the commit — folding `$Move`, which nothing writes | 24 × 2 |
+| the game's HUD board (every player's skill bar, for 4 lines) | 40 |
+| monsters choosing targets | 15 |
+
+**The commit was the runtime's.** Compiled code cannot see writes, so every binding hands its copy back and the fold
+finds what changed field by field; a READ was a contribution. A `fn` that binds every `$Move` to find one by key, every
+frame, for every fighter, filled the commit with copies that changed nothing. Now each component has a generated
+`Same(a, b)` — the very comparisons Fold and Clashes skip unchanged fields with — and `Contribute` drops a copy that is
+Same as its snapshot: no effect at the commit was ever possible from it, so nothing else changes. 24 ms → 0.45 ms a
+commit. check-backend passes unchanged.
+
+The rest was the game's (fixed there): 112 ms → 20 ms a frame at 25 bots, Release. What stays is the shape of the
+problem: every "who is near me" is a scan of every body in the zone, O(N²) — see VeinTera's docs/LOADTEST.md.
+
 ## Reproduce
 
 ```

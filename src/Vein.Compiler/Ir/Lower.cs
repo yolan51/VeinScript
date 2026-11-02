@@ -3009,7 +3009,10 @@ public sealed partial class Lower
                 // C# did not compile (CS0246: no type `Bandit`): VeinTera's load test found it. Declared here, in
                 // the owner of an imported body, or in any bundle the index knows (a missing `need` is another
                 // diagnostic's) — anything else is a misspelling, and a mark of that name the likeliest one.
-                foreach (var shape in q.Components)
+                // Not inside a body imported from another bundle: there a bare `$name` may be that bundle's own
+                // unpublished shape (action.Moves' `$MoveCooldown`, read by its shared `cooldownLeft`), which the
+                // index does not list — and the owner was checked where it was declared.
+                foreach (var shape in _importOwner is { Length: > 0 } ? Array.Empty<string>() : q.Components)
                 {
                     if (_shapeFields.ContainsKey(shape) || OwnerShapeDecl(shape) is not null) continue;
                     if (Index.Shapes.Keys.Any(k => k.EndsWith("." + shape, StringComparison.Ordinal))) continue;

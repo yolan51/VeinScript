@@ -449,6 +449,7 @@ public sealed class VeinWorld
     /// absolute value — the distinction that makes `hp -= 1` from two shards mean `hp − 2`, not `2·hp − 2`.
     public void Contribute<T>(int entity, T snapshot, T current) where T : struct, IVeinComponent<T>
     {
+        if (T.Same(snapshot, current)) return;   // changed nothing: no effect at the commit, so no cost there (Same)
         if (TrayNow is { } tray) tray.StagedFor(Of<T>()).Items.Add((entity, snapshot, current, Unit));
         else Of<T>().Add(entity, snapshot, current, Unit);
     }
@@ -824,15 +825,19 @@ public sealed class VeinWorld
             foreach (var b in touched) work += b.Count;
             if (Threads > 1 && touched.Length > 1 && work >= ParallelFoldAt)
                 Parallel.For(0, touched.Length, new ParallelOptions { MaxDegreeOfParallelism = Threads }, i => touched[i].Commit(this));
+            else if (Profiling)
+                foreach (var b in touched) Profiled("(commit: fold)", b.GetType().GenericTypeArguments.FirstOrDefault()?.Name ?? "?", () => b.Commit(this));
             else
                 foreach (var b in touched) b.Commit(this);
-            ReportClashes(touched);
+            if (Profiling) Profiled("(commit: clashes)", "", () => ReportClashes(touched));
+            else ReportClashes(touched);
         }
 
         if (_commands.Count == 0) return;
         var pending = _commands.ToList();
         _commands.Clear();
-        foreach (var change in pending) change();
+        if (Profiling) Profiled("(commit: structure)", "", () => { foreach (var change in pending) change(); });
+        else foreach (var change in pending) change();
     }
 
     // ---- the frame -------------------------------------------------------
@@ -1024,12 +1029,61 @@ public sealed class VeinWorld
     {
         if (TakeAnswers()) Drain();   // a request answered since the last frame is heard before this one
         Tick++;
+        if (Profiling)
+        {
+            Phase(_ticks, static s => s.ParallelTick, static s => Profiled(s.Key, "tick", s.Tick));
+            Profiled("(commit)", "", Commit);
+            Compose?.Invoke();
+            Phase(_settleds, static s => s.ParallelSettled, static s => Profiled(s.Key, "settled", s.Settled));
+            Profiled("(commit)", "", Commit);
+            Drain();
+            return;
+        }
         Phase(_ticks, static s => s.ParallelTick, static s => s.Tick());
         Commit();
         Compose?.Invoke();   // between the tick commit and `settled` — see the field
         Phase(_settleds, static s => s.ParallelSettled, static s => s.Settled());
         Commit();
         Drain();   // Interp.Frame: events from either phase are handled against a settled world
+    }
+
+    // ---- VEIN_PROFILE: where a frame's time goes ----------------------------------------------------------------
+    //
+    // A crowd test (VeinTera's 100 bot players) needs to know WHICH shard costs what, not only that a frame is slow.
+    // With the environment variable VEIN_PROFILE set, every shard's tick and settled, every `hear` (by shard and
+    // event) and every commit is timed, and Run prints the costliest when it ends. Off, it costs one bool a frame.
+    // Measured on the calling thread: profile with one thread, where the numbers add up to the frame.
+
+    public static readonly bool Profiling = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VEIN_PROFILE"));
+    private static readonly Dictionary<string, (double Ms, long Calls)> s_profile = new(StringComparer.Ordinal);
+
+    private static void Profiled(string? key, string what, Action body)
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { body(); }
+        finally
+        {
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            string name = what == "" ? key ?? "?" : $"{key ?? "?"} {what}";
+            lock (s_profile)
+            {
+                s_profile.TryGetValue(name, out var was);
+                s_profile[name] = (was.Ms + ms, was.Calls + 1);
+            }
+        }
+    }
+
+    /// The costliest entries so far, as lines: total ms, share of all measured, calls, ms per call.
+    public static IReadOnlyList<string> ProfileReport(int top = 25)
+    {
+        lock (s_profile)
+        {
+            double all = s_profile.Values.Sum(v => v.Ms);
+            return s_profile.OrderByDescending(kv => kv.Value.Ms).Take(top)
+                .Select(kv => $"{kv.Value.Ms,10:F0} ms {100 * kv.Value.Ms / Math.Max(all, 1e-9),5:F1}%  {kv.Value.Calls,8} calls {kv.Value.Ms / Math.Max(kv.Value.Calls, 1),8:F3} ms/call  {kv.Key}")
+                .Prepend($"VEIN_PROFILE: {all:F0} ms measured")
+                .ToList();
+        }
     }
 
     public void Run(int frames)
@@ -1047,6 +1101,11 @@ public sealed class VeinWorld
                 AdvanceEvery(now - last);
                 last = now;
             }
+        }
+        if (Profiling)
+        {
+            Err.WriteLine($"VEIN_PROFILE: {Tick} frames in {wall.Elapsed.TotalMilliseconds:F0} ms, {wall.Elapsed.TotalMilliseconds / Math.Max(Tick, 1):F2} ms a frame");
+            foreach (var line in ProfileReport()) Err.WriteLine(line);
         }
     }
 
@@ -1373,6 +1432,12 @@ public sealed class VeinWorld
         }
     }
 
+    private static void Hear(Hearer h, string name, object payload)
+    {
+        if (Profiling) Profiled(h.Owner?.Key, "hear @" + name, () => h.Handler(payload));
+        else h.Handler(payload);
+    }
+
     /// One event's hearers — Interp.Drain's rule, line for line (docs/PAYLOAD-FOLDS.md). With more than one
     /// ordinary hearer, or a `settled` one, each hearer gets its OWN copy of the payload as emitted: it reads its own
     /// writes, never another's. When all have run, the payload's fields fold what they left, in canonical order (the
@@ -1388,8 +1453,8 @@ public sealed class VeinWorld
 
         if ((ordinary < 2 && !settled) || payload is not IVeinPayload emitted)
         {
-            foreach (var h in hs) if (!h.Settled && Admits(h)) h.Handler(payload);
-            foreach (var h in hs) if (h.Settled && Admits(h)) h.Handler(payload);
+            foreach (var h in hs) if (!h.Settled && Admits(h)) Hear(h, name, payload);
+            foreach (var h in hs) if (h.Settled && Admits(h)) Hear(h, name, payload);
             return;
         }
 
@@ -1399,7 +1464,7 @@ public sealed class VeinWorld
             if (h.Settled || !Admits(h)) continue;
             var mine = emitted.CopyPayload();
             copies.Add((h, mine));
-            h.Handler(mine);
+            Hear(h, name, mine);
         }
         var ordered = copies.OrderBy(c => c.H.Owner?.Key ?? "", StringComparer.Ordinal).ThenBy(c => c.H.Order).ToList();
         var conflicts = new List<Vein.Compiler.Ir.PayloadFold.Conflict>();
@@ -1414,7 +1479,7 @@ public sealed class VeinWorld
             else Fault(unit, new InvalidOperationException(message));
         }
         foreach (var h in hs)
-            if (h.Settled && Admits(h)) h.Handler(combined.CopyPayload());
+            if (h.Settled && Admits(h)) Hear(h, name, combined.CopyPayload());
     }
 
     // ---- batches of events (the multithreading plan, P6) ---------------------------------------------------
@@ -1746,6 +1811,11 @@ public interface IVeinComponent<T> : IComponent where T : struct, IVeinComponent
     /// accumulates each contribution's DELTA from its own snapshot; every other reducer takes the
     /// absolute value written.
     static abstract T Fold(T committed, ReadOnlySpan<(T Snapshot, T Current)> contributions);
+
+    /// Whether two values differ in no field, by the comparisons Fold and Clashes skip unchanged fields with — so a
+    /// contribution that is Same as its snapshot does nothing at the commit, and Contribute drops it. Generated per
+    /// shape; false (always contribute) for a component written by hand.
+    static virtual bool Same(T a, T b) => false;
 
     /// WriteClash: the first unit that changed an unfolded field against the first unit of ANOTHER shard that
     /// changed it to something else — one per field, into `into`. Generated for a shape with an unfolded field.
