@@ -322,7 +322,8 @@ b.Board.~scores.put("ann", 3)    b.Board.~scores["ann"]     target $Board.~score
 **14. `target` binds ONE shape per loop, and nothing can ask an identity which shapes it carries.**
 Several shapes are an AND (`target $A $B`). There is no dispatch — a heterogeneous ordered sequence
 cannot be rebuilt by query, which is why `/docs` in `samples/web_app` renders from a literal sequence and
-only its section index is a query.
+only its section index is a query. A `$Name` no bundle declares is **VS0414** — `target $Bandit $Position`
+where Bandit is a MARK ran zero times interpreted and did not build compiled; the `#` is what you meant.
 
 **14b. QUERY ORDER IS SPAWN ORDER unless you ask otherwise.** A `target` yields entities ascending by id,
 ids are handed out by `spawn`, and `bring` spawns — so by default `query order == spawn order == the

@@ -3004,6 +3004,23 @@ public sealed partial class Lower
                 // host writing straight to the store has no module to contribute one.
                 foreach (var shape in q.Components) RegisterAttachedShape(shape, q.Span);
 
+                // A SHAPE NOTHING DECLARES matches nothing. `target $Bandit $Position as b` — where Bandit is a
+                // MARK — checked clean, the interpreter ran the loop zero times without a word, and the emitted
+                // C# did not compile (CS0246: no type `Bandit`): VeinTera's load test found it. Declared here, in
+                // the owner of an imported body, or in any bundle the index knows (a missing `need` is another
+                // diagnostic's) — anything else is a misspelling, and a mark of that name the likeliest one.
+                foreach (var shape in q.Components)
+                {
+                    if (_shapeFields.ContainsKey(shape) || OwnerShapeDecl(shape) is not null) continue;
+                    if (Index.Shapes.Keys.Any(k => k.EndsWith("." + shape, StringComparison.Ordinal))) continue;
+                    bool isMark = _declaredMarks.Contains(shape) || _importedMarks.Contains(shape)
+                                  || Index.Marks.Keys.Any(k => k.EndsWith("." + shape, StringComparison.Ordinal));
+                    _diag.Error("VS0414",
+                        $"No shape is called '${shape}', so `target` would match nothing — interpreted the loop " +
+                        "never runs, and compiled it does not build." +
+                        (isMark ? $" #{shape} is a mark: `target $Shape #{shape} as {q.Bind}`." : ""), q.Span);
+                }
+
 
                 // A QUERY NAMES AT LEAST ONE SHAPE. `target #Enemy as e { … }` is marks only, and the
                 // binding it produces can read nothing — there is no component on it, so `e.Anything`
