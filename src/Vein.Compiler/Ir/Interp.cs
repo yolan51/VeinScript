@@ -58,6 +58,9 @@ public sealed class Interp
 
         /// Its place among every hearer, in the order they were written — canonical order within one shard.
         public int Order { get; init; }
+
+        /// D33: the round it runs in (Lower's `@round`, HearRounds) — each round reads what the one before it left.
+        public int Round { get; init; }
     }
 
     /// A unit's place in the source: the file name and the line it starts on.
@@ -514,6 +517,7 @@ public sealed class Interp
                 _handlers[ev].Add(new Handler(inst, bind, m.Body, AudienceOf(m.Attrs))
                 {
                     At = AtOf(m.Attrs), Settled = m.Attrs.Any(a => a.Name == "settled"), Order = _handlerCount++,
+                    Round = HearRounds.RoundOf(m.Attrs),
                 });
             }
         }
@@ -2022,21 +2026,27 @@ public sealed class Interp
             // hearer's. When all have run, each field's fold combines what they left (PayloadFold, canonical
             // order), and the `settled` hearers read that. One hearer and no `settled`: nobody else could see its
             // writes, so it hears the emitted payload itself, at no cost.
-            bool folding = hearers.Count(h => !h.Settled && Hears(h)) > 1 || hearers.Any(h => h.Settled && Hears(h));
-            var copies = folding ? new List<(Handler H, Dictionary<string, object?> Copy)>() : null;
-            foreach (var h in hearers)
+            //
+            // ROUNDS (D33): the ordinary hearers run round by round — a bundle after what it needs, then an `order`
+            // list — and each round's hearers read the payload as the round before it folded it.
+            var rounds = OneRound(hearers) is { } only ? new[] { only } : hearers.Where(h => !h.Settled).Select(h => h.Round).Distinct().Order().ToArray();
+            bool folding = rounds.Length > 1 || hearers.Count(h => !h.Settled && Hears(h)) > 1 || hearers.Any(h => h.Settled && Hears(h));
+            var current = payload;
+            foreach (var round in rounds)
             {
-                if (h.Settled || !Admits(h)) continue;
-                var mine = folding ? (Dictionary<string, object?>)PayloadFold.Copy(payload)! : payload;
-                copies?.Add((h, mine));
-                Hear(h, mine);
+                var copies = folding ? new List<(Handler H, Dictionary<string, object?> Copy)>() : null;
+                foreach (var h in hearers)
+                {
+                    if (h.Settled || h.Round != round || !Admits(h)) continue;
+                    var mine = folding ? (Dictionary<string, object?>)PayloadFold.Copy(current)! : current;
+                    copies?.Add((h, mine));
+                    Hear(h, mine);
+                }
+                if (copies is { Count: > 0 }) current = FoldPayload(name, current, copies);
             }
             if (folding)
-            {
-                var combined = FoldPayload(name, payload, copies!);
                 foreach (var h in hearers)
-                    if (h.Settled && Admits(h)) Hear(h, (Dictionary<string, object?>)PayloadFold.Copy(combined)!);
-            }
+                    if (h.Settled && Admits(h)) Hear(h, (Dictionary<string, object?>)PayloadFold.Copy(current)!);
 
             // Whether `h` hears this event — the same test Admits makes, without saying why not.
             bool Hears(Handler h) => !IsMuted(h.Owner) && AudiencePermits(h, queued.Sender);
@@ -2078,6 +2088,19 @@ public sealed class Interp
             // half-changed world.
             CommitPhase();
         }
+    }
+
+    /// The one round every ordinary hearer is in — nearly every event, with no allocation — or null when there are several.
+    private static int? OneRound(List<Handler> hearers)
+    {
+        int? round = null;
+        foreach (var h in hearers)
+        {
+            if (h.Settled) continue;
+            if (round is null) round = h.Round;
+            else if (round != h.Round) return null;
+        }
+        return round ?? 0;
     }
 
     /// Set while DrainCapped's own diagnostic is being handled, so a runaway there cannot report itself again.

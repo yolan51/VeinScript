@@ -15,7 +15,13 @@ public sealed record FlowEmit(string Event, FlowPlace At, string? Via);
 
 /// One unit of work in a shard: a `hear` (Trigger is the event's key) or a schedule (`once`, `tick`,
 /// `frame`, `every`, `settled`), with everything it emits.
-public sealed record FlowUnit(string Trigger, bool IsHear, FlowPlace At, string Audience, IReadOnlyList<FlowEmit> Emits);
+public sealed record FlowUnit(string Trigger, bool IsHear, FlowPlace At, string Audience, IReadOnlyList<FlowEmit> Emits)
+{
+    /// D33: a hear's round (0: the first) — a bundle after what it needs, then `order` and `vein.order` (HearRounds).
+    public int Round { get; init; }
+    /// `hear @E settled`: after every round.
+    public bool Settled { get; init; }
+}
 
 public sealed record FlowShard(string Bundle, string Name, string Kind, FlowPlace At, string Carries, IReadOnlyList<FlowUnit> Units)
 {
@@ -157,7 +163,10 @@ public sealed class EventFlow
                     var hear = m.Attrs.FirstOrDefault(a => a.Name == "hear");
                     var schedule = m.Attrs.FirstOrDefault(a => a.Name == "schedule");
                     string trigger = hear is not null ? (string)hear.Args[0]! : (string)schedule!.Args[0]!;
-                    units.Add(new FlowUnit(trigger, hear is not null, at, AudienceText(m), emits));
+                    units.Add(new FlowUnit(trigger, hear is not null, at, AudienceText(m), emits)
+                    {
+                        Round = HearRounds.RoundOf(m.Attrs), Settled = m.Attrs.Any(a => a.Name == "settled"),
+                    });
                 }
 
                 string kind = shard.Attrs.FirstOrDefault()?.Name switch { "bridge" => "bridge", "view" => "view", _ => "shard" };
@@ -461,6 +470,19 @@ public sealed class EventFlow
 
         bool Shown(string key) => includeStdlib || key.Contains('.');
 
+        // D33: each event's rounds that have a hearer, so a hear says "round 2 of 3" whatever the need depths were.
+        var rounds = Bundles.SelectMany(b => b.Shards).SelectMany(s => s.Units).Where(u => u.IsHear && !u.Settled)
+                            .GroupBy(u => Interp.EventName(u.Trigger), StringComparer.Ordinal)
+                            .ToDictionary(g => g.Key, g => g.Select(u => u.Round).Distinct().Order().ToList(), StringComparer.Ordinal);
+        string RoundText(FlowUnit u)
+        {
+            if (u.Settled) return " settled";
+            var parts = new List<string>();
+            if (HearRounds.GroupOf(u.Round) is var group and not HearRounds.DefaultGroup) parts.Add($"group {group}");
+            if (rounds.TryGetValue(Interp.EventName(u.Trigger), out var rs) && rs.Count > 1) parts.Add($"round {rs.IndexOf(u.Round) + 1} of {rs.Count}");
+            return parts.Count == 0 ? "" : " (" + string.Join(" · ", parts) + ")";
+        }
+
         foreach (var b in Bundles.Where(b => includeStdlib || !b.IsLibrary))
         {
             sb.AppendLine();
@@ -470,7 +492,7 @@ public sealed class EventFlow
                 sb.AppendLine($"    {s.Kind} {s.Name}{(s.Carries.Length > 0 ? " " + s.Carries : "")}");
                 foreach (var u in s.Units)
                 {
-                    string head = u.IsHear ? "hear @" + Interp.EventName(u.Trigger) : u.Trigger;
+                    string head = u.IsHear ? "hear @" + Interp.EventName(u.Trigger) + RoundText(u) : u.Trigger;
                     if (u.IsHear && !Shown(u.Trigger)) continue;
                     var outs = u.Emits.Where(e => Shown(e.Event)).Select(e => "@" + Interp.EventName(e.Event)).Distinct().ToList();
                     sb.AppendLine($"      {head,-24}{(u.Audience.Length > 0 ? " [" + u.Audience + "]" : "")}" +

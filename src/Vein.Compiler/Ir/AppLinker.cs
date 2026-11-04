@@ -105,9 +105,27 @@ public static class AppLinker
             payloadWriters.AddRange(lower.PayloadWriters.Select(w => (r.Bundle.Name, w.Event, w.Field, w.Shard, w.At)));
         }
 
+        // D33: every hear's round — a bundle after what it needs, then the `order` lists — stamped BEFORE the merge,
+        // which forgets which bundle a shard came from.
+        var keys = resolved.Select(r => (r.Bundle.Author ?? "local") + "." + r.Bundle.Name).ToList();
+        var stamped = HearRounds.Link(resolved.Select((r, i) => (keys[i], modules[i].Module,
+                (IReadOnlyList<string>)r.Bundle.Members.OfType<NeedDecl>().Select(n => n.Key).ToList())).ToList(),
+            diag, OrderFile.Load(baseDir));
+        for (int i = 0; i < modules.Count; i++)
+        {
+            modules[i] = (modules[i].Name, stamped[i], modules[i].Load);
+            parts[i] = parts[i] with { Module = stamped[i] };
+        }
+        int RoundOf(string bundle, string shard, string ev)
+        {
+            int i = modules.FindIndex(m => m.Name == bundle);
+            var s = i < 0 ? null : stamped[i].Shards.FirstOrDefault(x => HearRounds.KeyOf(x) == keys[i] + "." + shard);
+            return s?.Methods.FirstOrDefault(m => HearRounds.HeardEvent(m) == ev) is { } h ? HearRounds.RoundOf(h.Attrs) : 0;
+        }
+
         var principal = modules[0];
         var merged = Merge(app.Name, modules, principal.Name, diag, span);
-        CheckPayloadWritersAcrossBundles(merged, payloadWriters, diag);
+        CheckPayloadWritersAcrossBundles(merged, payloadWriters, RoundOf, diag);
         var overrides = BootOverrides(principal.Load, diag, span);
 
         return new LinkedApp(merged, app.Name, principal.Name,
@@ -151,13 +169,14 @@ public static class AppLinker
     /// writes reach one identity.)
     private static void CheckPayloadWritersAcrossBundles(
         IrModule merged, IReadOnlyList<(string Bundle, string Event, string Field, string Shard, SourceSpan At)> payloadWriters,
-        DiagnosticBag diag)
+        Func<string, string, string, int> roundOf, DiagnosticBag diag)
     {
         // A payload's folds are its declaration's: the event as the merge kept it, by its bare name.
         var folds = merged.Types.Where(t => t.Kind == IrTypeKind.Message)
                                 .GroupBy(t => t.Name[(t.Name.LastIndexOf('.') + 1)..], StringComparer.Ordinal)
                                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        foreach (var g in payloadWriters.GroupBy(w => (w.Event, w.Field)))
+        // D33: writers meet only inside one round; in different rounds the later one reads the earlier one's result.
+        foreach (var g in payloadWriters.GroupBy(w => (w.Event, w.Field, Round: roundOf(w.Bundle, w.Shard, w.Event))))
         {
             var writers = g.GroupBy(w => (w.Bundle, w.Shard)).Select(x => x.First()).ToList();
             if (writers.Select(w => w.Bundle).Distinct().Count() < 2) continue;

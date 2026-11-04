@@ -1322,6 +1322,45 @@ every bundle keeps forever; a state only one game has is a promise nobody needs,
 includes and discovery; use sites stay bare. The standard list and private-by-default marks give the same protection
 without qualifying every `mark e #Dead`.
 
+## D33 — Hear order: rounds, automatic by `need`, fixed by `order @E` and `vein.order` {#hear-order}
+
+> **Reported as `VS0415`** (an `order` naming a shard with no `hear @E`, a shard twice, or two `order @E` in one
+> bundle), **`VS0416`** (bundles' lists that contradict, or leave two shards unplaced: settle it in `vein.order`)
+> **`VS0417`** (a `vein.order` line that orders nothing — a warning) and **`VS0418`** (a group outside 1–10, or
+> on a `settled` hear).
+
+**ADOPTED (the user, 2026-11-03).** D31 gave a payload ONE round: every hearer read what was sent, the writes folded,
+`settled` read the end. A damage formula spread over bundles could not be built from hears — armor must take its
+share AFTER the attacker's bonuses are added — so VeinTera's `land()` computed every modifier itself. The user asked
+for "a system to control the order of all the hear events", with "an automatic order, and then if there is a
+problem the order keyword would be there to solve it", fixed at edit time, thread safe, and the project — not one
+bundle — settling collisions.
+
+- **Rounds.** An event's ordinary hearers run in rounds. Each round reads the payload as the round before it left
+  it; inside one round D31 is unchanged (own copies, writes fold). `settled` reads the last round, read-only.
+- **The automatic order: a bundle's hears run after the hears of the bundles it `need`s** — its depth in the need
+  graph. Code that builds on another has the later word, as an override would. A bundle alone is one round, as before.
+- **`order @E { !A  *you.Kit.!B }`** — a bundle member. The listed shards' hears of `@E` run one after another,
+  each its own round, after every automatic round. `order` is contextual (a bundle member when an event follows).
+- **Several bundles' lists merge** when they fit into exactly one chain (`Boost, Armor, Guard` + `Armor, Absorb,
+  Guard`). A contradiction, or two shards nobody placed relative to each other, is VS0416 — never a silent pick.
+- **`vein.order`**, one file per project beside its `.veinproj` (where `vein.settings` is): `@Event`, then one
+  `Author.Bundle.Shard` a line. An event listed there takes that list and no bundle's — including bundles the
+  project cannot edit. Deleting the lines gives the event back its automatic order.
+- **Groups 1–10, 5 unless said** (the user: "an app could have 100 bundles … it would get tiring to put every
+  !shard by hand"; "specify only when we want them to run first or last"). `hear @E group 2 as p` moves one hear,
+  `shard Guard group 8 { … }` every hear of a shard (a hear's own wins), and `vein.order` moves any shard, or a
+  whole bundle, for one event: `group 3: shield.Buffs.*`, `group 9: action.Moves.Guard`. A lower group runs first;
+  inside a group the need order and the chains above apply. **VS0418**: a group outside 1–10, or on a `settled`
+  hear (which runs after every round). A chain that puts a later group's shard first is VS0416.
+  `group` is contextual, like `order`.
+- **Threads.** One event's rounds run one after another inside its handling, every hearer on its own copy, the fold
+  between rounds reading only the copies: nothing shared, on the main thread or a worker (P6). The lanes and batch
+  rules are unchanged.
+
+D30 still stands: the event QUEUE is first-in-first-out. This orders the hearers of one event, never the queue.
+`samples/hear_order/` (an app of four bundles), `src/Vein.Tests/HearOrderTests.cs`, `Ir/HearRounds.cs`.
+
 ## Reserved-word disposition
 
 Every keyword currently in [Lexer.cs](../src/Vein.Compiler/Lexing/Lexer.cs) `Keywords`, classified.

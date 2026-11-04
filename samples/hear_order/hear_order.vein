@@ -1,0 +1,51 @@
+// samples/hear_order/hear_order.vein — one blow, changed three times on its way, in an order nobody had to write.
+//
+//   veinc run samples/hear_order/hear_order.vein --ticks 1
+//   veinc run samples/hear_order/hear_order.vein --ticks 1 --reverse-hearers     (the same lines)
+//
+// An event's hearers run in ROUNDS (D33, docs/PAYLOAD-FOLDS.md "Rounds"): each round reads the payload as the
+// round before it left it. Which round a hear is in comes from `need`: a bundle's hears run after the hears of
+// the bundles it needs, because code that builds on another has the later word. Nothing here names an order:
+//
+//   bundles/Blows    declares @Blow and lands it (settled)   needs nothing
+//   bundles/Might    the attacker's bonuses                  needs Blows   → round 1
+//   bundles/Plate    the victim's armor                      needs Might   → round 2
+//   this game        the stance, and the arena that swings   needs Plate   → round 3
+//
+//   Rage heard 100              round 1: both read what was sent
+//   Blessing heard 100
+//   Armor heard 130             round 2: 100 + 20 + 10
+//   Stance heard 104            round 3: 130 − 20%
+//   landed 52, knight hp 148    settled: 104 halved
+//
+// Inside one round nothing changed: Rage and Blessing both read 100 and their writes fold (`folds sum`), so
+// `--reverse-hearers` prints the same. Every hear here is in group 5, the middle, because none says otherwise.
+// To move one, write a group only there (1–10; lower runs first):
+//
+//   shard Stance group 3 { … }       Stance before everything in group 5: it reads 100, lands 64
+//
+// To put the stance just before the armor, an exact chain — in a bundle, or for the project in vein.order, which
+// wins over every bundle's list (and can move a whole bundle: `group 3: you.Might.*`):
+//
+//   order @Blow { !Stance  *you.Plate.!Armor }
+//
+//   # vein.order, beside the project's .veinproj
+//   @Blow
+//       you.HearOrder.Stance
+//       you.Plate.Armor
+
+bundle HearOrder by you {
+    need "you.Plate"
+    need "you.Blows"
+    need "Vein.Console"
+
+    shard Arena {
+        run once {
+            let knight = spawn()
+            attach $Health to knight { hp: 200.0 }
+            emit @Blow { victim: knight, amount: 100.0 }
+        }
+    }
+
+    shard Stance { hear @Blow as b { do print("Stance heard \(b.amount)")  b.amount = b.amount * 0.5 } }
+}

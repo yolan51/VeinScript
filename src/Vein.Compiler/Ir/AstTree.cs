@@ -126,7 +126,7 @@ public sealed class AstTree
     private IrNode Member(Node m) => m switch
     {
         ScheduleBlock sb => Node(ScheduleName(sb.Kind), ScheduleArg(sb), sb.Span, Block(sb.Body)),
-        HearBlock hb => WithAttrs(Node("Hear", $"{AstPrinter.EventText(hb.EventPath, hb.Event)} as {hb.Bind}", hb.Span, Block(hb.Body)),
+        HearBlock hb => WithAttrs(Node("Hear", $"{AstPrinter.EventText(hb.EventPath, hb.Event)}{(hb.Settled ? " settled" : "")} as {hb.Bind}", hb.Span, Block(hb.Body)),
                                   AstPrinter.AudienceText(hb) is { Length: > 0 } aud ? ("audience", "[" + aud + "]") : null),
         Decl d => Decl(d),
         Stmt s => Stmt(s),

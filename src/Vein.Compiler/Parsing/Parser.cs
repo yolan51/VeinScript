@@ -313,6 +313,9 @@ public sealed class Parser
             case TokenKind.KwLet: return ParseVar(mutable: false);
             case TokenKind.KwVar: return ParseVar(mutable: true);
             case TokenKind.KwStart: return ParseStart();   // bundle-level boot event
+            // D33: `order @E { … }`. Contextual — `order` stays a name everywhere an event does not follow it.
+            case TokenKind.Ident when Cur.Text == "order" && Peek(1).Kind is TokenKind.EventRef or TokenKind.Star:
+                return ParseOrder();
             case TokenKind.KwTune:
                 _diag.Error("VS0355", "`tune(\"…\")` marks a SETTING, which is a `var` or `let` inside a shard, ShardView or bridge — not a bundle-level declaration.", Here);
                 ParseTunedVar();
@@ -808,8 +811,18 @@ public sealed class Parser
             var extra = Check(TokenKind.LBrace) ? ParseTemplateBody() : new List<Node>();
             return new TemplateUseDecl(false, name, path, template, Array.Empty<SlotFill>(), extra, s);
         }
+        int? group = ParseGroup();
         var (shapes, marks) = ParseCarried();
-        return new ShardDecl(name, ParseFirstClassBody(), s) { CarriedShapes = shapes, CarriedMarks = marks };
+        return new ShardDecl(name, ParseFirstClassBody(), s) { CarriedShapes = shapes, CarriedMarks = marks, Group = group };
+    }
+
+    /// `group N` (D33) after a hear's event or a shard's name: contextual, so `group` stays a name elsewhere.
+    /// The range (1–10) is Lower's to check, where it can say what the group was for.
+    private int? ParseGroup()
+    {
+        if (!(Check(TokenKind.Ident) && Cur.Text == "group" && Peek(1).Kind == TokenKind.Int)) return null;
+        Advance();
+        return Convert.ToInt32(Advance().Value);
     }
 
     /// A template copy's `{ }`: more members, and `tune name = literal` setting where one of its settings starts (D28).
@@ -1192,6 +1205,8 @@ public sealed class Parser
     {
         var s = Here; Advance();
         var (evPath, ev) = ParseEventRef("@EventName");
+        // `hear @E group 2 as p` (D33): its round's group, 1–10; 5 when not written.
+        int? group = ParseGroup();
         // `hear @E settled as p` (docs/PAYLOAD-FOLDS.md): runs after every ordinary hearer, with the folded payload.
         bool settled = Match(TokenKind.KwSettled);
         Expect(TokenKind.KwAs, "'as'");
@@ -1223,8 +1238,30 @@ public sealed class Parser
         return new HearBlock(ev, bind, audShapes, audMarks, ParseBlock(), s)
         {
             EventPath = evPath, ExcludedShapes = notShapes, ExcludedMarks = notMarks, AudienceShards = shards,
-            Settled = settled,
+            Settled = settled, Group = group,
         };
+    }
+
+    /// `order @E { !Boost  *action.Fighters.!Armor  !Guard }` (D33): shards, in the order their hears of `@E` run.
+    private OrderDecl ParseOrder()
+    {
+        var s = Here; Advance();
+        var (evPath, ev) = ParseEventRef("@EventName");
+        Expect(TokenKind.LBrace, "'{' and the shards whose hears run in that order, `!Name`");
+        var shards = new List<AudienceShard>();
+        SkipTerms();
+        while (!Check(TokenKind.RBrace) && !AtEnd)
+        {
+            if (Check(TokenKind.ShardRef) || Check(TokenKind.Star)) shards.Add(ParseAudienceShard(false));
+            else
+            {
+                _diag.Error("VS0100", $"`order @{ev}` lists shards, `!Name` or `*Author.Bundle.!Name`; found {Cur.Kind} '{Cur.Text}'.", Here);
+                throw new ParseError();
+            }
+            SkipTerms();
+        }
+        Expect(TokenKind.RBrace, "'}'");
+        return new OrderDecl(evPath, ev, shards, s);
     }
 
     /// `!Ledger`, or `*you.Billing.!Invoicer` for another bundle's shard. A qualified `$`/`#` is not taken

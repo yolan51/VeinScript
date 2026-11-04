@@ -1105,6 +1105,7 @@ public sealed partial class CSharpBackend : IVeinBackend
                 // drain, which must know who hears an event before any of them runs (docs/PAYLOAD-FOLDS.md).
                 string more = $", unit: {hearUnits[m]}"
                     + (m.Attrs.Any(a => a.Name == "settled") ? ", settled: true" : "")
+                    + (HearRounds.RoundOf(m.Attrs) is var round and not 0 ? $", round: {round}" : "")
                     + (gate is not null ? $", gate: p => {{ var __f = (({EventType(ev!)})p).from; return {gate}; }}" : "");
                 sb.AppendLine($"        World.On(\"{ev}\", this, p => {handlerNames[m]}(({EventType(ev!)})p){lane}{more});");
                 if (m.Attrs.Any(a => a.Name == "audience") && gate is null)

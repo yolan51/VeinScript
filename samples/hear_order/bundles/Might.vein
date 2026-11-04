@@ -1,0 +1,10 @@
+//   An installed bundle of samples/hear_order/hear_order.vein — run that.
+// The attacker's side. It needs Blows, so its hears run after Blows' (round 1). Both read what was sent.
+
+bundle Might by you {
+    need "you.Blows"
+    need "Vein.Console"
+
+    shard Rage     { hear @Blow as b { do print("Rage heard \(b.amount)")      b.amount += 20.0 } }
+    shard Blessing { hear @Blow as b { do print("Blessing heard \(b.amount)")  b.amount += 10.0 } }
+}

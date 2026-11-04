@@ -1,0 +1,5 @@
+// One line. The game is the root; the bundles it needs are linked from there.
+//     veinc run samples/hear_order/hear_order.app.vein --ticks 1
+app HearOrder {
+    load "hear_order.vein"
+}

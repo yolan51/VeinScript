@@ -99,9 +99,35 @@ when other shards come and go, which registration position is not.
 ## `hear … settled`
 
 - Runs once per emitted event, after every ordinary hearer of it, with the combined payload.
-- **Read-only.** Writing to the payload in a settled hearer is a compile error: there is no later
-  round for it to combine with. To change something, emit a new event.
+- **Read-only.** Writing to the payload in a settled hearer is a compile error: it runs after the last
+  round, so there is no later one for the write to join. To change something, emit a new event — or put the
+  hearer in a round of its own (below).
 - This is how a sender gets a result back: the emitting shard (or anyone) hears `settled`.
+
+## Rounds (D33)
+
+Everything above describes ONE round. An event's ordinary hearers run in as many rounds as the program's order
+gives them, and each round reads the payload as the round before it folded it:
+
+- **Groups 1–10:** every hear is in group 5 unless it says otherwise — `hear @E group 2 as p`, `shard X group 8`,
+  or the project's `vein.order` (`group 3: shield.Buffs.*`). A lower group runs first. The rest applies inside a group.
+- **Automatic:** a bundle's hears run after the hears of the bundles it `need`s (its depth in the need graph).
+  The game, which needs its kits, has the last word over them. A bundle alone is one round.
+- **`order @E { !A  *you.Kit.!B }`** in a bundle: the listed shards' hears, one after another, after every
+  automatic round. Several bundles' lists merge when they fit into one chain; otherwise VS0416.
+- **`vein.order`** beside the project's `.veinproj`: an event listed there takes that list and no bundle's.
+
+```
+# vein.order
+@HitLanded
+    group 3: shield.Buffs.*         # every shard of a bundle, earlier than the middle
+    group 9: action.Moves.Guard     # one shard, near the end
+    action.Moves.Boost              # plain lines: an exact chain, inside their groups
+    action.Fighters.Armor
+```
+
+Within a round, everything in this document holds: own copies, folds, canonical order, conflicts. VS0409 counts
+writers per round — two writers in different rounds is what the rounds are for. `samples/hear_order/`.
 
 ## Diagnostics
 
@@ -119,8 +145,9 @@ when other shards come and go, which registration position is not.
 Every ordinary hearer now reads the same frozen payload and writes only to its own contribution tray,
 so payload access never forces the serial lane. That removes the "changes a list or record IN PLACE"
 reason from the serial list in `MULTITHREADING.md`. Hearers still go serial for the other reasons on
-that list (dice, files, live settings). The fold of an event's contributions happens on the main thread,
-in canonical order, like the phase commit.
+that list (dice, files, live settings). The fold of an event's contributions happens inside that event's
+handling, in canonical order: on the main thread, or on the worker that handles a batched event (P6). Rounds
+(D33) run one after another there too, each folding only its own hearers' copies, so they share nothing.
 
 ## Migration
 

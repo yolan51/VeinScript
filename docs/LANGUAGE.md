@@ -703,12 +703,14 @@ sigMember   = [ "var" ] IDENT [ ":" type ] [ "folds" IDENT ] [ "=" expr ]
             | shapeInclude ;
 shapeInclude = [ "*" IDENT "." { IDENT "." } ] SHAPEREF [ "." IDENT ] [ "=" expr ] ;
 
-shardDecl   = "shard" IDENT "{" { TERM } { shardMember { TERM } } "}" ;
+shardDecl   = "shard" IDENT [ "group" INT ] "{" { TERM } { shardMember { TERM } } "}" ;
 shardMember = varDecl | funcDecl | schedule | hearBlock ;
 schedule    = ("run" "once" | "each" ("tick" | "frame") | "every" NUMBER | "settled") block ;
 queryStmt   = "target" { SHAPEREF | MARKREF } "as" IDENT block ;   (* a statement, inside a schedule *)
-hearBlock   = "hear" EVENTREF "as" IDENT [ "audience" audEntry { audEntry } ] block ;
+hearBlock   = "hear" EVENTREF [ "group" INT ] [ "settled" ] "as" IDENT [ "audience" audEntry { audEntry } ] block ;  (* group 1–10, D33 *)
 audEntry    = [ "not" ] ( SHAPEREF | MARKREF | SHARDREF | "*" IDENT { "." IDENT } "." SHARDREF ) ;  (* D19 *)
+orderDecl   = "order" EVENTREF "{" { TERM } { shardRef { TERM } } "}" ;   (* a bundle member; `order` is contextual, D33 *)
+shardRef    = SHARDREF | "*" IDENT { "." IDENT } "." SHARDREF ;
 
 funcDecl    = sfDecl | fnDecl ;
 sfDecl      = "SF" IDENT "(" [ params ] ")" block ;              (* emits; no result type, no `return` *)

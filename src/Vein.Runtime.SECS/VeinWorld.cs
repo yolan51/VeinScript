@@ -1356,6 +1356,8 @@ public sealed class VeinWorld
         public Func<object, bool>? Gate;
         /// The order hearers were registered in: canonical order among one shard's hearers, as Interp's.
         public int Order;
+        /// D33: its round — each round reads the payload as the round before it folded it (HearRounds).
+        public int Round;
     }
 
     private readonly Dictionary<string, List<Hearer>> _handlers = new(StringComparer.Ordinal);
@@ -1371,15 +1373,15 @@ public sealed class VeinWorld
 
     /// The same, with its lane (Ir/Lanes.cs): `shareable` lets it run on a worker; `access`, what it reads, writes
     /// and adds to, lets the event it hears join a batch (P6) — no access: alone. `settled`, `unit` and `gate`: a
-    /// `hear … settled`, the hearer's unit, and its audience (docs/PAYLOAD-FOLDS.md).
+    /// `hear … settled`, the hearer's unit, and its audience (docs/PAYLOAD-FOLDS.md); `round`, its round (D33).
     public void On(string @event, VeinSystem? owner, Action<object> handler, bool shareable, VeinAccess? access = null,
-                   bool settled = false, VeinUnit? unit = null, Func<object, bool>? gate = null)
+                   bool settled = false, VeinUnit? unit = null, Func<object, bool>? gate = null, int round = 0)
     {
         if (!_handlers.TryGetValue(@event, out var list)) _handlers[@event] = list = new();
         list.Add(new Hearer(owner, handler)
         {
             Shareable = shareable, Access = shareable && access is not null ? Intern(access) : null,
-            Settled = settled, Unit = unit, Gate = gate, Order = _hearerCount++,
+            Settled = settled, Unit = unit, Gate = gate, Order = _hearerCount++, Round = round,
         });
         _muteVersion++;   // who hears it changed: the event's batch plan is stale
     }
@@ -1447,39 +1449,48 @@ public sealed class VeinWorld
     {
         bool Admits(Hearer h) => (h.Owner is null || !IsMuted(h.Owner)) && (h.Gate is null || h.Gate(payload));
         int ordinary = 0;
-        bool settled = false;
+        bool settled = false, oneRound = true;
         foreach (var h in hs)
-            if (Admits(h)) { if (h.Settled) settled = true; else ordinary++; }
-
-        if ((ordinary < 2 && !settled) || payload is not IVeinPayload emitted)
         {
-            foreach (var h in hs) if (!h.Settled && Admits(h)) Hear(h, name, payload);
+            if (!h.Settled && h.Round != hs[0].Round) oneRound = false;
+            if (Admits(h)) { if (h.Settled) settled = true; else ordinary++; }
+        }
+
+        if ((ordinary < 2 && !settled && oneRound) || payload is not IVeinPayload emitted)
+        {
+            foreach (var h in hs.Where(h => !h.Settled).OrderBy(h => h.Round)) if (Admits(h)) Hear(h, name, payload);
             foreach (var h in hs) if (h.Settled && Admits(h)) Hear(h, name, payload);
             return;
         }
 
-        var copies = new List<(Hearer H, IVeinPayload Copy)>();
-        foreach (var h in hs)
-        {
-            if (h.Settled || !Admits(h)) continue;
-            var mine = emitted.CopyPayload();
-            copies.Add((h, mine));
-            Hear(h, name, mine);
-        }
-        var ordered = copies.OrderBy(c => c.H.Owner?.Key ?? "", StringComparer.Ordinal).ThenBy(c => c.H.Order).ToList();
-        var conflicts = new List<Vein.Compiler.Ir.PayloadFold.Conflict>();
-        var combined = emitted.FoldPayload(ordered.Select(c => (c.H.Unit?.Shard ?? "", c.Copy)).ToList(), conflicts);
+        // ROUNDS (D33): each round's hearers read the payload as the round before it folded it — Interp's loop.
         string ev = name[(name.LastIndexOf('.') + 1)..];
-        foreach (var c in conflicts)
+        var current = emitted;
+        foreach (var round in hs.Where(h => !h.Settled).Select(h => h.Round).Distinct().Order())
         {
-            var second = ordered.First(x => (x.H.Unit?.Shard ?? "") == c.SecondWriter).H;
-            var unit = second.Unit ?? new VeinUnit("", "hear @" + ev, "", 0);
-            string message = Vein.Compiler.Ir.PayloadFold.Describe(ev, c);
-            if (name == "DiagnosticRaised") { Faulted = true; ErrLine($"(error: {unit.Where}: {message})"); }
-            else Fault(unit, new InvalidOperationException(message));
+            var copies = new List<(Hearer H, IVeinPayload Copy)>();
+            foreach (var h in hs)
+            {
+                if (h.Settled || h.Round != round || !Admits(h)) continue;
+                var mine = current.CopyPayload();
+                copies.Add((h, mine));
+                Hear(h, name, mine);
+            }
+            if (copies.Count == 0) continue;
+            var ordered = copies.OrderBy(c => c.H.Owner?.Key ?? "", StringComparer.Ordinal).ThenBy(c => c.H.Order).ToList();
+            var conflicts = new List<Vein.Compiler.Ir.PayloadFold.Conflict>();
+            current = current.FoldPayload(ordered.Select(c => (c.H.Unit?.Shard ?? "", c.Copy)).ToList(), conflicts);
+            foreach (var c in conflicts)
+            {
+                var second = ordered.First(x => (x.H.Unit?.Shard ?? "") == c.SecondWriter).H;
+                var unit = second.Unit ?? new VeinUnit("", "hear @" + ev, "", 0);
+                string message = Vein.Compiler.Ir.PayloadFold.Describe(ev, c);
+                if (name == "DiagnosticRaised") { Faulted = true; ErrLine($"(error: {unit.Where}: {message})"); }
+                else Fault(unit, new InvalidOperationException(message));
+            }
         }
         foreach (var h in hs)
-            if (h.Settled && Admits(h)) Hear(h, name, combined.CopyPayload());
+            if (h.Settled && Admits(h)) Hear(h, name, current.CopyPayload());
     }
 
     // ---- batches of events (the multithreading plan, P6) ---------------------------------------------------

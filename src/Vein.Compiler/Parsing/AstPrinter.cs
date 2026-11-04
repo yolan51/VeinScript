@@ -87,7 +87,7 @@ public static class AstPrinter
                 PrintBlock(sb, sc.Body, ind + 1);
                 break;
             case HearBlock hb:
-                Line(sb, ind, $"hear {EventText(hb.EventPath, hb.Event)} as {hb.Bind}"
+                Line(sb, ind, $"hear {EventText(hb.EventPath, hb.Event)}{(hb.Settled ? " settled" : "")} as {hb.Bind}"
                     + (AudienceText(hb) is { Length: > 0 } aud ? " audience " + aud : ""));
                 PrintBlock(sb, hb.Body, ind + 1);
                 break;

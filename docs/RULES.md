@@ -254,6 +254,13 @@ writer). Two shards writing one unfolded field is a conflict (VS0409 at `veinc c
 time) — give it a fold. To read what everyone wrote, `hear @E settled as p`; to change it afterwards, emit a
 new event. Registration order decides nothing (D31, PAYLOAD-FOLDS.md).
 
+**13f. Hears run in rounds: group 5 unless said, a bundle's after the bundles it `need`s; `order @E { … }` and
+`vein.order` fix the rest.** Each round reads the payload as the round before it left it, so a kit's bonus and the
+game's armor apply in that order. Write a group only to move a hear early or late: `hear @E group 2 as p`,
+`shard Guard group 8`, or the project's `vein.order` line `group 3: shield.Buffs.*`. Within one bundle every hear is one round (13e) unless an `order @E { !A  !B }` chains them. When
+two bundles' lists disagree (VS0416), the project settles it in `vein.order`, which wins over every list. A hear
+that needs the FINAL value — health, a HUD number — is `settled`; a plain one reads its own round (D33).
+
 An included `$Shape` brings its fields, NOT their folds: `event @E { $Stats }` makes `hp` `only` even if `$Stats` says
 `folds sum` — write `event @E { $Stats, hp: int folds sum }` (same type, or VS0410). And a payload is a copy: a
 hearer's `p.hp += 5` never reaches the entity; `target $Stats on p.who as s { … }` does

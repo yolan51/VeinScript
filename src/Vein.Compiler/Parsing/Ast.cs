@@ -194,6 +194,9 @@ public sealed record ShardDecl(string Name, IReadOnlyList<Node> Members, SourceS
 {
     public IReadOnlyList<string> CarriedShapes { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> CarriedMarks { get; init; } = Array.Empty<string>();
+
+    /// `shard Guard group 8 { … }` (D33): the group every hear of it runs in, unless the hear names its own. Null: 5.
+    public int? Group { get; init; }
 }
 
 /// ShardView — output assembly. Mostly `hear` handlers that accumulate fragments (HTML/JS) into
@@ -289,7 +292,16 @@ public sealed record HearBlock(
     /// `hear @E settled as p` — after every ordinary hearer of the event, reading the payload as its fields' folds
     /// combined what they wrote. Read-only (docs/PAYLOAD-FOLDS.md).
     public bool Settled { get; init; }
+
+    /// `hear @E group 2 as p` (D33): 1–10, the group its round is in — earlier below 5, later above. Null: its
+    /// shard's group, else 5, the middle.
+    public int? Group { get; init; }
 }
+
+/// `order @E { !A  *you.Kit.!B }` (D33) — the shards whose hears of `@E` run one after another, each reading the payload
+/// as the one before it left it, after every hearer the automatic order (a bundle after what it `need`s) placed.
+public sealed record OrderDecl(IReadOnlyList<string> EventPath, string Event, IReadOnlyList<AudienceShard> Shards,
+                               SourceSpan Span) : Decl(Span);
 
 /// One `!Shard` in an `audience` list. `Path` is empty for a shard of this bundle, else `Author.Bundle`.
 /// `Exclude` is the `not` in front of it; `Span` covers the `!Name` token, for F12 and the squiggle.

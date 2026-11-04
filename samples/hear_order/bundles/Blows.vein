@@ -1,0 +1,23 @@
+//   An installed bundle of samples/hear_order/hear_order.vein — run that.
+// The blow itself: the event, and the hear that LANDS it. A `settled` hear runs after every round, read-only.
+
+bundle Blows by you {
+    need "Vein.Console"
+
+    publicator Hits {
+        shared("Health; a landed blow takes from it.")
+        shape $Health { hp: float folds sum }
+
+        shared("A blow on its way to `victim`; every round may change `amount`.")
+        event @Blow { victim: Entity, amount: float folds sum }
+    }
+
+    shard Wounds {
+        hear @Blow settled as b {
+            target $Health on b.victim as h {
+                h.Health.hp -= b.amount
+                do print("landed \(b.amount), knight hp \(h.Health.hp)")
+            }
+        }
+    }
+}

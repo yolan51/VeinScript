@@ -1,0 +1,10 @@
+//   An installed bundle of samples/hear_order/hear_order.vein — run that.
+// The victim's armor. It needs Might, so it reads what Rage and Blessing left (round 2).
+
+bundle Plate by you {
+    need "you.Might"
+    need "you.Blows"
+    need "Vein.Console"
+
+    shard Armor { hear @Blow as b { do print("Armor heard \(b.amount)")  b.amount -= b.amount * 0.2 } }
+}

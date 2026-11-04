@@ -81,7 +81,14 @@ public sealed record IrModule(
     /// The boot event to fire when this module runs, from a `start @E { … }` decl. Null → the runtime
     /// falls back to `@Request { path }`. See docs/RUNTIME.md.
     public IrStart? Start { get; init; }
+
+    /// This bundle's `order @E { … }` lists (D33), for the app linker to merge with other bundles'. Already applied to
+    /// this module's own hears (`@round`); the linker restamps every hear of the app (HearRounds).
+    public IReadOnlyList<IrOrder> Orders { get; init; } = Array.Empty<IrOrder>();
 }
+
+/// `order @E { … }` lowered: the event's bare name and the listed shards' keys (`Author.Bundle.Name`), in order.
+public sealed record IrOrder(string Event, IReadOnlyList<string> Shards, Vein.Compiler.Lexing.SourceSpan Span);
 
 /// A lowered boot directive: the event to fire first and its (already-lowered) payload fields.
 public sealed record IrStart(string Event, IReadOnlyList<(string Field, IrExpr Value)> Fields, bool FillRest);

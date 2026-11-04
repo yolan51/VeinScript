@@ -320,7 +320,11 @@ public sealed partial class Lower
                 case FuncDecl f: funcs.Add(LowerFunc(f)); break;
                 case ShardDecl sh:
                     RefuseCarriedShapes("shard", sh.Name, sh.CarriedShapes, sh.Span);
-                    shards.Add(LowerShardLike(sh.Name, sh.Members, "system", sh.Doc, Array.Empty<string>(), sh.CarriedMarks)); break;
+                    _shardGroup = CheckGroup(sh.Group, sh.Span);
+                    _shardGroups[sh.Name] = _shardGroup;
+                    shards.Add(LowerShardLike(sh.Name, sh.Members, "system", sh.Doc, Array.Empty<string>(), sh.CarriedMarks));
+                    _shardGroup = null;
+                    break;
                 case ViewDecl vw:
                     RefuseCarriedShapes("view", vw.Name, vw.CarriedShapes, vw.Span);
                     shards.Add(LowerView(vw)); break;
@@ -332,6 +336,7 @@ public sealed partial class Lower
                 case NeedDecl: break;
                 case VarDecl v: ModuleState(v); break;
                 case StartDecl: break;               // captured separately below (module boot)
+                case OrderDecl od: LowerOrder(od); break;   // D33: applied to the hears once they are lowered
                 default: break;
             }
         }
@@ -419,7 +424,45 @@ public sealed partial class Lower
         CheckPayloadWriters();
         CheckCallerVars(module);
         CheckOtherShardsVars(module);
-        return module;
+        return HearRounds.ApplyOwn(module with { Orders = _orders }, _ownerKey, _diag,
+            _projectDir is null ? OrderFile.Empty : OrderFile.Load(_projectDir));
+    }
+
+    /// This bundle's `order @E { … }` lists (D33), by event, the shards as keys.
+    private readonly List<IrOrder> _orders = new();
+
+    /// The `group N` of the shard being lowered (D33): its hears' group unless a hear names its own.
+    private int? _shardGroup;
+    private readonly Dictionary<string, int?> _shardGroups = new(StringComparer.Ordinal);
+
+    /// A group is 1–10 (VS0418); null when none was written or it is out of range.
+    private int? CheckGroup(int? group, SourceSpan span)
+    {
+        if (group is null or (>= 1 and <= 10)) return group;
+        _diag.Error("VS0418", $"`group {group}`: a group is 1 to 10 — 5, the middle, is where every hear runs unless it says " +
+            "otherwise; below 5 runs earlier, above 5 later.", span);
+        return null;
+    }
+
+    /// `order @E { !A  *you.Kit.!B }`: one list per event per bundle, each shard once. Whether a listed shard of THIS
+    /// bundle hears `@E` is checked once the hears are lowered (HearRounds.ApplyOwn); another bundle's, at the link.
+    private void LowerOrder(OrderDecl od)
+    {
+        CheckEventRef(od.EventPath, od.Event, od.Span);
+        if (_orders.Any(o => o.Event == od.Event))
+        {
+            _diag.Error("VS0415", $"`order @{od.Event}` is written twice in this bundle. One list says the whole order: merge them.", od.Span);
+            return;
+        }
+        var keys = new List<string>();
+        foreach (var a in od.Shards)
+            if (AudienceShardKey(a, $"`order @{od.Event}` takes") is { } key)
+            {
+                if (keys.Contains(key))
+                    _diag.Error("VS0415", $"`order @{od.Event}` lists `!{a.Name}` twice; a shard's hears have one place in the order.", a.Span);
+                else keys.Add(key);
+            }
+        _orders.Add(new IrOrder(od.Event, keys, od.Span));
     }
 
     /// The shard vars a bundle-level fn or SF names: a bare name that is no parameter, local or loop variable of
@@ -2600,11 +2643,11 @@ public sealed partial class Lower
     /// The key an `audience` entry's `!Shard` matches (D19). Bare is this bundle's, checked here.
     /// Qualified — `*you.Billing.!Invoicer`, or `*Alias.!Invoicer` through `need … as Alias` — is
     /// another bundle's, whose shards this compilation cannot see; the app linker checks it (VS0353).
-    private string? AudienceShardKey(AudienceShard a)
+    private string? AudienceShardKey(AudienceShard a, string whoTakes = "An `audience` `!` takes")
     {
         string written = "!" + a.Name;
         if (a.Path.Count == 0)
-            return LocalShardKey(a.Name, a.Span, "VS0352", "An `audience` `!` takes", written);
+            return LocalShardKey(a.Name, a.Span, "VS0352", whoTakes, written);
 
         string? owner = a.Path.Count switch
         {
@@ -2622,7 +2665,7 @@ public sealed partial class Lower
         }
         // Qualifying this bundle's own shard is legal, and checked like the bare form.
         return owner == _ownerKey
-            ? LocalShardKey(a.Name, a.Span, "VS0352", "An `audience` `!` takes", written)
+            ? LocalShardKey(a.Name, a.Span, "VS0352", whoTakes, written)
             : owner + "." + a.Name;
     }
 
@@ -2788,6 +2831,13 @@ public sealed partial class Lower
         using (BodyNames(new[] { hb.Bind }))
             body = LowerBlock(hb.Body);
         if (hb.Settled) attrs.Add(IrAttr.Of("settled"));
+        // D33: its group — its own, else its shard's; 5 is the default and is not written. A settled hear runs after
+        // every round, so a group of its own says nothing true.
+        if (hb.Settled && hb.Group is not null)
+            _diag.Error("VS0418", $"`hear @{hb.Event} group {hb.Group} settled`: a settled hear runs after every round, whatever the " +
+                "group — take the group off, or drop `settled` to put the hear in that group.", hb.Span);
+        else if (!hb.Settled && (CheckGroup(hb.Group, hb.Span) ?? _shardGroup) is { } group and not 5)
+            attrs.Add(IrAttr.Of("group", group));
         CheckPayloadWrites(hb, EventKey(hb.EventPath, hb.Event), body);
         return new IrFunction(
             $"hear_{hb.Event}",
@@ -2811,7 +2861,11 @@ public sealed partial class Lower
     /// this bundle; hearers in other bundles meet when an app links them (AppLinker says it there).
     private void CheckPayloadWriters()
     {
-        foreach (var ((ev, field), writers) in _payloadWriters)
+        // D33: only hearers in ONE round meet in a fold. Each place in an `order` list is a round of its own, and a
+        // write there reads what the round before it left — that is what the list is for.
+        foreach (var ((ev, field), all) in _payloadWriters)
+        foreach (var writers in all.GroupBy(w => (w.Hear.Group ?? _shardGroups.GetValueOrDefault(w.Shard) ?? 5, PlaceInOrder(ev, w.Shard)))
+                                   .Select(g => g.ToList()))
         {
             if (writers.Count < 2 || _payloadFolds.GetValueOrDefault(ev)?.GetValueOrDefault(field) is not FoldReducer.Only) continue;
             string name = ev[(ev.LastIndexOf('.') + 1)..];
@@ -2820,6 +2874,10 @@ public sealed partial class Lower
                 $"field keeps what was sent. Give it a fold — `{field}: … folds sum`, `folds join \", \"`, `folds append` — or let one shard write it.",
                 writers[1].Hear.Span);
         }
+
+        int PlaceInOrder(string ev, string shard) =>
+            _orders.FirstOrDefault(o => o.Event == HearRounds.Bare(ev))?.Shards is { } chain
+                ? chain.ToList().IndexOf(ShardKey(shard)) : -1;
     }
 
     /// docs/PAYLOAD-FOLDS.md. A `settled` hearer reads the payload as the folds combined it, after everyone wrote:
