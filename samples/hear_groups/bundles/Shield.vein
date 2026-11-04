@@ -1,0 +1,15 @@
+//   An installed bundle of samples/hear_groups/hear_groups.vein — run that.
+// A shield soaks 20 of a blow. Its author put the whole shard LATE (`group 8`): soak what is left after armor.
+// This game's vein.order moves it to group 3 instead — see the header of hear_groups.vein.
+
+bundle Shield by you {
+    need "you.Blows"
+    need "Vein.Console"
+
+    shard Absorb group 8 {
+        hear @Blow as b {
+            do print("Absorb    reads \(b.amount), soaks 20")
+            b.amount -= 20.0
+        }
+    }
+}

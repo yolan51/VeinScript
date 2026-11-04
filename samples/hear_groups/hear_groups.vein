@@ -1,0 +1,50 @@
+// samples/hear_groups/hear_groups.vein — one blow through five bundles, in an order almost nobody wrote (D33).
+//
+//   veinc run  samples/hear_groups/hear_groups.vein --ticks 1
+//   veinc flow samples/hear_groups/hear_groups.vein              (every hear's group and round)
+//
+// An event's hears run in GROUPS 1 to 10, and each one reads the blow as the hears before it left it. Every hear is
+// in group 5, the middle, unless something says otherwise — so you only ever write a group to move a hear early or
+// late. Inside a group, a bundle's hears run after the bundles it `need`s. Three things say otherwise here:
+//
+//   bundles/Curse   `hear @Blow group 2`    its author: a curse doubles the RAW blow, before anything else
+//   bundles/Shield  `shard Absorb group 8`  its author: soak what is left at the end
+//   vein.order      `group 3: you.Shield.*` THIS GAME: shields soak early, before rage and armor
+//
+// vein.order is the project's file (beside .veinproj): it wins over what any bundle says, without editing one —
+// and `you.Shield.*` moves every shard of that bundle at once. The run:
+//
+//   Hex       reads 100, doubles it            group 2  (Curse's own)
+//   Absorb    reads 200, soaks 20              group 3  (vein.order moved it from 8)
+//   Rage      reads 180, adds 20               group 5  — Might needs only Blows
+//   Armor     reads 200, takes a quarter off   group 5  — Plate needs Might, so after Rage
+//   Stance    reads 150, halves it             group 5  — this game needs them all, so last
+//   Wounds    lands 75 — the knight has 125 left        settled: after every group
+//
+// Delete vein.order and the Shield goes back to its author's group 8, AFTER the stance: Hex 200, Rage 220,
+// Armor 165, Stance 82.5, Absorb 62.5. Same bundles, same code — the project decided.
+
+bundle HearGroups by you {
+    need "you.Blows"
+    need "you.Curse"
+    need "you.Might"
+    need "you.Plate"
+    need "you.Shield"
+    need "Vein.Console"
+
+    shard Arena {
+        run once {
+            let knight = spawn()
+            attach $Health to knight { hp: 200.0 }
+            emit @Blow { victim: knight, amount: 100.0 }
+        }
+    }
+
+    // The game's own stance: no group, so group 5 — and the game needs every kit, so it hears after all of them.
+    shard Stance {
+        hear @Blow as b {
+            do print("Stance    reads \(b.amount), halves it")
+            b.amount = b.amount * 0.5
+        }
+    }
+}

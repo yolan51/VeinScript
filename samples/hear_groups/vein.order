@@ -1,0 +1,6 @@
+# vein.order — this project's say over WHEN its bundles' hears run (D33, docs/PAYLOAD-FOLDS.md "Rounds").
+# Under an event: `group N: Author.Bundle.Shard` or `.*` for a whole bundle (1 to 10, 5 is the middle), or plain
+# `Author.Bundle.Shard` lines for an exact chain. What is written here wins over what any bundle says.
+
+@Blow
+    group 3: you.Shield.*      # this game's shields soak the blow early, before rage and armor

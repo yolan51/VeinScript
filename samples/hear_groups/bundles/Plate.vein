@@ -1,0 +1,16 @@
+//   An installed bundle of samples/hear_groups/hear_groups.vein — run that.
+// Armor takes a quarter off. Also group 5 — but it NEEDS Might, so inside group 5 it runs after Rage: armor reduces
+// the blow with the rage already in it. That is the automatic order; nobody wrote it.
+
+bundle Plate by you {
+    need "you.Might"
+    need "you.Blows"
+    need "Vein.Console"
+
+    shard Armor {
+        hear @Blow as b {
+            do print("Armor     reads \(b.amount), takes a quarter off")
+            b.amount -= b.amount * 0.25
+        }
+    }
+}

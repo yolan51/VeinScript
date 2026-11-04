@@ -1,0 +1,15 @@
+//   An installed bundle of samples/hear_groups/hear_groups.vein — run that.
+// A curse doubles every blow on its victim. Its author wants it applied to the RAW blow, before anything adds or
+// takes away — so this one hear says `group 2`. Nothing else in the app had to change.
+
+bundle Curse by you {
+    need "you.Blows"
+    need "Vein.Console"
+
+    shard Hex {
+        hear @Blow group 2 as b {
+            do print("Hex       reads \(b.amount), doubles it")
+            b.amount = b.amount * 2.0
+        }
+    }
+}

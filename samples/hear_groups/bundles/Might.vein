@@ -1,0 +1,14 @@
+//   An installed bundle of samples/hear_groups/hear_groups.vein — run that.
+// The attacker's rage. No group written: group 5, the middle, where nearly everything runs.
+
+bundle Might by you {
+    need "you.Blows"
+    need "Vein.Console"
+
+    shard Rage {
+        hear @Blow as b {
+            do print("Rage      reads \(b.amount), adds 20")
+            b.amount += 20.0
+        }
+    }
+}
