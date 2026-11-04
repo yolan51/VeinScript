@@ -1,0 +1,10 @@
+//   An installed bundle of samples/project_marks/project_marks.vein — run that.
+// Someone else's bundle: a bot that spams the room. Nothing here says #Banned — the project's vein.marks does.
+
+bundle Bots by you {
+    need "you.Chat"
+
+    shard Spammer {
+        run once { emit @Say { who: "bot", text: "BUY GOLD NOW" } }
+    }
+}

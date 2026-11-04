@@ -307,6 +307,21 @@ Fly.speed = 12.0
 Move.speed = 6.5
 ```
 
+Two more project files sit beside it, each overriding bundles the project does not edit:
+
+```text
+# vein.order — when hears run (D33). Every hear is in group 5 unless moved; 1 runs first, 10 last.
+@HitLanded
+    group 3: shield.Buffs.*        # a whole bundle
+    group 9: action.Moves.Guard    # one shard
+# vein.marks — marks shards carry from the start (D20), for `audience`, `mute #M`, `carries`
+#Banned
+    spam.Bots.*
+```
+
+In code: `hear @E group 2 as p`, `shard X group 8 { … }`, `order @E { !A  *x.B.!C }` (an exact chain). Each round
+of hears reads the payload as the round before left it; a bundle's hears run after the bundles it `need`s.
+
 A template copy's settings start where it is copied, and code reaches a setting by the shard's name (D28) —
 this bundle's shards only, `tune` vars only, written at the commit (the same frame still reads the old value):
 
@@ -779,6 +794,9 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0350–VS0354 | `mute`/`audience` naming problems |
 | VS0355 / VS0356 | `tune` not on a shard var / a setting without a literal starting value |
 | VS0357 / VS0358 | a `vein.settings` line naming no setting / a value of the wrong type |
+| VS0415 / VS0416 | an `order` naming a shard without the hear, or twice / bundles' orders that disagree — settle it in `vein.order` |
+| VS0417 / VS0418 | a `vein.order` line that orders nothing / a group outside 1–10, or on a `settled` hear |
+| VS0419 | a `vein.marks` line that marks nothing (malformed, or a shard its bundle does not have) |
 | VS0387 / VS0388 | `!S.x` where `x` is not a setting of `S` / a value of the wrong type for it |
 | VS0389 | a loom whose shapes share a field name (`$Position` + `$Rotation`): one value would overwrite the other — keep one, give the other its own loom |
 

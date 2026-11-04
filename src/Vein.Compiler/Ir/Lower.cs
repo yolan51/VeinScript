@@ -254,18 +254,21 @@ public sealed partial class Lower
                     ShardKind(sh.Name, "shard");
                     NoteSettings(sh.Name, sh.Members);
                     _shardMarks.UnionWith(sh.CarriedMarks);
+                    _shardMarks.UnionWith(ProjectMarks.MarksFor(ShardKey(sh.Name)));
                     break;
                 case ViewDecl vw:
                     foreach (var hb in vw.Members.OfType<HearBlock>()) HeardWithAudience(hb);
                     ShardKind(vw.Name, "ShardView");
                     NoteSettings(vw.Name, vw.Members);
                     _shardMarks.UnionWith(vw.CarriedMarks);
+                    _shardMarks.UnionWith(ProjectMarks.MarksFor(ShardKey(vw.Name)));
                     break;
                 case BridgeDecl br:
                     foreach (var hb in br.Members.OfType<HearBlock>()) _shardMarks.UnionWith(hb.AudienceMarks.Concat(hb.ExcludedMarks));
                     ShardKind(br.Name, "bridge");
                     NoteSettings(br.Name, br.Members);
                     _shardMarks.UnionWith(br.CarriedMarks);
+                    _shardMarks.UnionWith(ProjectMarks.MarksFor(ShardKey(br.Name)));
                     break;
             }
     }
@@ -424,6 +427,7 @@ public sealed partial class Lower
         CheckPayloadWriters();
         CheckCallerVars(module);
         CheckOtherShardsVars(module);
+        CheckProjectFiles();
         return HearRounds.ApplyOwn(module with { Orders = _orders }, _ownerKey, _diag,
             _projectDir is null ? OrderFile.Empty : OrderFile.Load(_projectDir));
     }
@@ -2451,6 +2455,11 @@ public sealed partial class Lower
         var attrs = new List<IrAttr> { IrAttr.Of(kind), IrAttr.Of("key", ShardKey(name)) };
         // A mark a First-Class object CARRIES is a use — `shard Combat $Session #Trusted` names #Trusted.
         foreach (var cm in carriedMarks ?? (IReadOnlyList<string>)Array.Empty<string>()) UseMark(cm, default);
+        // …and what the project's vein.marks gives it. Not a use of this bundle's: its author never wrote it, so it
+        // is never asked to declare it (VS0218) — only its tag type must exist.
+        var declaredMarks = carriedMarks ?? Array.Empty<string>();
+        carriedMarks = WithProjectMarks(name, carriedMarks);
+        foreach (var gm in carriedMarks.Except(declaredMarks)) _tags.Add(gm);
         if ((carriedShapes?.Count ?? 0) > 0 || (carriedMarks?.Count ?? 0) > 0)
             attrs.Add(IrAttr.Of("carries",
                 carriedShapes ?? (IReadOnlyList<string>)Array.Empty<string>(),
@@ -2515,6 +2524,46 @@ public sealed partial class Lower
 
     /// The project's settings, read once per lowering. None without a project folder.
     private SettingsFile Settings => _settings ??= _projectDir is null ? SettingsFile.Parse("", "") : SettingsFile.Load(_projectDir);
+
+    /// The project's `vein.marks` (D20, the project's marks): marks it gives shards, read once per lowering.
+    private MarksFile ProjectMarks => _projectMarks ??= _projectDir is null ? MarksFile.Empty : MarksFile.Load(_projectDir);
+    private MarksFile? _projectMarks;
+
+    /// A shard's, view's or bridge's declared marks and the ones `vein.marks` gives it: it carries both, from the start.
+    private IReadOnlyList<string> WithProjectMarks(string name, IReadOnlyList<string>? declared)
+    {
+        var given = ProjectMarks.MarksFor(ShardKey(name));
+        return given.Count == 0 ? declared ?? Array.Empty<string>() : (declared ?? Array.Empty<string>()).Union(given).ToList();
+    }
+
+    /// The project files' own problems (`vein.marks` VS0419, `vein.order` VS0417), and a `vein.marks` line naming a
+    /// shard this bundle does not have. Every bundle of an app is lowered into one bag, so a file-level problem is
+    /// added once, whichever bundle meets it first — and a program of one bundle reports it too.
+    private void CheckProjectFiles()
+    {
+        foreach (var (line, text) in ProjectMarks.Malformed)
+            WarnOnce("VS0419", $"{MarksFile.FileName}: `{text.Trim()}` is neither `#Mark` nor a shard `Author.Bundle.Shard` (or " +
+                "`Author.Bundle.*`) under one, so it marks nothing.", ProjectMarks.At(line));
+        foreach (var e in ProjectMarks.Entries)
+            if (e.Pattern.StartsWith(_ownerKey + ".", StringComparison.Ordinal) && e.Pattern[(_ownerKey.Length + 1)..] is var name
+                && name != "*" && !_shardKinds.ContainsKey(name))
+            {
+                string hint = Nearest(name, _shardKinds.Keys) is { } near ? $" Did you mean '{near}'?" : "";
+                WarnOnce("VS0419", $"{MarksFile.FileName} gives #{e.Mark} to `{e.Pattern}`, but {_ownerKey} has no shard '{name}', so it " +
+                    $"marks nothing.{hint}", ProjectMarks.At(e.Line));
+            }
+
+        if (_projectDir is null) return;
+        var order = OrderFile.Load(_projectDir);
+        foreach (var (line, text) in order.Malformed)
+            WarnOnce("VS0417", $"{OrderFile.FileName}: `{text.Trim()}` is neither `@Event`, a shard `Author.Bundle.Shard` " +
+                "under one, nor `group N: Author.Bundle.Shard` (or `.*`, N from 1 to 10), so it orders nothing.", order.At(line));
+
+        void WarnOnce(string code, string message, SourceSpan at)
+        {
+            if (!_diag.Items.Any(d => d.Code == code && d.Span == at)) _diag.Warning(code, message, at);
+        }
+    }
     private SettingsFile? _settings;
 
     /// The literal a `vein.settings` line holds, checked against the setting's type (VS0358) — an int is
@@ -2566,8 +2615,10 @@ public sealed partial class Lower
             }
         }
         var attrs = new List<IrAttr> { IrAttr.Of("view"), IrAttr.Of("key", ShardKey(vw.Name)) };
-        if (vw.CarriedShapes.Count > 0 || vw.CarriedMarks.Count > 0)
-            attrs.Add(IrAttr.Of("carries", (IReadOnlyList<string>)Array.Empty<string>(), vw.CarriedMarks));
+        var viewMarks = WithProjectMarks(vw.Name, vw.CarriedMarks);   // and what the project's vein.marks gives it
+        foreach (var gm in viewMarks.Except(vw.CarriedMarks)) _tags.Add(gm);   // a tag type, not a use to declare (VS0218)
+        if (vw.CarriedShapes.Count > 0 || viewMarks.Count > 0)
+            attrs.Add(IrAttr.Of("carries", (IReadOnlyList<string>)Array.Empty<string>(), viewMarks));
         return new IrShard(vw.Name, state, null, methods, vw.Doc, attrs);
     }
 

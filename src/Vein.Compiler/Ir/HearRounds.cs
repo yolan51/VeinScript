@@ -94,9 +94,6 @@ public static class HearRounds
             chains[g.Key] = chain;
         }
         foreach (var c in project.Chains.Where(c => c.Shards.Count > 0)) chains[c.Event] = c.Shards.Select(s => s.Key).ToList();
-        foreach (var (line, text) in project.Malformed)
-            diag.Warning("VS0417", $"{Project.OrderFile.FileName}: `{text.Trim()}` is neither `@Event`, a shard `Author.Bundle.Shard` " +
-                "under one, nor `group N: Author.Bundle.Shard` (or `.*`, N from 1 to 10), so it orders nothing.", project.At(line));
 
         var stamped = parts.Select((p, i) => Stamp(p.Module, chains, depth[i], project)).ToList();
         CheckChainsAgainstGroups(stamped, chains, parts.SelectMany(p => p.Module.Orders).ToList(), diag);

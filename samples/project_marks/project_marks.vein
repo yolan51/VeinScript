@@ -1,0 +1,24 @@
+// samples/project_marks/project_marks.vein — the project bans a bundle it does not edit (vein.marks).
+//
+//   veinc run samples/project_marks/project_marks.vein --ticks 1
+//
+// The chat room hears `audience not #Banned`. That only keeps someone out if their shard CARRIES #Banned — and a
+// shard used to get a mark only in code: declared in its own bundle, or `mark !S #Banned`, which reaches only the
+// marking bundle's own shards. The Bots bundle is someone else's; this game does not edit it.
+//
+// vein.marks (beside .veinproj, like vein.settings and vein.order) gives marks to any shard, or every shard of a
+// bundle with `.*`. A listed shard carries the mark from the start, as if its declaration said so — so `audience`,
+// `mute #M` and `carries #M` all reach it. The run:
+//
+//   room   alice: anyone up for a raid?
+//   log    alice sent a line
+//   log    bot sent a line                 the bot still talks — the Log hears everyone —
+//                                          but the Room no longer listens to it
+//
+// Delete vein.marks and the room hears the bot too: `room   bot: BUY GOLD NOW`.
+
+bundle ProjectMarks by you {
+    need "you.Chat"
+    need "you.Friends"
+    need "you.Bots"
+}

@@ -1,0 +1,9 @@
+//   An installed bundle of samples/project_marks/project_marks.vein — run that.
+
+bundle Friends by you {
+    need "you.Chat"
+
+    shard Alice {
+        run once { emit @Say { who: "alice", text: "anyone up for a raid?" } }
+    }
+}

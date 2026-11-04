@@ -134,8 +134,10 @@ public class SamplesTests
         foreach (var path in VeinFiles("samples"))
         {
             if (IsFragment(path)) continue;
+            // With its folder, as `veinc` compiles it: a bundle that `need`s one installed beside it (bundles/) types
+            // that bundle's events through it — without the folder nothing is installed, and `p.amount` is untyped.
             var r = svc.Compile(new CompileRequest(
-                Path.GetFileName(path), File.ReadAllText(path), SourcePath: path));
+                Path.GetFileName(path), File.ReadAllText(path), ProjectDir: Path.GetDirectoryName(path), SourcePath: path));
 
             foreach (var m in r.Modules)
                 foreach (var e in AllExprs(m))

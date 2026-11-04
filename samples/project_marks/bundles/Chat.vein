@@ -1,0 +1,26 @@
+//   An installed bundle of samples/project_marks/project_marks.vein — run that.
+// The chat room. Its Room hears everyone except a #Banned sender; its Log hears everyone, to show what arrived.
+
+bundle Chat by you {
+    need "Vein.Console"
+
+    publicator Talk {
+        shared("Someone said something in the room.")
+        event @Say { who: string, text: string }
+
+        shared("A sender the room no longer listens to.")
+        mark #Banned
+    }
+
+    shard Room {
+        hear @Say as s audience not #Banned {
+            do print("room   \(s.who): \(s.text)")
+        }
+    }
+
+    shard Log {
+        hear @Say as s {
+            do print("log    \(s.who) sent a line")
+        }
+    }
+}

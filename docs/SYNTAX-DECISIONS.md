@@ -571,6 +571,25 @@ a contextual word, not a keyword: it is one only when a `#` or `$` follows, so i
 raw `from.marks` / `from.shapes` lists stay unread on purpose — `carries` is the question, and the one a
 second runtime has to reproduce.
 
+**Addendum (DECIDED, the user, 2026-11-04): the project's marks, `vein.marks`.** Asked whether `audience` could
+pick a hear group (D33), the user found the real gap: `audience not #Banned` keeps out only a shard that CARRIES
+#Banned, and a shard got a mark only in code — declared in its own bundle, or `mark !S #M`, which reaches this
+bundle's shards only. Banning a library's or another author's shard meant editing it; with 100 bundles, that is
+what `vein.order` solved for order. (Group numbers stay order — WHEN a hear runs; marks are membership — WHO.)
+
+```
+# vein.marks — beside .veinproj, as vein.settings and vein.order
+#Banned
+    spam.Bots.*              # every shard, view and bridge of a bundle
+    you.Chat.Spammer         # one
+```
+
+A listed shard carries the mark from the start, exactly as if declared, so `audience`, `mute #M` and `carries #M`
+reach it with no runtime change (applied while lowering, to the `carries` the runtimes already read). Marks are only
+added. The bundle is never asked to declare a mark it did not write (no VS0218). **VS0419** (a warning): a line that
+marks nothing — malformed, or naming a shard a compiled bundle does not have; a bundle not in this program is
+skipped, since one project serves several programs. `samples/project_marks/`, `MarksFileTests`.
+
 **Addendum (DECIDED, the user, 2026-11-01): `carries` takes a target's list.** `x carries $Health #Enemy not #Dead`
 holds when every `$`/`#` is carried and no `not #M` is — the query head of D25, as a yes/no. It was one name per
 test, so the same question was `x carries $Health and x carries #Enemy and not (x carries #Dead)`, and a `target`

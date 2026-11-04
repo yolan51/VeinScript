@@ -704,7 +704,9 @@ shard carrying #Gameplay is silent — including one that gains the mark later t
 by name nor carrying a muted mark. `mark !Spammer #Banned` changes a shard's own marks (this bundle's,
 VS0350 otherwise), queued like `mute`, and an event's `from` keeps the marks it was SENT with. `mute #M`
 where nothing here carries #M is **VS0354**; declare `mark #M` when the carriers are another bundle's.
-SYNTAX-DECISIONS D20.
+To mark a shard you cannot edit — a library's, another author's — the PROJECT lists it in `vein.marks` (beside
+`.veinproj`): under `#Banned`, `spam.Bots.Spammer` or `spam.Bots.*`. It carries the mark from the start, as if
+declared; a typo is **VS0419**. SYNTAX-DECISIONS D20.
 
 **21. `bring` and `emit` QUEUE — they do not write.** The queue drains only after every handler of the
 current event has finished. So a view that answered on `@Request` would always see an empty page, and an
