@@ -22,6 +22,10 @@ ask the user first.** Losing a useful file is far worse than leaving a temp fold
 
 ## Project quick facts
 
+- **New to this repo? Read `docs/ai/` first** — 1-LANGUAGE.md (writing `.vein`), 2-SOURCE.md (how the compiler and
+  runtimes are built), 3-DECISIONS.md (what is settled or refused, and how the owner works). The index is
+  `docs/VEINSCRIPT-FOR-LLMS.md`.
+
 - **Writing `.vein`? READ [docs/RULES.md](docs/RULES.md) FIRST.** 25 numbered rules, ordered by when they
   bite — the newline/`+` continuation rule, why a builder param cannot be called `code`, why `bring` on a
   shape-including builder attaches nothing, why fragments merge before the main file. Each one was learned

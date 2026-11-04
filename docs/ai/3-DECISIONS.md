@@ -1,0 +1,128 @@
+# VeinScript for an AI — part 3 of 3: the decisions
+
+> Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
+> decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
+> ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D33); this file is the index and the reasons, as of 2026-11-04.
+
+---
+
+## 1. How the owner works — the standing rules
+
+These come from the owner, each after a concrete case. They override convenience and any default habit.
+
+1. **Check what is settled before offering options.** Grep `docs/SYNTAX-DECISIONS.md`, `docs/LANGUAGE.md` and
+   `docs/RULES.md` for the construct first, and never offer an option a decision rules out.
+2. **"C does it" is not an argument.** No `!=`, `!x`, `&&`, `;`, `for (…)`, `class`, `->`, lambdas, function values,
+   `std*` names. VeinScript is Identity-Oriented, not a C descendant (D3, D4, D5, D7, D12, D16).
+3. **An SF emits; it never returns.** No `return` in an `SF` or a `hear`, not even an early exit: emit the next step
+   as an event and handle it in its own `hear`. Deep nesting is answered the same way. Only `fn` returns.
+4. **States are marks.** Every state and change of state is `unmark` / `mark`, queried with `target $X #State not
+   #Other`. Never a text or bool field for "where it is" or "what it has done".
+5. **Features in VeinScript, not C#.** When a feature hits a language limit, fix the language (or the runtime) and
+   write the feature as a `.vein` bundle. C# is for what an engine host must do (sockets, frames, drawing, input) and
+   for the compiler/runtime.
+6. **VeinScript stays engine-neutral.** Godot and games live in their own repos and consume packages. Never a Godot
+   package, `.tscn` or engine path in this repo; host needs go into `src/Vein.Hosting` with a headless test.
+7. **Build from real friction.** The features that held up came from something hurting in a real program
+   (VeinTera's damage pipeline → hear order; its crowd → the commit fix). "It sounds cool" is not enough: the owner
+   turned down shard queries (`target !* #Gameplay`) and `carries !Shard` for having no user yet. When you propose,
+   show the program that needs it — the corpus (`tools/check-corpus.sh`, `corpus.txt`) is where to look.
+8. **The project overrides bundles in a file, not in their code.** The pattern of `vein.settings` (values),
+   `vein.order` (when hears run), `vein.marks` (which shards carry a mark): one file per project, beside `.veinproj`,
+   winning over every bundle — so a project can tune a library it cannot edit. With 100 bundles, nobody should
+   have to hand-edit lists: defaults first, write only the exception (`group` 5 unless said).
+9. **No English-phrase query keywords** (`owned by`, `under` — "it's ugly"), and no keywords as field names
+   (`$Owner { by }` became `{ ownerId }`).
+10. **Back builders with shapes**: `builder Card { $Card  markup = … }`, not loose parameters, so the same data can
+    be attached, marked and queried.
+11. **Game code stays in its game repo**; a language bug it finds is fixed here with a sample and a test, and the
+    game joins `corpus.txt`.
+12. **Never delete recursively** (`rm -rf`, `Remove-Item -Recurse` on globs). Only a scratch path you created, one
+    exact path at a time. When in doubt, ask. (`CLAUDE.md`)
+13. **Commit only when asked or when the approved plan says so; never push unless asked.** Work on `main`; end
+    commit messages with the `Co-Authored-By` trailer the session gives you.
+14. **No AI-instruction files (AGENTS.md…) in the owner's project repos** — those belong to the Workbench's
+    assistant. This folder documents VeinScript itself.
+15. **Answering the owner:** file references as plain paths (`samples/hear_groups/hear_groups.vein`, or the full
+    absolute path on their machine) — markdown links show as "unsupported links" in their editor. Show progress early
+    on long work; silence reads as nothing happening. When a question is a design question, give a recommendation,
+    not a survey.
+
+---
+
+## 2. The decisions, one line each (`docs/SYNTAX-DECISIONS.md`)
+
+| # | Decided | In one line |
+|---|---|---|
+| D1 | `name: Type` | for fields, params, lets — everywhere |
+| D2 | `if` / `match … when` | `when` is only a match arm |
+| D3 | `target`, `repeat`, `while` | no `for`, `in`, `loop` |
+| D4 | `+=` and `folds` | `push` cut; concurrent writes reconcile by the field's fold |
+| D5 | no `class` | data is shapes/types/events; behaviour only in shards |
+| D6 | `fn` computes, `SF` emits | the split is a core principle, not a gap |
+| D7 | newline ends a statement | no semicolons; continue a line by ending it with an operator or `,` |
+| D8 | sigils `$ # @` (and `& ! * ~`) | core syntax, not decoration |
+| D9 | brackets for lists and indexing | *(open: option a vs b; specs assume a)* |
+| D10 | generics `<T>` | *(open, low priority)* |
+| D11 | `enum` inside a shape | no top-level enums |
+| D12 | logic is words: `not (a == b)`, `and`, `or` | `!` alone is never "not" |
+| D13 | query order = spawn order | `by Shape.field` sorts |
+| D14 | `ordered by &Builder.param { bring … }` | ordering what is about to be built |
+| D15 | `do name(…)` calls an SF | an fn call stays bare (VS0341/0342) |
+| D16 | `fn f(x: int) return int { … }` | no arrows (VS0349), no lambdas |
+| D18 | `mute X` / `unmute X` | pause a shard of this bundle, from the next commit |
+| D19 | `!Name` is the shard sigil | `audience !Ledger not *you.B.!Spammer` |
+| D20 | a shard's marks are a group | `mute #Gameplay`, `mark !S #Banned`, `x carries #M`; **`vein.marks`** for shards you cannot edit (2026-11-04) |
+| D21 | `tune("doc")` makes a setting | the project's values in `vein.settings` |
+| D22 | `target $S on e as x` | one identity; `each tick as t` binds the clock |
+| D23 | `format` · `loom` · `weave` | identities from a string (JSON, CSV…) |
+| D24 | `~` collections | `~<list>`, `~<set>`, `~<ring N>`, `~<map>`; `owns`; flat walks |
+| D25 | `target $S not #M` | a query excludes marks |
+| D26 | `ShardView … on $S as x` + `socket !View(…)` | a view per identity |
+| D27 | templates `from *A.B.P.!T`, `slot` | copy a shared shard or view |
+| D28 | `tune n = v` at a copy; `!Shard.setting` in code | settings at the use site and at run time |
+| D29 | `"HP: \(hp)"` | interpolation |
+| D30 | the event queue stays FIFO | `emit next` / depth-first REFUSED: order work as identities in a state (`#Pending`) |
+| D31 | payload folds; `hear @E settled` | every hearer reads the payload as it arrived; writes fold; registration order decides nothing |
+| D32 | a shared vocabulary | standard shapes/marks hosts and kits agree on; lookalikes are VS0411 |
+| D33 | hear order | rounds; group 1–10 (5 unless said); a bundle after what it `need`s; `order @E { … }`; `vein.order` |
+
+---
+
+## 3. Refused or parked — do not propose again without new evidence
+
+| Idea | Status | Why |
+|---|---|---|
+| `!=`, `!x`, `for`, `class`, `;`, `->`, lambdas, `std*` names | refused | rule 2 |
+| an SF that returns, `return` in SF/hear | refused (VS0105) | rule 3 |
+| `emit next @X` / a depth-first queue | refused (D30) | order is the program's to state with marks |
+| `owned by`, `under`, other phrase keywords | refused | rule 9 |
+| a per-hear `echo` keyword for payload rounds | refused (2026-11-03) | "why add the word everywhere" → automatic order by `need`, groups for exceptions |
+| an operator-based fold (`+=` then `*=`) for rounds | refused (2026-11-03) | the owner wanted an order, not arithmetic rules |
+| run-time changes of hear order | refused | edit time only, so the damage formula cannot change mid-fight |
+| `audience group N` | refused (2026-11-04) | groups say WHEN a hear runs; marks say WHO may talk — tying them couples two settings |
+| `target !* #Gameplay` (shards as queryable data), `carries !Shard` | parked (2026-11-04) | no program needs them (corpus: zero) |
+| `emit @X to !Shard` | not proposed | the receiver chooses with `audience`; the sender does not pick listeners |
+| a static VS0411 for shape-field write clashes | dropped | 63 false hits; the check runs at run time (`WriteClash`) |
+
+---
+
+## 4. Open — real gaps the work has found
+
+- **A bare `hear @E` in a bundle that does not `need` @E's bundle silently never runs** — no diagnostic yet.
+- **No spatial query** ("bodies within 5 m"): crowds are O(N²); VeinTera's load test (`../VeinTera/docs/LOADTEST.md`, a sibling repo)
+  shows 100 players at 31 ms/frame, 200 at 73 ms. The next language change for big zones.
+- **One `target` loop runs on one thread**: data-parallel loops are the other half of scaling.
+- **The language server does not see another project's bundles.**
+- From the decision record: D9 (brackets), D10 (generics), a setting's range (`tune("…", 0, 20)`), the reserved
+  `transform`.
+
+---
+
+## 5. Where the history is
+
+- `docs/SYNTAX-DECISIONS.md` — every decision with its reasoning and the owner's words.
+- `docs/RULES.md` — the traps, numbered, ordered by when they bite. `docs/RULES-OF-THUMB.md` — how a file stays readable.
+- `docs/PAYLOAD-FOLDS.md` (D31, D33 rounds), `docs/MULTITHREADING.md`, `docs/PERF.md`, `docs/CORPUS.md`.
+- `git log` — commit messages say why, not only what.
