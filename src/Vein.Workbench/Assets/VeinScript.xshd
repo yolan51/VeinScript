@@ -56,6 +56,11 @@
     <Rule color="Collection">\.~[A-Za-z_][A-Za-z0-9_]*(\.(add|remove|clear|put|has)\b)?</Rule>
     <Rule color="Collection">\bowns(?=\s+(\$|Entity\b))</Rule>
 
+    <!-- D33: keywords only in place, names elsewhere — `group` before a whole number (`hear @E group 2`,
+         `shard X group 8`) and `order` opening a declaration (`order @E { … }`) -->
+    <Rule color="Keyword">\bgroup(?=\s+[0-9]+\b)</Rule>
+    <Rule color="Keyword">(?&lt;=^\s*)order(?=\s+[@*])</Rule>
+
     <!-- `?` fill-the-rest placeholder in emit/bring -->
     <Rule color="Sigil">\?</Rule>
 

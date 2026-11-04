@@ -150,4 +150,18 @@ public class SemanticPaintTests
         Assert.Equal(new[] { "Physics:Shard", "each:Schedule", "tick:Schedule", "Page:Shard", "Sync:Shard", "Pause:Shard",
                              "run:Schedule", "once:Schedule", "Physics:Shard", "Physics:Shard" }, got);   // `mute #Gameplay` is a mark
     }
+
+    [Fact]
+    public void Group_and_order_are_keywords_only_in_place()
+    {
+        var got = Painted("""
+            bundle B {
+                order @Ping { !A  !B }
+                shard A group 8 { hear @Ping group 2 as p { var group = 3  var order = group * 2 } }
+                shard C { run once { let x = order * 2 } }
+            }
+            """);
+
+        Assert.Equal(new[] { "order:Keyword", "group:Keyword", "group:Keyword", "run:Schedule", "once:Schedule" }, got);
+    }
 }

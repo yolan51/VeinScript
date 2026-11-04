@@ -21,7 +21,9 @@ namespace Vein.Compiler.Tooling;
 /// lexer diagnostics are collected and ignored.
 public static class SemanticPaint
 {
-    public enum Role { Fn, SF, Schedule, Author, Bundle, Publicator, Shard }
+    /// `Keyword`: a contextual word where it IS one — `group 2` (a hear's or shard's group) and `order @E` (D33) — and
+    /// a plain name everywhere else, which a word-at-a-time pass cannot tell apart.
+    public enum Role { Fn, SF, Schedule, Author, Bundle, Publicator, Shard, Keyword }
 
     /// One stretch to paint. Line and column are 1-based, as the lexer's spans are.
     public readonly record struct Paint(int Line, int Col, int Length, Role Role);
@@ -100,6 +102,16 @@ public static class SemanticPaint
                     break;
                 case TokenKind.KwSettled when next?.Kind == TokenKind.LBrace:
                     Add(t, Role.Schedule);
+                    break;
+
+                // D33: `hear @E group 2`, `shard X group 8` — the word before a whole number; `order @E { … }` and
+                // `order *a.B.@E { … }` — a declaration, so first on its line. `var group = 2` and `order * 2` stay names.
+                case TokenKind.Ident when t.Text == "group" && next?.Kind == TokenKind.Int:
+                    Add(t, Role.Keyword);
+                    break;
+                case TokenKind.Ident when t.Text == "order" && next?.Kind is TokenKind.EventRef or TokenKind.Star
+                                          && prev?.Kind is null or TokenKind.Term or TokenKind.LBrace or TokenKind.RBrace:
+                    Add(t, Role.Keyword);
                     break;
 
                 case TokenKind.Star when StartsPath(tokens, i):

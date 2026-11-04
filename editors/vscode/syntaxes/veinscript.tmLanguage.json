@@ -8,6 +8,7 @@
     { "include": "#strings" },
     { "include": "#collections" },
     { "include": "#sigils" },
+    { "include": "#contextual" },
     { "include": "#keywords" },
     { "include": "#numbers" },
     { "name": "keyword.operator.fill.veinscript", "match": "\\?" }
@@ -63,6 +64,13 @@
         { "name": "entity.name.event.veinscript", "match": "@[A-Za-z_][A-Za-z0-9_]*" },
         { "name": "entity.name.builder.veinscript", "match": "&[A-Za-z_][A-Za-z0-9_]*" },
         { "name": "entity.name.shard.veinscript", "match": "![A-Za-z_][A-Za-z0-9_]*" }
+      ]
+    },
+    "contextual": {
+      "comment": "Words that are keywords only in place, and names everywhere else (D33): `group` before a whole number (`hear @E group 2`, `shard X group 8`), `order` opening a declaration (`order @E { … }`).",
+      "patterns": [
+        { "name": "keyword.control.veinscript", "match": "\\bgroup(?=\\s+\\d+\\b)" },
+        { "match": "^\\s*(order)(?=\\s+[@*])", "captures": { "1": { "name": "keyword.control.veinscript" } } }
       ]
     },
     "keywords": {

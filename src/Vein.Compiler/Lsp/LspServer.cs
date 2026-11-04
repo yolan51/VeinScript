@@ -417,7 +417,7 @@ public sealed class LspServer
             int line = paint.Line - 1, col = paint.Col - 1;
             int type = paint.Role switch
             {
-                SemanticPaint.Role.Fn => 0, SemanticPaint.Role.SF => 1, SemanticPaint.Role.Schedule => 2,
+                SemanticPaint.Role.Fn => 0, SemanticPaint.Role.SF => 1, SemanticPaint.Role.Schedule or SemanticPaint.Role.Keyword => 2,
                 SemanticPaint.Role.Shard => 4, _ => 3,
             };
             data.Add(line - lastLine);

@@ -54,6 +54,8 @@ dialect. There is no general `class`.
 | `on` | `target C… on e as x { … }` | the query for ONE identity, already known: runs once if it carries everything named, else not at all (D22) | a direct lookup, no scan |
 | `each` `tick` | `each tick { … }` · `each frame { … }` · `each tick as t { … t.delta … }` | a shard schedule (per tick / per frame); `frame` is a contextual word; `as t` binds the clock, @Ticked's `frame` and `delta` (D22) | shard `tick()`/`frame()` |
 | `settled` | `settled { … }` | shard schedule: once after a tick's folds reconcile | shard `settled()` |
+| *(contextual)* `group N` | `hear @Hit group 2 as h { … }` · `shard Guard group 8 { … }` | which group (1–10) a hear's round is in; 5, the middle, when not written; lower runs first. A word only before a whole number, so still a legal name (D33) | the hear's round number |
+| *(contextual)* `order @E` | `order @Hit { !Boost  *action.Fighters.!Armor }` | a bundle member: these shards' hears of `@E` run one after another, each reading what the last left (D33). A word only where a declaration opens with an event after it. The project's own list is `vein.order` | the hear's round number |
 | *(contextual)* `run once`, `every N` | `run once { … }` · `every 1.0 { … }` | shard schedules: once at start; every N seconds. `run`/`once`/`every` are contextual words, not reserved | — |
 | `folds` | (in `shape`) `f: T folds sum` | concurrent-write reducer | `@fold(f, sum)` |
 | `mark` `unmark` | `mark self #T` · `mark !Spammer #Banned` | add / remove a tag — on an identity, or on a SHARD of this bundle (D20), from the next commit | `AddTag` / `RemoveTag` · `MarkShard` / `UnmarkShard` |
