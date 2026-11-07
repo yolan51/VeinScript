@@ -481,9 +481,11 @@ declarations, so adding a `use` never starts checking a file that did not opt in
 bundle-private, and a qualified reference to it does not resolve.
 
 **17b. The qualified `*A.B.P.$Shape` / `#Mark` form is for INCLUDES and DISCOVERY, not use sites.**
-`target`, `mark`/`unmark`, `audience` and `match` take a **bare** `$Shape`/`#Mark` — the qualified form
-parses there and resolves to nothing. Reach it by `use`ing the owning bundle instead. `veinc symbols`
-lists what is exported. The one exception is a SHARD in an `audience` (17e): `*you.Billing.!Invoicer`.
+`target`, `mark`/`unmark`, `audience` and `match` take a **bare** `$Shape` — the qualified form
+parses there and resolves to nothing. Reach it by `need`ing the owning bundle instead. `veinc symbols`
+lists what is exported. Two exceptions: a SHARD in an `audience` (17e): `*you.Billing.!Invoicer`, and a
+MARK anywhere a mark is read (2026-11-07): `target $Name *you.Bank.Talk.#Frozen as a`. The path must name a
+mark that bundle shares — misspelt or private is **VS0420** — and it still runs as the bare `#Frozen`.
 
 **17e. In an `audience`, `!Ledger` is a SHARD and `not` EXCLUDES — `!` never means "not".**
 `audience not !Ledger not !Billing` hears everyone except those two shards; `audience !Ledger` hears only

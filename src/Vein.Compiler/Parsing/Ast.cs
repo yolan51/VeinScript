@@ -38,6 +38,12 @@ public sealed record BundleDecl(string Name, IReadOnlyList<Decl> Members, Source
     /// name `Author.Bundle.Publicator.member` used for cross-bundle discovery/`*` references.
     public string? Author { get; init; }
 }
+/// `*you.Bank.Talk.#Frozen` written where a mark is used (`target`, `not`, `audience`, `mark`, `carries`,
+/// `mute`, `match`). The use site keeps the bare name; the parser adds one of these to the bundle's members
+/// so Lower can check the path names a mark that bundle SHARES — and a fragment's references travel with
+/// its declarations when BundleLoader merges them.
+public sealed record QualifiedMarkUse(IReadOnlyList<string> Path, string Name, SourceSpan Span) : Decl(Span);
+
 /// `need "Author.Bundle" [as Alias]` — the bundle this one depends on.
 ///
 /// Replaces `use`, which named a bundle without its author and validated nothing. Three things the old

@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-04 (VeinScript repo `df0f430`). For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-07. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -66,7 +66,7 @@ an **event**, and behaviour lives in **shards** that react to events or run ever
 | 14 | `attach $X to e` then `target $X` in the SAME event, expecting to see it | deferred: seen from the next event / tick / `settled`. Seed worlds in `run once` |
 | 15 | `attach $Price to p { amount: 9 }` to change one field | re-attach REPLACES the whole component (others reset to defaults): write `p.Price.amount = 9` |
 | 16 | `self.hp` | `self.Health.hp` — fields are reached through their shape name |
-| 17 | `target *Vein.Transform.Spatial.$Position as p` | `need "Vein.Transform"` then `target $Position as p` — qualified `$`/`#` are for includes/emit/hear/calls only |
+| 17 | `target *Vein.Transform.Spatial.$Position as p` | `need "Vein.Transform"` then `target $Position as p` — a qualified `$` is for includes/emit/hear/calls only. A qualified `#` DOES work at a use site, for a mark its bundle shares (§17.6) |
 | 18 | `target $Enemy as e { if not (e carries #Dead) { … } }` | `target $Enemy not #Dead as e { … }`: say what the query leaves out in the query (D25) |
 | 19 | naming things `on`, `count`, `map`, `sync`, `transform`, `target`, `from`, `code`, `markup`, `css`, `line` | `on count map sync transform` are reserved (no meaning); keywords can't be variables/params; `markup css code line` are builder OUTPUT fields, never parameter names |
 | 20 | `use Combat` | `need "Author.Bundle"` (`use` is retired, VS0338) |
@@ -814,6 +814,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0415 / VS0416 | an `order` naming a shard without the hear, or twice / bundles' orders that disagree — settle it in `vein.order` |
 | VS0417 / VS0418 | a `vein.order` line that orders nothing / a group outside 1–10, or on a `settled` hear |
 | VS0419 | a `vein.marks` line that marks nothing (malformed, or a shard its bundle does not have) |
+| VS0420 | `*you.Bank.Talk.#Frozen` names no shared mark — misspelt, or the bundle keeps it private (no `shared("…")`) |
 | VS0387 / VS0388 | `!S.x` where `x` is not a setting of `S` / a value of the wrong type for it |
 | VS0389 | a loom whose shapes share a field name (`$Position` + `$Rotation`): one value would overwrite the other — keep one, give the other its own loom |
 
@@ -850,7 +851,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 
 ---
 
-## 17. Added since the first edition (D24–D33, to 2026-11-04)
+## 17. Added since the first edition (D24–D33, to 2026-11-07)
 
 ### 17.1 Collections — `~` fields (D24, `samples/collections.vein`)
 
@@ -917,3 +918,25 @@ A line that does nothing is a warning (VS0357/0358, VS0417, VS0419).
 - `format` / `loom` / `weave Loom(text)` turn text (JSON, CSV…) into identities (D23).
 - A standard vocabulary of shapes and marks (`$Position`, `#Dead`…) that hosts and kits agree on (D32,
   `docs/VOCABULARY.md`); a lookalike name such as `$Position2d` is VS0411.
+
+### 17.6 Another bundle's mark, by its full name (2026-11-07)
+
+Marks link by their bare name, so `#Frozen` means every bundle's `#Frozen` at once. Where you want to say WHOSE,
+write the path to the publicator that shares it — anywhere a mark is read: `target`, `not`, `audience`,
+`mark`/`unmark`, `carries`, `mute`, `match … when`, a view's `on`, and as a value.
+
+```vein
+need "you.Bank"
+target $Name *you.Bank.Talk.#Frozen as a { … }          // Bank's #Frozen — Bank shares it in publicator Talk
+target $Name not *Bank.Talk.#Frozen as a { … }          // a shortened path is enough while only one bundle answers
+if a carries *you.Bank.Talk.#Frozen { unmark a *you.Bank.Talk.#Frozen }
+hear @Say as s audience not *you.Bank.Talk.#Frozen { … }
+```
+
+- The path must name a mark that bundle SHARES (`shared("…")` above `mark #Frozen` in a publicator). Misspelt, or
+  private: **VS0420**. A shortened path two bundles answer: **VS0306** — add the author.
+- It counts as declared, so a bundle that checks its marks (VS0218) asks nothing more.
+- Today it still runs as the bare `#Frozen` — every bundle's marks of one name are one mark until D32 stage 2
+  makes a mark that is not shared private to its bundle. The path is checked now so that code written with it means the same then.
+- The bare form stays normal: `need "you.Bank"` then `#Frozen`. Reach for the path when two bundles you need both
+  share the name, or to make the owner plain to a reader.

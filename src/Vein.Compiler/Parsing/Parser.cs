@@ -163,7 +163,54 @@ public sealed class Parser
     /// A bundle FRAGMENT — the declarations in a `publicators/` or `shards/` file, with no `bundle`
     /// wrapper. The folder it lives in says which bundle it joins and whether it is API (`exported: true`,
     /// so `shared("…")` is meaningful) or behaviour. Merged by BundleLoader.
-    public List<Decl> ParseFragment(bool exported) => ParseDeclList(exported, TokenKind.EndOfFile);
+    public List<Decl> ParseFragment(bool exported)
+    {
+        var members = ParseDeclList(exported, TokenKind.EndOfFile);
+        members.AddRange(TakeMarkPaths());
+        return members;
+    }
+
+    /// Every `*path.#Mark` read since the last bundle or fragment, handed to it as members (QualifiedMarkUse).
+    private readonly List<QualifiedMarkUse> _markPaths = new();
+
+    private List<QualifiedMarkUse> TakeMarkPaths()
+    {
+        var taken = _markPaths.ToList();
+        _markPaths.Clear();
+        return taken;
+    }
+
+    /// A mark at the cursor: `#Frozen`, or `*you.Bank.Talk.#Frozen` — another bundle's shared mark, named in
+    /// full. Only looks; MarkName reads it.
+    private bool AtMark(int at = 0)
+    {
+        if (Peek(at).Kind == TokenKind.MarkRef) return true;
+        if (Peek(at).Kind != TokenKind.Star) return false;
+        for (int k = at + 1; ; k += 2)
+        {
+            var seg = Peek(k).Kind;
+            if (!(seg == TokenKind.Ident || IsKeyword(seg)) || Peek(k + 1).Kind != TokenKind.Dot) return false;
+            if (Peek(k + 2).Kind == TokenKind.MarkRef) return true;
+        }
+    }
+
+    /// Read the mark AtMark saw and give back its bare name. A qualified one is remembered for Lower,
+    /// which checks that the bundle shares it.
+    private Token MarkName()
+    {
+        if (!Check(TokenKind.Star)) return Expect(TokenKind.MarkRef, "#Mark");
+        var s = Here;
+        Advance();
+        var path = new List<string>();
+        while (!Check(TokenKind.MarkRef))
+        {
+            path.Add(ExpectName("qualified path after '*'").Text);
+            Expect(TokenKind.Dot, "'.'");
+        }
+        var mark = Advance();
+        _markPaths.Add(new QualifiedMarkUse(path, mark.Text, s));
+        return mark;
+    }
 
     private BundleDecl ParseBundle()
     {
@@ -175,6 +222,7 @@ public sealed class Parser
         Expect(TokenKind.LBrace, "'{'");
         var members = ParseDeclList(exported: false, until: TokenKind.RBrace);
         Expect(TokenKind.RBrace, "'}'");
+        members.AddRange(TakeMarkPaths());
         return new BundleDecl(name, members, start) { Author = author };
     }
 
@@ -1052,8 +1100,8 @@ public sealed class Parser
         while (true)
         {
             if (Check(TokenKind.ShapeRef)) shapes.Add(Advance().Text);
-            else if (Check(TokenKind.MarkRef)) marks.Add(Advance().Text);
-            else if (Check(TokenKind.KwNot) && Peek().Kind == TokenKind.MarkRef) { Advance(); excluded.Add(Advance().Text); }
+            else if (AtMark()) marks.Add(MarkName().Text);
+            else if (Check(TokenKind.KwNot) && AtMark(1)) { Advance(); excluded.Add(MarkName().Text); }
             else break;
         }
         if (shapes.Count == 0)
@@ -1224,7 +1272,7 @@ public sealed class Parser
                 int at = _i;
                 bool exclude = Match(TokenKind.KwNot);
                 if (Check(TokenKind.ShapeRef)) (exclude ? notShapes : audShapes).Add(Advance().Text);
-                else if (Check(TokenKind.MarkRef)) (exclude ? notMarks : audMarks).Add(Advance().Text);
+                else if (AtMark()) (exclude ? notMarks : audMarks).Add(MarkName().Text);
                 else if (Check(TokenKind.ShardRef) || Check(TokenKind.Star)) shards.Add(ParseAudienceShard(exclude));
                 else if (exclude)
                 {
@@ -1264,8 +1312,8 @@ public sealed class Parser
         return new OrderDecl(evPath, ev, shards, s);
     }
 
-    /// `!Ledger`, or `*you.Billing.!Invoicer` for another bundle's shard. A qualified `$`/`#` is not taken
-    /// here (RULES 17b): those are matched on what the sender carries, which has no owner to name.
+    /// `!Ledger`, or `*you.Billing.!Invoicer` for another bundle's shard. A qualified `#` never reaches
+    /// here — AtMark takes it first, as the mark it names; a qualified `$` is not taken (RULES 17b).
     private AudienceShard ParseAudienceShard(bool exclude)
     {
         if (!Check(TokenKind.Star))
@@ -1419,13 +1467,13 @@ public sealed class Parser
     private Stmt ParseTargetOrQuery()
     {
         var s = Here; Advance();   // 'target'
-        if (Check(TokenKind.ShapeRef) || Check(TokenKind.MarkRef))
+        if (Check(TokenKind.ShapeRef) || AtMark())
         {
             var comps = new List<string>();
             var tags = new List<string>();
             var excluded = new List<string>();
             (string Shape, string Field, SourceSpan At)? walk = null;
-            while (Check(TokenKind.ShapeRef) || Check(TokenKind.MarkRef) || Check(TokenKind.KwNot))
+            while (Check(TokenKind.ShapeRef) || AtMark() || Check(TokenKind.KwNot))
             {
                 // `not #Hidden` — a mark the match must NOT carry (D25), as `not` excludes in an `audience`
                 // (D19). Only a mark: "lacks a shape" is a different question, and nothing asks it yet.
@@ -1433,7 +1481,7 @@ public sealed class Parser
                 {
                     var at = Here;
                     Advance();
-                    if (Check(TokenKind.MarkRef)) excluded.Add(Advance().Text);
+                    if (AtMark()) excluded.Add(MarkName().Text);
                     else
                     {
                         _diag.Error("VS0376", "`not` in a target excludes a MARK: `target $Item not #Hidden as i`. " +
@@ -1455,7 +1503,7 @@ public sealed class Parser
                         walk ??= (shape, field, at);
                     }
                 }
-                else tags.Add(Advance().Text);
+                else tags.Add(MarkName().Text);
             }
             // `by Shape.field` — optional, and it goes before `as` so the query reads as one clause:
             // what to match, how to order it, what to call each one. The shape is named explicitly
@@ -1601,8 +1649,8 @@ public sealed class Parser
                 Expect(TokenKind.KwWhen, "'when'");
                 // `when North` (an enum case) or `when #Alpha` (a mark) — a mark is the pattern that
                 // makes `match here() { … }` a role switch on which console this process is.
-                bool isMark = Check(TokenKind.MarkRef);
-                string caseName = isMark ? Advance().Text : Expect(TokenKind.Ident, "case name").Text;
+                bool isMark = AtMark();
+                string caseName = isMark ? MarkName().Text : Expect(TokenKind.Ident, "case name").Text;
                 arms.Add(new MatchArm(caseName, ParseBlock(), a, isMark));
             }
             SkipTerms();
@@ -1620,8 +1668,8 @@ public sealed class Parser
         // the first and silently dropped the rest — `#Row` never arrived, and nothing said so.
         List<string> Marks()
         {
-            var names = new List<string> { Expect(TokenKind.MarkRef, "#Mark").Text };
-            while (Check(TokenKind.MarkRef)) names.Add(Advance().Text);
+            var names = new List<string> { MarkName().Text };
+            while (AtMark()) names.Add(MarkName().Text);
             return names;
         }
         static Stmt OneOrMany(List<Stmt> each, SourceSpan at) => each.Count == 1 ? each[0] : new Block(each, at);
@@ -1727,9 +1775,9 @@ public sealed class Parser
     private MuteStmt ParseMute(bool unmute)
     {
         var s = Here; Advance();
-        if (Check(TokenKind.MarkRef))
+        if (AtMark())
         {
-            var mark = Advance();
+            var mark = MarkName();
             return new MuteStmt(unmute, mark.Text, mark.Span, s) { ByMark = true };
         }
         var name = Expect(TokenKind.Ident, "shard name or #Mark");
@@ -1916,7 +1964,7 @@ public sealed class Parser
                 continue;
             }
             if (op is null && Cur.Kind == TokenKind.Ident && Cur.Text == "carries"
-                && Peek(1).Kind is TokenKind.MarkRef or TokenKind.ShapeRef)
+                && (Peek(1).Kind == TokenKind.ShapeRef || AtMark(1)))
             {
                 var cs = Here;
                 if (e is UnaryExpr { Op: UnOp.Not })
@@ -1924,16 +1972,16 @@ public sealed class Parser
                         "`not x carries #M` asks whether `not x` carries #M — `not` binds tighter than `carries`. " +
                         "Write `not (x carries #M)` to negate the test.", cs);
                 Advance();
-                var what = Advance();
+                var what = Check(TokenKind.ShapeRef) ? Advance() : MarkName();
                 // The rest of the list, as a `target` reads it: more `$`/`#`, and `not #M` for a mark the
                 // subject must not carry. `not` before a shape is VS0376 there, and here: `not (x carries $S)`.
                 var more = new List<CarriesTerm>();
-                while (Check(TokenKind.ShapeRef) || Check(TokenKind.MarkRef) || Check(TokenKind.KwNot))
+                while (Check(TokenKind.ShapeRef) || AtMark() || Check(TokenKind.KwNot))
                 {
                     var at = Here;
-                    if (!Check(TokenKind.KwNot)) { var t = Advance(); more.Add(new CarriesTerm(t.Kind == TokenKind.ShapeRef, t.Text, false, at)); continue; }
+                    if (!Check(TokenKind.KwNot)) { var t = Check(TokenKind.ShapeRef) ? Advance() : MarkName(); more.Add(new CarriesTerm(t.Kind == TokenKind.ShapeRef, t.Text, false, at)); continue; }
                     Advance();
-                    if (Check(TokenKind.MarkRef)) { more.Add(new CarriesTerm(false, Advance().Text, true, at)); continue; }
+                    if (AtMark()) { more.Add(new CarriesTerm(false, MarkName().Text, true, at)); continue; }
                     _diag.Error("VS0376", "`not` in a `carries` list excludes a MARK: `x carries $Item not #Hidden`. " +
                         "To ask that a shape is missing, write `not (x carries $Item)`.", at);
                     if (Check(TokenKind.ShapeRef)) Advance();
@@ -1975,7 +2023,8 @@ public sealed class Parser
     private Expr ParseMul()
     {
         var e = ParseUnary();
-        while (Check(TokenKind.Star) || Check(TokenKind.Slash) || Check(TokenKind.Mod))
+        // A `*` that starts `*you.Bank.Talk.#Frozen` is a mark, not a product: `mark e *you.Bank.Talk.#Frozen`.
+        while ((Check(TokenKind.Star) && !AtMark()) || Check(TokenKind.Slash) || Check(TokenKind.Mod))
         {
             var k = Advance().Kind;
             var op = k == TokenKind.Star ? BinOp.Mul : k == TokenKind.Slash ? BinOp.Div : BinOp.Mod;
@@ -2143,7 +2192,12 @@ public sealed class Parser
         {
             if (Check(TokenKind.EventRef)) return new StarRefExpr(path, Advance().Text, MemberSigil.Event, s);
             if (Check(TokenKind.ShapeRef)) return new StarRefExpr(path, Advance().Text, MemberSigil.Shape, s);
-            if (Check(TokenKind.MarkRef)) return new StarRefExpr(path, Advance().Text, MemberSigil.Mark, s);
+            if (Check(TokenKind.MarkRef))
+            {
+                var mark = Advance();
+                _markPaths.Add(new QualifiedMarkUse(path.ToList(), mark.Text, s));
+                return new StarRefExpr(path, mark.Text, MemberSigil.Mark, s);
+            }
             var name = ExpectName("member or path segment").Text;
             if (Match(TokenKind.Dot)) { path.Add(name); continue; }   // another segment follows
             return new StarRefExpr(path, name, MemberSigil.None, s);

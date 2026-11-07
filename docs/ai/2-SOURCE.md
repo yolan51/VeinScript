@@ -78,7 +78,7 @@ Anything else that both runtimes do is written twice; `tools/check-backend.sh` i
 
 ## 3. How to change the language — recipes
 
-**A new diagnostic.** The next free code is **VS0420** (VS0419 is the highest on 2026-11-04;
+**A new diagnostic.** The next free code is **VS0421** (VS0420 is the highest on 2026-11-07;
 `grep -rhoE '"VS0[0-9]{3}"' src/Vein.Compiler | sort -u | tail -1`). Raise it in `Lower` with `_diag.Error` /
 `_diag.Warning` and a message that names the fix. Then: a test, a line in `docs/RULES.md` and/or the decision in
 `docs/SYNTAX-DECISIONS.md`, and a row in `docs/ai/1-LANGUAGE.md` §15 if a writer will meet it. Diagnostics about a

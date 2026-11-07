@@ -372,6 +372,7 @@ public sealed partial class Lower
         // to list. Declaring is the assertion that the name is real; using it is a separate question.
         foreach (var declared in _declaredMarks) _tags.Add(declared);
 
+        CheckQualifiedMarks(bundle);
         CheckDeclaredMarks();
         CheckMutedMarks();
         CheckShapeConvergence(bundle);
@@ -995,6 +996,30 @@ public sealed partial class Lower
             }
         }
         Walk(bundle.Members);
+    }
+
+    /// `*you.Bank.Talk.#Frozen` must name a mark that bundle SHARES — the path is the author saying whose
+    /// `#Frozen` they mean, so one that names nobody's is an error rather than a quiet new mark (VS0420).
+    /// A shortened path two bundles answer is VS0306, as for an event. A mark it does name counts as
+    /// declared here, as one reached through `need` does (VS0218).
+    private void CheckQualifiedMarks(BundleDecl bundle)
+    {
+        foreach (var q in bundle.Members.OfType<QualifiedMarkUse>())
+        {
+            string refKey = RefKey(q.Path, q.Name);
+            string written = "*" + string.Join(".", q.Path) + ".#" + q.Name;
+            var hits = Index.Marks.Keys.Where(k => k == refKey || k.EndsWith("." + refKey, StringComparison.Ordinal)).ToList();
+            if (hits.Contains(refKey)) hits = new List<string> { refKey };
+
+            if (hits.Count == 1) { _importedMarks.Add(q.Name); continue; }
+            if (hits.Count > 1)
+                _diag.Error("VS0306", $"{written} could be " +
+                    string.Join(" or ", hits.Select(h => "*" + h[..h.LastIndexOf('.')] + ".#" + q.Name)) +
+                    ". Qualify further: add the author.", q.Span);
+            else
+                _diag.Error("VS0420", $"{written} names no shared mark. The bundle must declare it inside a " +
+                    $"publicator with `shared(\"…\")` above `mark #{q.Name}` — `veinc symbols` lists what it shares.", q.Span);
+        }
     }
 
     /// A mark shared by a `use`d bundle counts as declared. The gate above stays on THIS bundle's own
@@ -4372,6 +4397,9 @@ public sealed partial class Lower
             // `*` qualified cross-bundle ref. Not linked/resolved at runtime yet (surface + tooling
             // pass): lower to a scope ref carrying the dotted path + sigil'd member so the IR is
             // representable; project tooling does the real resolution/collision checks.
+            // A shared mark is still one runtime name (D32 stage 2 is not built), so the value is the bare
+            // name; the path was checked once, at its QualifiedMarkUse.
+            case StarRefExpr { Sigil: MemberSigil.Mark } mark: UseMark(mark.Member, mark.Span); return new IrTypeNameExpr(mark.Member);
             case StarRefExpr star: return new IrScopeRef(string.Join(".", star.Path), SigilChar(star.Sigil) + star.Member);
             case ShapeRefExpr sr: return new IrTypeNameExpr(sr.Name);
             case EventRefExpr er: return new IrTypeNameExpr(er.Name);

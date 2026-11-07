@@ -1341,6 +1341,18 @@ every bundle keeps forever; a state only one game has is a promise nobody needs,
 includes and discovery; use sites stay bare. The standard list and private-by-default marks give the same protection
 without qualifying every `mark e #Dead`.
 
+**Addendum (the user, 2026-11-07): a qualified MARK works at a use site.** Shown three bundles each declaring
+`#Frozen` (Ice's thaw unlocked Bank's account), the user asked for `target $Name *you.Bank.Talk.#Frozen as a` —
+"I think that line should work". The bare form stays the norm; the path is for saying whose mark you mean.
+
+- Accepted wherever a mark is read: `target` and its `not`, `audience`, `mark`/`unmark`, `carries`, `mute`,
+  `match … when`, a view's `on`, and as a value. The parser stops a `*` that starts one from reading as a product.
+- It must name a mark the bundle SHARES (only shared marks are indexed): otherwise **VS0420**. A shortened path
+  two bundles answer is VS0306, as for an event. A resolved one counts as declared (VS0218).
+- It runs as the bare name: until stage 2, marks of one name are still one mark. When stage 2 qualifies runtime
+  names, the checked path is what tells the linker which one.
+- `$Shape` stays bare at use sites (RULES 17b): shapes already fail loudly on a mismatch (VS0332), marks never did.
+
 ## D33 — Hear order: rounds, automatic by `need`, fixed by `order @E` and `vein.order` {#hear-order}
 
 > **Reported as `VS0415`** (an `order` naming a shard with no `hear @E`, a shard twice, or two `order @E` in one
