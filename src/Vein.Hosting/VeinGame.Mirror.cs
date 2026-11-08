@@ -18,6 +18,16 @@ public sealed partial class VeinGame
         return id;
     }
 
+    /// Attach a shape at its declared defaults (a shape with no fields at all, or one whose defaults are
+    /// wanted as they are). False when nothing is running, the identity is gone or the shape is not declared.
+    public bool Attach(long id, string shape)
+    {
+        if (!Running || !_runtime!.Alive(id)) return false;
+        bool ok = _runtime.Attach(id, shape);
+        Changed();
+        return ok;
+    }
+
     /// Write one field, attaching the shape (its other fields at their declared defaults) when the identity
     /// does not carry it yet.
     public bool Set(long id, string shape, string field, object? value)

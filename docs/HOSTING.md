@@ -239,6 +239,7 @@ view of another machine's world. Each write is committed at once, between frames
 ```csharp
 long id = game.Spawn();
 game.Set(id, "Position", "x", 3.0);     // attaches $Position (other fields at their defaults) if needed
+game.Attach(id, "Tag");                  // a shape at its defaults, for one with nothing to set
 game.Mark(id, "Hidden");   game.Unmark(id, "Hidden");
 game.Destroy(id);
 game.Mute("Gameplay");                   // `mute #Gameplay` from outside
@@ -248,6 +249,17 @@ game.DeviceRaised += (name, fields) => …; // every input the host sends, just 
 Values go in as the rules hold them (int as long, float as double, Entity as long). A shape, field or mark
 the program does not have is refused — and a program only has what it USES: lowering drops the parts of a
 needed bundle nothing mentions.
+
+A host that speaks for the rules from OUTSIDE them, such as a rules API that is told `"who": "hero"`, must know
+that `who` is an Entity and must not send identity 3 back as the number 3. It reads the declarations without
+running anything:
+
+```csharp
+VeinGame.RolesOf(path);    // the identity builders, with their fields, defaults and marks (what a Godot inspector lists)
+VeinGame.ShapesOf(path);   // every shape in scope, with field types: Hand { speed: float, job: Entity }
+VeinGame.EventsOf(path);   // every event in scope, the same way: Used { who: Entity, what: Entity }
+game.Bring("Plot", new() { ["kind"] = "wheat", ["x"] = 4.0 });   // make one exactly as `bring` would
+```
 
 ## Desktop programs: windows as identities (`Vein.Desktop`)
 
