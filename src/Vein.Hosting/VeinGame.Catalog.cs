@@ -1,4 +1,5 @@
 using Vein.Compiler.Diagnostics;
+using Vein.Compiler.Ir;
 using Vein.Compiler.Project;
 using Vein.Compiler.Tooling;
 
@@ -26,6 +27,21 @@ public sealed partial class VeinGame
 
     /// Every event in scope, the same way.
     public static IReadOnlyList<VeinDeclaration> EventsOf(string path) => Declared(path, SignatureKind.Event);
+
+    /// Every shape the RUNNING program has, with field types: the in-scope ones and also each bundle's private ones,
+    /// which ShapesOf leaves out (`farm.Fields`' own `$Growth`). A host that hands identities out as the rules left
+    /// them, and takes them back (VeinWagon), meets every shape the rules attach. Empty before Start. Defaults are
+    /// not rendered here ("").
+    public IReadOnlyList<VeinDeclaration> RunningShapes => Linked(IrTypeKind.Component);
+
+    /// Every event the running program has, the same way.
+    public IReadOnlyList<VeinDeclaration> RunningEvents => Linked(IrTypeKind.Message);
+
+    private IReadOnlyList<VeinDeclaration> Linked(IrTypeKind kind) =>
+        _module is null ? Array.Empty<VeinDeclaration>()
+            : _module.Types.Where(t => t.Kind == kind)
+                .Select(t => new VeinDeclaration(t.Name, null, t.Fields.Select(f => new VeinField(f.Name, f.Type.ToString(), "")).ToList()))
+                .ToList();
 
     private static IReadOnlyList<VeinDeclaration> Declared(string path, SignatureKind kind)
     {

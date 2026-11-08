@@ -63,6 +63,32 @@ public class CatalogTests : IDisposable
     }
 
     [Fact]
+    public void RunningShapes_include_a_needed_bundles_private_shape()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "lib", "Pens"));
+        File.WriteAllText(Path.Combine(_dir, "lib", "Pens", "Pens.vein"), """
+            bundle Pens by kit {
+                publicator Api {
+                    shared("An animal.")
+                    shape $Animal { name: string = "hen" }
+                }
+                shape $Pen { x: float = 0.0, keeper: Entity = 0 }
+                shard Keep { each tick { target $Animal as a { if not (a carries $Pen) { attach $Pen to a { } } } } }
+            }
+            """);
+        File.WriteAllText(Path.Combine(_dir, ".veinproj"), """{ "Bundles": ["lib"] }""");
+        string main = Write("main.vein", "bundle Main by me {\n    need \"kit.Pens\"\n}\n");
+
+        // Private to Pens: not in the program's scope, but the running program attaches it all the same.
+        Assert.DoesNotContain(VeinGame.ShapesOf(main), s => s.Name == "Pen");
+        var game = VeinGame.Load(main, VeinRuntime.Interpreter);
+        var pen = game.RunningShapes.Single(s => s.Name == "Pen");
+        Assert.Equal("float", pen.Field("x")!.Type);
+        Assert.Equal("Entity", pen.Field("keeper")!.Type);
+        Assert.Contains(game.RunningShapes, s => s.Name == "Animal");
+    }
+
+    [Fact]
     public void Attach_puts_a_shape_on_at_its_defaults()
     {
         var game = VeinGame.Load(Write("farm.vein", Farm), VeinRuntime.Interpreter);
