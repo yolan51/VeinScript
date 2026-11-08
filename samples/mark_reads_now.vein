@@ -1,0 +1,46 @@
+// mark_reads_now.vein — `mark e #M` and `unmark e #M` read WHICH identity as the line runs, not at the commit.
+//
+//   veinc run samples/mark_reads_now.vein --ticks 2
+//   bash tools/check-backend.sh          (the same program, emitted to C# and diffed against the above)
+//
+// A mark lands at the commit (RULES 13), but the identity it lands on is the one the expression names when the
+// statement runs. A worker frees the plot it was working (`unmark w.Job.plot #Claimed`) and only then forgets it
+// (`w.Job.plot = 0`). Compiled code once wrapped the whole statement in the deferred change, so it read
+// `w.Job.plot` at the commit — 0 by then — and the plot stayed claimed forever (VeinGenesis, farm.Hands).
+
+bundle MarkReadsNow by you {
+    need "Vein.Console"
+
+    shape $Job { plot: Entity = 0 }
+    shape $Soil { name: string = "" }
+    mark #Claimed
+    mark #Worker
+
+    shard Seed {
+        run once {
+            let plot = spawn()
+            attach $Soil to plot { name: "north" }
+            mark plot #Claimed
+            let w = spawn()
+            attach $Job to w { plot: plot }
+            mark w #Worker
+        }
+    }
+
+    shard Work {
+        each tick {
+            target $Job #Worker as w {
+                if not (w.Job.plot == 0) {
+                    unmark w.Job.plot #Claimed
+                    mark w.Job.plot #Worker
+                    w.Job.plot = 0
+                }
+            }
+        }
+        settled {
+            target $Soil as s {
+                do print("\(s.Soil.name): claimed \(s carries #Claimed), worker \(s carries #Worker)")
+            }
+        }
+    }
+}

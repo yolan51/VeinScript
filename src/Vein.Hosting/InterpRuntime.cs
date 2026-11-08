@@ -106,6 +106,14 @@ internal sealed class InterpRuntime : IGameRuntime
         return true;
     }
 
+    public bool Attach(long id, string shape)
+    {
+        var store = _interp.World;
+        if (!store.Declared(shape)) return false;
+        if (!store.Has(id, shape)) store.AddComponent(id, shape);
+        return true;
+    }
+
     public long Spawn() => _interp.World.Spawn();
 
     public void Resume()

@@ -69,6 +69,8 @@ internal interface IGameRuntime
 
     /// A committed write of one field, attaching the shape if needed — what keeps `$View` current.
     bool Publish(long id, string shape, string field, object? value);
+    /// Attach a shape at its declared defaults, if the identity does not carry it yet (VeinGame.Bring).
+    bool Attach(long id, string shape);
     long Spawn();
 
     // ---- carrying the world across an edit (VeinGame.Reload with keepState) -----------------------

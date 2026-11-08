@@ -1,0 +1,50 @@
+// fn_writes.vein — a fn that writes the identity its caller is bound to: the write is the caller's afterwards.
+//
+//   veinc run samples/fn_writes.vein --ticks 4
+//   bash tools/check-backend.sh          (the same program, emitted to C# and diffed against the above)
+//
+// `reach(e, …)` moves `e` a step and answers whether it has arrived — the helper every bot is built on. Called
+// from inside `target $Pos as p`, its write must be in `p` after the call, and must be what the frame commits.
+// The interpreter always did this (its bindings of one identity share their writes). Compiled code lent the
+// caller's copy to the fn but never took it back from an expression, so the caller's unchanged copy was
+// contributed after the call and the move was lost: a crow that never left its perch (VeinGenesis, farm.Pests).
+// shared_pending.vein is the same rule for an SF called as a statement.
+
+bundle FnWrites by you {
+    need "Vein.Console"
+
+    shape $Pos { x: float = 0.0 }
+    shape $Life { hp: float folds sum, max: float = 100.0 }
+
+    fn reach(e: Entity, goal: float, step: float) return bool {
+        var there = false
+        target $Pos on e as p {
+            if p.Pos.x + step >= goal {
+                p.Pos.x = goal
+                there = true
+            } else {
+                p.Pos.x = p.Pos.x + step
+            }
+        }
+        target $Life on e as l { l.Life.hp -= 1.0 }
+        return there
+    }
+
+    shard Seed {
+        run once {
+            let e = spawn()
+            attach $Pos to e { }
+            attach $Life to e { hp: 50.0 }
+        }
+    }
+
+    shard Walk {
+        each tick {
+            target $Pos $Life as p {
+                let before = p.Pos.x
+                let there = reach(p, 2.5, 1.0)
+                do print("from \(before) to \(p.Pos.x), there \(there), hp \(p.Life.hp)")
+            }
+        }
+    }
+}

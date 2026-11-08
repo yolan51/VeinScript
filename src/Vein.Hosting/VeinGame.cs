@@ -572,6 +572,13 @@ public sealed partial class VeinGame
     /// should draw. Snapshotted once per change, so reading it many times in a frame is free.
     public IReadOnlyList<VeinEntity> Entities => _entities ??= _runtime?.Snapshot() ?? Array.Empty<VeinEntity>();
 
+    private Dictionary<long, VeinEntity>? _byId;
+
+    /// One identity of `Entities`, by id, or null when it is gone — what a node bound to one identity reads each
+    /// frame (a no-code `VeinThing`), without walking the whole world per node.
+    public VeinEntity? EntityOf(long id) =>
+        (_byId ??= Entities.ToDictionary(e => e.Id)).TryGetValue(id, out var e) ? e : null;
+
     /// Just what a 2D host draws, for every identity with a place and an `$Image` and/or `$Text` — the
     /// per-frame path. `Entities` copies every component of every identity; this reads the handful of
     /// fields a sprite needs straight from the committed world, which the addon stress test measured as
@@ -682,7 +689,7 @@ public sealed partial class VeinGame
     /// Everything read from the world is stale once rules have run.
     private void Changed()
     {
-        _entities = null; _drawables = null; _models = null; _colliders = null;
+        _entities = null; _byId = null; _drawables = null; _models = null; _colliders = null;
     }
 
     private IReadOnlyList<VeinDrawable> BuildDrawables()

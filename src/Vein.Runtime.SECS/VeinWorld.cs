@@ -176,6 +176,13 @@ public sealed class VeinWorld
 
     public void Destroy(int entity) => Defer(() => Unmake(entity));
 
+    /// `mark e #M` / `unmark e #M`: the identity is read NOW, when the statement runs, and the change lands at the
+    /// commit. A lambda written around the expression read it at the commit instead: `unmark h.Hand.job #Claimed`
+    /// then `h.Hand.job = 0` unmarked identity 0, and a farmhand's plot stayed claimed forever (VeinGenesis,
+    /// farm.Hands) while the interpreter, which evaluates the target as the statement runs, freed it.
+    public void MarkLater<T>(int entity) where T : struct, IIdentityTag => Defer(() => MarkAs<T>(entity));
+    public void UnmarkLater<T>(int entity) where T : struct, IIdentityTag => Defer(() => UnmarkAs<T>(entity));
+
     /// Destroy at once — for a HOST between frames (Vein.Hosting's VeinGame.Destroy, a co-op mirror going
     /// away), where there is no commit point coming to apply a deferred one. Never from a unit. A dead or
     /// unknown id is left alone.
@@ -486,6 +493,51 @@ public sealed class VeinWorld
 
     public TResult Unlend<TResult>(int mark, TResult result)
     {
+        Unlend(mark);
+        return result;
+    }
+
+    // A fn call inside an expression takes its lent copies BACK as `do sf(…)` does: what the fn wrote into the
+    // caller's open bindings is in them after the call, so `reach(e, …)` that moves `e` and answers "arrived" moves
+    // it in compiled code too. Without this the caller's own copy — unchanged — was contributed after the call and
+    // overwrote the fn's write: the interpreter, whose bindings of one identity share their writes, moved the crow,
+    // compiled code left it where it was (VeinGenesis, farm.Pests). Arguments run left to right, so `mark` is
+    // taken, the copies are lent, the fn runs, and only then are they read back here.
+    public TResult Back<TResult, T1>(int mark, TResult result, ref T1 c1)
+        where T1 : struct, IVeinComponent<T1>
+    {
+        c1 = Lent<T1>(mark);
+        Unlend(mark);
+        return result;
+    }
+
+    public TResult Back<TResult, T1, T2>(int mark, TResult result, ref T1 c1, ref T2 c2)
+        where T1 : struct, IVeinComponent<T1> where T2 : struct, IVeinComponent<T2>
+    {
+        c1 = Lent<T1>(mark);
+        c2 = Lent<T2>(mark + 1);
+        Unlend(mark);
+        return result;
+    }
+
+    public TResult Back<TResult, T1, T2, T3>(int mark, TResult result, ref T1 c1, ref T2 c2, ref T3 c3)
+        where T1 : struct, IVeinComponent<T1> where T2 : struct, IVeinComponent<T2> where T3 : struct, IVeinComponent<T3>
+    {
+        c1 = Lent<T1>(mark);
+        c2 = Lent<T2>(mark + 1);
+        c3 = Lent<T3>(mark + 2);
+        Unlend(mark);
+        return result;
+    }
+
+    public TResult Back<TResult, T1, T2, T3, T4>(int mark, TResult result, ref T1 c1, ref T2 c2, ref T3 c3, ref T4 c4)
+        where T1 : struct, IVeinComponent<T1> where T2 : struct, IVeinComponent<T2>
+        where T3 : struct, IVeinComponent<T3> where T4 : struct, IVeinComponent<T4>
+    {
+        c1 = Lent<T1>(mark);
+        c2 = Lent<T2>(mark + 1);
+        c3 = Lent<T3>(mark + 2);
+        c4 = Lent<T4>(mark + 3);
         Unlend(mark);
         return result;
     }

@@ -198,6 +198,10 @@ public sealed partial class CSharpBackend : IVeinBackend
         if (_open.Count == 0 || !_binders.Contains(name)) return call;
         string chain = "World.LentCount";
         foreach (var o in _open) chain = $"World.Lend({o.Ent}, {o.Local}, {chain})";
+        // Take the copies back after the call (VeinWorld.Back), as the statement form does: what the fn wrote is the
+        // caller's. Four open bindings at once is the most Back takes; past that the copies are only lent.
+        if (_open.Count <= 4)
+            return $"World.Back({chain}, {call}, {string.Join(", ", _open.Select(o => "ref " + o.Local))})";
         return $"World.Unlend({chain}, {call})";
     }
 
@@ -2151,10 +2155,12 @@ public sealed partial class CSharpBackend : IVeinBackend
             // phase can observe a half-changed world. Same rule the interpreter applies.
             // The mark arrives as a TYPE NAME, so it becomes the generic argument — `Expr` would emit it
             // as a string literal, which is what these used to be.
+            // The identity is an ARGUMENT, read as the statement runs (VeinWorld.MarkLater) — never inside the deferred
+            // lambda, which would read `h.Hand.job` at the commit, after the line below it set it to 0.
             case "AddTag" when c.Args.Count > 1 && c.Args[1] is IrTypeNameExpr addTag:
-                return $"World.Defer(() => World.MarkAs<Marks.{Ident(addTag.Name)}>({Ent(c.Args[0])}))";
+                return $"World.MarkLater<Marks.{Ident(addTag.Name)}>({Ent(c.Args[0])})";
             case "RemoveTag" when c.Args.Count > 1 && c.Args[1] is IrTypeNameExpr remTag:
-                return $"World.Defer(() => World.UnmarkAs<Marks.{Ident(remTag.Name)}>({Ent(c.Args[0])}))";
+                return $"World.UnmarkLater<Marks.{Ident(remTag.Name)}>({Ent(c.Args[0])})";
 
             case "DestroyEntity":
                 return $"World.Destroy({Ent(c.Args[0])})";
@@ -2904,6 +2910,8 @@ public sealed partial class CSharpBackend : IVeinBackend
             sb.AppendLine("                switch (field)");
             sb.AppendLine("                {");
             foreach (var f in c.Fields) sb.AppendLine($"                    case {Q(f.Name)}: c.{Ident(f.Name)} = {Conv(f.Type, "value")}; break;");
+            // No field: attach the shape as it stands (its declared defaults), what a host's Bring does first.
+            sb.AppendLine("                    case \"\": break;");
             sb.AppendLine("                    default: return false;");
             sb.AppendLine("                }");
             sb.AppendLine("                w.Publish(id, c);");

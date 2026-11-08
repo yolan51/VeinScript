@@ -161,7 +161,8 @@ public class CSharpBackendTests
             "  shape $H { hp: int }\n" +
             "  shard S { run once { let e = spawn()\n    mark e #Live } }");
 
-        Assert.Contains("World.Defer(() => World.MarkAs<Marks.Live>(e))", code);
+        // Deferred to the commit, with the identity read as the statement runs (MarkLater), not at the commit.
+        Assert.Contains("World.MarkLater<Marks.Live>(e)", code);
     }
 
     [Fact]
@@ -196,7 +197,7 @@ public class CSharpBackendTests
 
         Assert.Contains("public static class Marks", code);
         Assert.Contains("public readonly struct Live : IIdentityTag { }", code);
-        Assert.Contains("World.Defer(() => World.UnmarkAs<Marks.Live>(__e0))", code);
+        Assert.Contains("World.UnmarkLater<Marks.Live>(__e0)", code);
         // No mark survives as a string in the PROGRAM. The generated __Host names marks by string on
         // purpose — that is how a host reads them (IVeinCompiledProgram.Marks) — so it is left out here.
         string program = code[..code.IndexOf("public sealed class __Host", StringComparison.Ordinal)];

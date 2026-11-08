@@ -115,6 +115,9 @@ internal sealed class CompiledRuntime : IGameRuntime
     public bool Publish(long id, string shape, string field, object? value) =>
         _program.Publish(_world, (int)id, shape, field, value);
 
+    // The generated Publish takes the empty field as "attach, at the declared defaults" (CSharpBackend.EmitHost).
+    public bool Attach(long id, string shape) => _program.Publish(_world, (int)id, shape, "", null);
+
     public long Spawn() => _world.Spawn();
 
     public string? FilesRoot { set => _world.BaseDirectory = value; }
