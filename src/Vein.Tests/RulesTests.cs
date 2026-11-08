@@ -307,6 +307,29 @@ public class RulesTests : IDisposable
         Assert.Contains("no host runs kits here", answered.Body);
     }
 
+    // `veinc serve` runs requests at once, each its own Interp. Two appending a line to one file collided — the second
+    // open failed and its line was lost (VeinWagon's usage log: 5 lines for 8 asks). Every line lands now.
+    [Fact]
+    public void Requests_at_once_append_every_line_to_one_file()
+    {
+        var compiled = new VeinCompilerService().Compile(new CompileRequest("log.vein", """
+            bundle Log by me {
+                need "Vein.Web"
+                need "Vein.Files"
+                shard Note {
+                    hear @Request as r {
+                        emit @WriteFile { path: "log.txt", text: "one line\n", append: true }
+                        emit @Response { status: 200, body: "ok" }
+                    }
+                }
+            }
+            """));
+        Assert.True(compiled.Success, string.Join("\n", compiled.Diagnostics));
+        Parallel.For(0, 32, new ParallelOptions { MaxDegreeOfParallelism = 8 },
+            _ => Assert.Equal("ok", Interp.Serving(_dir).Render(compiled.Modules[0], "/").Body));
+        Assert.Equal(32, File.ReadAllLines(Path.Combine(_dir, "log.txt")).Length);
+    }
+
     [Fact]
     public void A_request_carries_its_headers_and_a_response_its_own()
     {

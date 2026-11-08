@@ -1168,6 +1168,12 @@ public sealed class Interp
         });
     }
 
+    // The lock for one file, by its full path: shared by every Interp in the process (see DoWriteFile).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> FileGates =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private static object FileGate(string path) => FileGates.GetOrAdd(Path.GetFullPath(path), _ => new object());
+
     private void DoWriteFile(Dictionary<string, object?> payload)
     {
         string path = Str(payload.GetValueOrDefault("path"));
@@ -1189,7 +1195,13 @@ public sealed class Interp
             if (Path.GetDirectoryName(Path.GetFullPath(full)) is { Length: > 0 } dir)
                 Directory.CreateDirectory(dir);
 
-            if (append) File.AppendAllText(full, text); else File.WriteAllText(full, text);
+            // One writer per file in this process. `veinc serve` runs requests at once, each its own Interp, and two
+            // that append a log line to the same file collided: the second open failed and its line was lost
+            // (VeinWagon's usage log, 5 lines for 8 asks). Whole lines now land one after another.
+            lock (FileGate(full))
+            {
+                if (append) File.AppendAllText(full, text); else File.WriteAllText(full, text);
+            }
 
             Emit("FileWritten", new Dictionary<string, object?>(StringComparer.Ordinal)
             {
