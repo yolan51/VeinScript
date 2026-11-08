@@ -35,6 +35,10 @@ public sealed partial class VeinGame
     /// The roles a program can bring, without running it — an editor's inspector lists them before Play.
     public static IReadOnlyList<VeinRole> RolesOf(string path)
     {
+        // The same search a running game has: the stdlib from StdlibCache and the libraries beside the game. Without
+        // it, from inside an engine, `need "Vein.Transform"` found nothing and a role lost every field of `$Position`.
+        using var _ = BundleSearch.Scope(StdlibCache.Root);
+        using var __ = BundleSearch.WithLibraries(VeinLibraries.Roots);
         var diag = new DiagnosticBag();
         var unit = BundleLoader.Load(path, diag);
         string? dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
