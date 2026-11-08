@@ -32,7 +32,7 @@ public class RoleTests : IDisposable
             shape $Crop { kind: string = "wheat", growth: float = 0.0, needs: float = 12.0 }
             mark #Crop
             mark #Planted
-            builder Wheat { $Crop $Position   mark #Crop #Planted }
+            builder Wheat { $Crop *Vein.Transform.Spatial.$Position   mark #Crop #Planted }
             builder Corn from Wheat { kind = "corn" }
             builder Note { text: string   line = text }
             shard Grow { each tick { target $Crop #Planted as c { c.Crop.growth += 1.0 } } }

@@ -42,10 +42,19 @@ public sealed partial class VeinGame
             .Where(b => b.Generates == "an identity")
             .Select(b => new VeinRole(b.Name, b.Owner, null,
                 b.Fields.Where(f => f.OriginShape is not null)
-                        .Select(f => new VeinRoleField(f.Name, f.Type, f.Default ?? "", f.OriginShape!)).ToList(),
+                        .Select(f => new VeinRoleField(f.Name, f.Type, f.Default ?? "", BareShape(f.OriginShape!))).ToList(),
                 b.Marks,
                 b.Fixed) { Base = b.Base })
             .ToList();
+    }
+
+    /// A shape by the name it links under. A shared builder may include another bundle's shape by its path
+    /// (`*Vein.Transform.Spatial.$Position`), but shapes unify by their bare name (RULES 15b): `Position`.
+    private static string BareShape(string shape)
+    {
+        string s = shape.TrimStart('*');
+        int dot = s.LastIndexOf('.');
+        return (dot >= 0 ? s[(dot + 1)..] : s).TrimStart('$');
     }
 
     private IReadOnlyList<VeinRole>? _roles;
