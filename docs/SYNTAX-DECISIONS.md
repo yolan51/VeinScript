@@ -1349,9 +1349,26 @@ without qualifying every `mark e #Dead`.
   `match … when`, a view's `on`, and as a value. The parser stops a `*` that starts one from reading as a product.
 - It must name a mark the bundle SHARES (only shared marks are indexed): otherwise **VS0420**. A shortened path
   two bundles answer is VS0306, as for an event. A resolved one counts as declared (VS0218).
-- It runs as the bare name: until stage 2, marks of one name are still one mark. When stage 2 qualifies runtime
-  names, the checked path is what tells the linker which one.
+- It runs as the bare name: a qualified mark is a shared one, and shared marks keep their bare name under stage 2.
 - `$Shape` stays bare at use sites (RULES 17b): shapes already fail loudly on a mismatch (VS0332), marks never did.
+
+**Stage 2, built (2026-11-07): a mark a bundle keeps for itself is its own.** VeinColony measured the cost of one
+mark per name (FRICTION F8): the `wild` mod's sunrise thaw (`target $Needs #Frozen as x { unmark x #Frozen }`) also
+thawed the valley's villagers, kept home by the valley's private `#Frozen`, and the frost day's harvest went from
+2262 food to 3502 with no message. With stage 2 it is 2262 again, on all three runtimes.
+
+- `Lower` records the marks a bundle declares that are neither `shared` nor standard (`IrModule.PrivateMarks`).
+- `AppLinker.Merge` renames such a mark to `Bundle.Name` in its own bundle when another linked bundle also names it
+  (`MarkRename`, beside the function renaming of `CallRename`). Every place a mark stands is rewritten: the tag type,
+  a shape's marks, queries and their `not`, `mark`/`unmark`, `carries`, `mute #M`, a shard's carried marks, a hear's
+  audience.
+- Only a COLLIDING private mark moves. One no other bundle names keeps its spelling, so a one-bundle program, its
+  golden IR and every host that reads marks by string see nothing new.
+- Standard marks are `Vocabulary.StandardMarks` (the marks table of docs/VOCABULARY.md): `#Gameplay`, which 19
+  bundles declare privately and a pause needs as one mark, stays one.
+- Known edge: a shared builder that puts its bundle's private mark on what it builds, brought by a bundle that also
+  names that mark, marks with the bringer's (the bring is inlined there). Share a builder's marks.
+- Tests: `src/Vein.Tests/PrivateMarkTests.cs`.
 
 ## D33 — Hear order: rounds, automatic by `need`, fixed by `order @E` and `vein.order` {#hear-order}
 

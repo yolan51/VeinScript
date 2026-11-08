@@ -191,6 +191,11 @@ public sealed partial class Lower
     /// reported (VS0218).
     private readonly SortedSet<string> _declaredMarks = new(StringComparer.Ordinal);
 
+    /// The declared marks a `shared("…")` line publishes. Every other declared mark that is not standard is this
+    /// bundle's own (D32 stage 2): `IrModule.PrivateMarks`, which the app linker keeps apart from another bundle's
+    /// mark of the same name.
+    private readonly SortedSet<string> _sharedMarks = new(StringComparer.Ordinal);
+
     /// Where each mark was FIRST used, so VS0218 can point at the source rather than at the bundle.
     private readonly Dictionary<string, SourceSpan> _markUses = new(StringComparer.Ordinal);
 
@@ -236,7 +241,10 @@ public sealed partial class Lower
                 case FuncDecl fd: _localFuncs.Add(fd.Name); _funcDecls[fd.Name] = fd; break;
                 case EnumDecl ed2: _enums[ed2.Name] = ed2.Cases; break;
                 case TypeDecl td: _typeDecls.Add(td.Name); break;
-                case MarkDecl md: _declaredMarks.Add(md.Name); break;
+                case MarkDecl md:
+                    _declaredMarks.Add(md.Name);
+                    if (md.Shared) _sharedMarks.Add(md.Name);
+                    break;
                 // `need "a.B"` widens bare names; `need "a.B" as C` does not — it binds the alias for
                 // `*C.…` paths instead. One or the other, never both.
                 case NeedDecl nd:
@@ -429,7 +437,8 @@ public sealed partial class Lower
         CheckCallerVars(module);
         CheckOtherShardsVars(module);
         CheckProjectFiles();
-        return HearRounds.ApplyOwn(module with { Orders = _orders }, _ownerKey, _diag,
+        var privateMarks = _declaredMarks.Where(m => !_sharedMarks.Contains(m) && !Vocabulary.StandardMarks.Contains(m)).ToList();
+        return HearRounds.ApplyOwn(module with { Orders = _orders, PrivateMarks = privateMarks }, _ownerKey, _diag,
             _projectDir is null ? OrderFile.Empty : OrderFile.Load(_projectDir));
     }
 

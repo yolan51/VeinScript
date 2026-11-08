@@ -21,3 +21,4 @@ desktop             = ../VeinDesktop
 # VeinDNA holds no .vein files (its genes are C#-hosted bundles from the packages), so it is not listed.
 tera                = ../VeinTera
 colony              = ../VeinColony
+genesis             = ../VeinGenesis

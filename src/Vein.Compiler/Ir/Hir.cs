@@ -85,6 +85,10 @@ public sealed record IrModule(
     /// This bundle's `order @E { … }` lists (D33), for the app linker to merge with other bundles'. Already applied to
     /// this module's own hears (`@round`); the linker restamps every hear of the app (HearRounds).
     public IReadOnlyList<IrOrder> Orders { get; init; } = Array.Empty<IrOrder>();
+
+    /// The marks this bundle declares for itself (D32 stage 2): not `shared`, not standard. The app linker renames
+    /// one that another linked bundle also names, so the two bundles' marks stay two marks (MarkRename).
+    public IReadOnlyList<string> PrivateMarks { get; init; } = Array.Empty<string>();
 }
 
 /// `order @E { … }` lowered: the event's bare name and the listed shards' keys (`Author.Bundle.Name`), in order.

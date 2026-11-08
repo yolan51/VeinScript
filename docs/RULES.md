@@ -451,8 +451,10 @@ lowers to the name alone, and linking folds every bundle's types into one table 
 since that is how a capability bundle sees the principal's data. So two bundles saying `$Position` share
 one component whether or not they agree on its fields. Only builders and events can include a `$Shape`;
 a shape body takes fields, so reusing `Vein.Transform.Spatial.$Position` means retyping its fields. Get
-them wrong and it is **VS0220** at declaration, or **VS0332** when an app links both. Marks unify the same way,
-with NO check at all (they have no fields). So before naming a shape or mark, look in **docs/VOCABULARY.md**: a
+them wrong and it is **VS0220** at declaration, or **VS0332** when an app links both. A mark unifies by name only
+when it is `shared` or standard (`#Gameplay`, `#Dead`, `#Hidden`…; D32 stage 2, 2026-11-07): a mark a bundle declares
+for itself is its own, and another bundle's mark of the same name is a different mark — its `unmark x #Frozen`
+cannot reach yours. To let other bundles use your mark, share it in a publicator. So before naming a shape or mark, look in **docs/VOCABULARY.md**: a
 standard name means what it says there; anything else, pick a name of your own (D32). A standard name plus a copy
 word (`$Position2d`, `$MyPosition`, `$VelocityData`) is **VS0411**: it is a new component nothing reads, so the
 identity does not draw or move. A 2D game uses `$Position` with z = 0.

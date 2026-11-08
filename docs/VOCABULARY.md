@@ -1,7 +1,8 @@
 # The shared vocabulary — standard shapes and marks
 
-**Status:** direction adopted 2026-11-01 (SYNTAX-DECISIONS **D32**), not implemented. The core layer below EXISTS in
-the stdlib today; the game layer and the standard-mark list are PROPOSED. Each entry says which.
+**Status:** direction adopted 2026-11-01 (SYNTAX-DECISIONS **D32**). The core layer below EXISTS in the stdlib today;
+the standard-mark list is what the linker keeps as one mark since stage 2 (2026-11-07); the game layer is PROPOSED.
+Each entry says which.
 
 Shapes and marks unify by bare name when bundles link (RULES 15b): `$Health` in two bundles is one component. That
 makes them a shared vocabulary whether or not anyone wrote one — so this file writes it, the way HTML lists its tags.
@@ -19,7 +20,9 @@ A bundle that uses a standard name uses THIS meaning; a bundle that needs someth
    `$Shield`) to growing one. *(Stage 2: the linker accepts a newer declaration with extra defaulted fields, as it
    already does for events.)*
 5. **A mark is standard only when two domains, or two independent bundles, need it with one meaning.** Everything
-   else is a bundle's own. *(Stage 2: a mark that is not standard and not `shared` is private to its bundle.)*
+   else is a bundle's own. *(Stage 2, built 2026-11-07: a mark that is not standard and not `shared` is private to
+   its bundle. The standard list the linker uses is `Vocabulary.StandardMarks` in `src/Vein.Compiler/Ir/Vocabulary.cs`
+   — the marks table below; keep the two in step.)*
 6. **Hosts read standard names by string** (the renderer, Coop, the desktop runner). Renaming one is a breaking change
    for every host, so it never happens; deprecate and add instead.
 

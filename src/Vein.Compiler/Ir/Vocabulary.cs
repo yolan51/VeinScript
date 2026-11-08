@@ -34,6 +34,21 @@ public static class Vocabulary
         ["Amount"] = "money, in cents",
     };
 
+    /// The standard marks (D32, docs/VOCABULARY.md): marks hosts read by name, or that many bundles declare on purpose
+    /// as ONE mark (`#Gameplay` is how a pause reaches every bundle's shards). D32 stage 2 keeps every other mark a
+    /// bundle declares without `shared` private to that bundle, so two bundles' private `#Frozen` stay apart; a
+    /// standard one stays one mark however many bundles declare it. Keep in step with the marks table there.
+    public static readonly IReadOnlySet<string> StandardMarks = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Hidden", "Disabled", "Selected", "Focused", "Hovered", "Pressed", "Dragging",
+        "Pending", "Done", "Failed", "Dead",
+        "Mine", "Mirror", "Authority", "Synced",
+        "Player", "Enemy", "Solid", "Gameplay", "Walking",
+        // UI marks the desktop runner reads.
+        "Row", "Accent", "Flat", "Multiline", "StatusBar", "Draggable", "MenuBar", "MenuItem", "Menu", "Toolbar",
+        "Switch", "Radio", "Badge",
+    };
+
     /// Words that say "another copy of the same thing", not "a different thing". `$PoolSize` and `$WorkPool` carry a
     /// real second word and are left alone; `$MyPosition`, `$Position3D` and `$PositionData` do not.
     private static readonly HashSet<string> CopyWords = new(StringComparer.OrdinalIgnoreCase)

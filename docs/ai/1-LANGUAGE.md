@@ -86,6 +86,7 @@ Added since (see §17 for the features behind them):
 | 25 | `hear @Blow` in a bundle that does not `need` the bundle declaring `@Blow` | `need "you.Blows"`: a bare hear of an event this bundle cannot see silently never runs (no diagnostic yet) |
 | 26 | a field or param named `start`, `by`, `on`, `from`, `to`, `group`-as-keyword | `start by on from to` are keywords; `group N` and `order @E` are keywords only in place, so `var group = 2` is fine |
 | 27 | `shape $Bot { … }` in a `shards/` fragment | shapes go in the bundle's main file (VS0321); fragments hold shards, fns and SFs |
+| 28 | `mark #Ripe` in your bundle, then expecting a game that `need`s you to query `#Ripe` | a mark you do not `shared("…")` is yours alone (D32 stage 2, §17.7): share it in a publicator so other bundles mean the same one |
 
 ---
 
@@ -936,7 +937,30 @@ hear @Say as s audience not *you.Bank.Talk.#Frozen { … }
 - The path must name a mark that bundle SHARES (`shared("…")` above `mark #Frozen` in a publicator). Misspelt, or
   private: **VS0420**. A shortened path two bundles answer: **VS0306** — add the author.
 - It counts as declared, so a bundle that checks its marks (VS0218) asks nothing more.
-- Today it still runs as the bare `#Frozen` — every bundle's marks of one name are one mark until D32 stage 2
-  makes a mark that is not shared private to its bundle. The path is checked now so that code written with it means the same then.
+- It runs as the bare `#Frozen`: a qualified mark is always a SHARED one, and shared marks keep their bare name
+  (§17.7).
 - The bare form stays normal: `need "you.Bank"` then `#Frozen`. Reach for the path when two bundles you need both
   share the name, or to make the owner plain to a reader.
+
+### 17.7 A mark you do not share is yours (D32 stage 2, 2026-11-07)
+
+A mark a bundle declares without `shared` — and that is not standard — is that bundle's own. Two bundles that both
+`mark #Frozen` for themselves get two marks: the weather mod's `target $Needs #Frozen as x { unmark x #Frozen }`
+thaws only what the weather froze, never the valley's villagers kept home by the valley's own `#Frozen`.
+
+```vein
+bundle Weather by wild {
+    mark #Frozen                         // private: only this bundle's code reaches it
+    publicator Sky {
+        shared("Iced over: no grazing until it thaws.")
+        mark #Iced                       // shared: every bundle that needs Weather means this one mark
+    }
+}
+```
+
+- **Shared and standard marks are one mark**, whoever declares them: `#Gameplay` (a pause reaches every bundle's
+  shards), `#Dead`, `#Hidden`, `#Solid`, `#Player`… — the list is docs/VOCABULARY.md's.
+- The linker renames only a private mark that another linked bundle also names, to `Bundle.Name` (`Weather.Frozen`);
+  a host or a printout shows that spelling. A private mark nobody else names keeps its name.
+- To let another bundle mark, query or `carries` your mark, share it. Using another bundle's private mark by its bare
+  name now names a mark of YOUR bundle (or none).

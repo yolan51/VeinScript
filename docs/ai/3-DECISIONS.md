@@ -85,7 +85,7 @@ These come from the owner, each after a concrete case. They override convenience
 | D29 | `"HP: \(hp)"` | interpolation |
 | D30 | the event queue stays FIFO | `emit next` / depth-first REFUSED: order work as identities in a state (`#Pending`) |
 | D31 | payload folds; `hear @E settled` | every hearer reads the payload as it arrived; writes fold; registration order decides nothing |
-| D32 | a shared vocabulary | standard shapes/marks hosts and kits agree on; lookalikes are VS0411; `*you.Bank.Talk.#Frozen` names whose mark at a use site (2026-11-07, VS0420). Stage 2 (a mark not shared or standard is private to its bundle) is decided, not built |
+| D32 | a shared vocabulary | standard shapes/marks hosts and kits agree on; lookalikes are VS0411; `*you.Bank.Talk.#Frozen` names whose mark at a use site (2026-11-07, VS0420). **Stage 2 built (2026-11-07):** a mark not shared or standard is private to its bundle |
 | D33 | hear order | rounds; group 1–10 (5 unless said); a bundle after what it `need`s; `order @E { … }`; `vein.order` |
 
 ---
@@ -111,9 +111,14 @@ These come from the owner, each after a concrete case. They override convenience
 ## 4. Open — real gaps the work has found
 
 - **A bare `hear @E` in a bundle that does not `need` @E's bundle silently never runs** — no diagnostic yet.
-- **Two bundles' private marks of one name are one mark** (D32 stage 2 not built): three bundles' `#Frozen`
-  merge with no message, so Ice's thaw unlocks Bank's account. Shown on 2026-11-07; the qualified form names
-  whose mark you mean, but only stage 2 keeps the private ones apart.
+- **A shared builder that carries its bundle's PRIVATE mark**, brought by another bundle that also names that mark:
+  the bring's mark lands under the bringer's name (D32 stage 2 renames by bundle, and the bring is inlined in the
+  bringer). Share a mark a shared builder puts on what it builds.
+- **A shared builder's `$Shape` includes resolve where it is BROUGHT** (VeinGenesis NOTES N4): `builder Plot { $Plot
+  $Position … }` fails in a bundle that brings it (VS0210, then VS0204). Kits qualify another bundle's shape in a shared
+  builder (`*Vein.Transform.Spatial.$Position`); the fix is to resolve the includes in the declaring bundle.
+- **Attaching a shape the bundle cannot see is silent** (VeinGenesis NOTES N5): `attach $Owner to s { ownerId: b }`
+  without `need "Vein.Core"` compiles, and the field reads empty.
 - **No spatial query** ("bodies within 5 m"): crowds are O(N²); VeinTera's load test (`../VeinTera/docs/LOADTEST.md`, a sibling repo)
   shows 100 players at 31 ms/frame, 200 at 73 ms. The next language change for big zones.
 - **One `target` loop runs on one thread**: data-parallel loops are the other half of scaling.

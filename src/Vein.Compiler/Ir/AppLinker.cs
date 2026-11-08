@@ -237,6 +237,26 @@ public static class AppLinker
                                                     .ToDictionary(n => n, n => m.Name + "." + n, StringComparer.Ordinal),
                               f => ImportOrigin(f) is null, IsCallable), m.Load)).ToList();
 
+        // A MARK A BUNDLE KEEPS FOR ITSELF IS ITS OWN (D32 stage 2). One that is `shared`, or standard (`#Gameplay`,
+        // `#Dead` — Vocabulary.StandardMarks), is the app's one mark by its bare name, as before. A private one that
+        // another linked bundle also names is qualified in its own bundle (`Weather.Frozen`), so the valley's
+        // `#Frozen` and the wild mod's stop being one mark that either can unmark (VeinColony FRICTION F8). Only a
+        // colliding name moves, as with functions: a mark no other bundle names keeps its spelling, so hosts and
+        // diagnostics see what the author wrote.
+        // By position, not name: two authors may each have a bundle `Combat` (their own marks stay apart too, so the
+        // second takes its place in the list as well as its name).
+        var tagsOf = modules.Select(m => m.Module.Types.Where(t => t.Kind == IrTypeKind.Tag).Select(t => t.Name)
+                                          .ToHashSet(StringComparer.Ordinal)).ToList();
+        modules = modules.Select((m, i) =>
+        {
+            bool twin = modules.Where((o, j) => j < i && o.Name == m.Name).Any();
+            string prefix = twin ? m.Name + "_" + i : m.Name;
+            var renames = m.Module.PrivateMarks
+                .Where(mark => tagsOf.Where((_, j) => j != i).Any(o => o.Contains(mark)))
+                .ToDictionary(mark => mark, mark => prefix + "." + mark, StringComparer.Ordinal);
+            return renames.Count == 0 ? m : (m.Name, MarkRename.Apply(m.Module, renames), m.Load);
+        }).ToList();
+
         foreach (var (name, module, _) in modules)
         {
             foreach (var t in module.Types)
