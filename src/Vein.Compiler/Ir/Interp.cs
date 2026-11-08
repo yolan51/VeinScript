@@ -259,6 +259,7 @@ public sealed class Interp
     private Queued? _currentEvent;                   // …and its envelope: the id and trail its effects are caused by
     private string? _responseBody;
     private long _responseStatus = 200;
+    private string _responseHeaders = "";
     private TextWriter? _out;   // console stdout sink (set in Run); @Print writes here. Null in Render.
     /// The reserved address of the root console — the process you launched, which no `@Console` spawns.
     /// Written `#Main` in source; PascalCase so a mark evaluates to it directly, with no boundary mapping.
@@ -276,9 +277,10 @@ public sealed class Interp
     private System.Collections.Concurrent.BlockingCollection<Action>? _inbox;
 
     public sealed record GraphEdge(string FromName, string FromKind, string Event);
+    /// `Headers`: the @Response's own, `Name: Value` per line ("" when it set none).
     public sealed record RenderResult(
         string? Body, long Status, IReadOnlyList<string> Log,
-        IReadOnlyList<VeinFirstClass> Nodes, IReadOnlyList<GraphEdge> Edges);
+        IReadOnlyList<VeinFirstClass> Nodes, IReadOnlyList<GraphEdge> Edges, string Headers = "");
 
     /// Web mode (one-shot): boot the program, drain the event loop, return the captured @Response.
     public RenderResult Render(IrModule module, string requestPath, IReadOnlyDictionary<string, object?>? inputs = null)
@@ -288,7 +290,7 @@ public sealed class Interp
         FireBoot(module, requestPath, inputs);
         Drain();
         RunFrames();
-        return new RenderResult(_responseBody, _responseStatus, _log, _registry.All, _edges);
+        return new RenderResult(_responseBody, _responseStatus, _log, _registry.All, _edges, _responseHeaders);
     }
 
     /// Console mode (interactive): boot the program, then pump stdin↔stdout — each line from `input`
@@ -1150,6 +1152,22 @@ public sealed class Interp
         });
     }
 
+    /// `@AskRules` / `@ListKits` (stdlib Vein.Rules): kits run for a request, by a host that holds them — `veinc serve`
+    /// answers through <see cref="HostRequest"/>, with @RulesAnswered, @KitsListed or @RulesFailed. With no host
+    /// (`veinc run`, a test) the answer is @RulesFailed 503 at once: a program waiting on rules must never wait forever.
+    private void DoRules(string name, Dictionary<string, object?> payload)
+    {
+        if (HostRequest is { } host && host(name, payload)) return;
+        const string why = "no host runs kits here: serve the program with `veinc serve`";
+        Emit("RulesFailed", new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["status"] = 503L,
+            ["error"] = why,
+            ["body"] = "{\"error\":\"" + why.Replace("`", "") + "\"}",
+            ["tag"] = Str(payload.GetValueOrDefault("tag")),
+        });
+    }
+
     private void DoWriteFile(Dictionary<string, object?> payload)
     {
         string path = Str(payload.GetValueOrDefault("path"));
@@ -1931,7 +1949,13 @@ public sealed class Interp
             _current = payload;      // an emit inside a handler fills omitted fields from this event…
             _currentEvent = queued;  // …and is caused by it: its id goes on the new event's trail
             Observed?.Invoke(EventName(name), payload);
-            if (name == "Response") { _responseBody = Str(payload.GetValueOrDefault("body")); _responseStatus = AsLong(payload.GetValueOrDefault("status")); continue; }
+            if (name == "Response")
+            {
+                _responseBody = Str(payload.GetValueOrDefault("body"));
+                _responseStatus = AsLong(payload.GetValueOrDefault("status"));
+                _responseHeaders = Str(payload.GetValueOrDefault("headers"));
+                continue;
+            }
             if (name == "Print") { _out?.WriteLine(Str(payload.GetValueOrDefault("text"))); continue; }
             // `@PrintError` — stderr when the host gave one (`veinc run`, a built exe, `veinc test`), else
             // the same output as @Print (the Workbench shows one stream).
@@ -1999,6 +2023,7 @@ public sealed class Interp
             if (name == "WriteFile") { DoWriteFile(payload); continue; }
             if (name == "ListFolder") { DoListFolder(payload); continue; }
             if (name is "PickOpenFile" or "PickSaveFile") { DoPick(name, payload); continue; }
+            if (name is "AskRules" or "ListKits") { DoRules(name, payload); continue; }
 
             // A DIAGNOSTIC IS NEVER DROPPED. Every other unheard event vanishing is the design — an
             // emit is not addressed to anyone. This one is different: a diagnostics library that loses
@@ -2829,7 +2854,7 @@ public sealed class Interp
     public static readonly IReadOnlySet<string> HostEvents =
         new HashSet<string>(StringComparer.Ordinal)
         { "Response", "Print", "Console", "Send", "Listen", "Link", "Fetch", "ReadFile", "WriteFile", "ListFolder",
-          "PickOpenFile", "PickSaveFile", "PlaySound", "Quit", "PrintError", "PrintInline" };
+          "PickOpenFile", "PickSaveFile", "PlaySound", "Quit", "PrintError", "PrintInline", "AskRules", "ListKits" };
 
     /// <summary>The readable half of an event key: `me.T.Go` → `Go`.</summary>
     /// <remarks>

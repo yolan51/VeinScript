@@ -3,6 +3,7 @@ using System.Text;
 using Vein.Compiler.Diagnostics;
 using Vein.Compiler.Ir;
 using Vein.Compiler.Project;
+using Vein.Hosting;
 
 
 
@@ -15,9 +16,17 @@ using Vein.Compiler.Project;
 ///
 /// One request = one Render = one fresh interpreter. A page that depended on the last visitor's state
 /// would be a bug in a request/response model, and a per-request world makes that structurally
-/// impossible — the same reason `veinc render` is one-shot.
+/// impossible — the same reason `veinc render` is one-shot. It is also why requests can run AT ONCE, each
+/// on a worker of its own: they share only the lowered module, which nothing writes.
+///
+/// A served program can ask KITS to answer (stdlib Vein.Rules, D34): `@AskRules` runs the kits under the
+/// project's `.veinproj` "Bundles" folders in a fresh world of their own, through Vein.Hosting's rules runner,
+/// and the answer is heard in the same request. That is how VeinWagon's API is a VeinScript program.
 internal static class ServeCommand
 {
+    /// Requests answered at once. More wait for a worker, rather than starting a thread each.
+    private static readonly int Workers = Math.Max(2, Environment.ProcessorCount);
+
     public static int Serve(string path, string source, int port, string host)
     {
         var diagnostics = new DiagnosticBag();
@@ -68,6 +77,10 @@ internal static class ServeCommand
 
         Console.Error.WriteLine($"serving {bundle.Name} on http://{host}:{port}/  (Ctrl+C to stop)");
 
+        // The kits a program may ask (Vein.Rules), read on the first ask: a program that asks none never scans.
+        var rules = new Lazy<VeinRules>(() => VeinRules.ForProject(projectDir));
+        using var slots = new SemaphoreSlim(Workers, Workers);
+
         // Ctrl+C should close the port, not abandon it: an HttpListener left running holds the prefix
         // until the process dies, and a half-dead listener is exactly the state that makes the next run
         // fail to bind.
@@ -81,14 +94,19 @@ internal static class ServeCommand
             catch when (stopping.IsSet) { break; }      // Stop() unblocked us — an ordinary shutdown
             catch (Exception ex) { Console.Error.WriteLine($"accept failed: {ex.Message}"); continue; }
 
-            Handle(ctx, module, projectDir);
+            slots.Wait();
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { Handle(ctx, module, projectDir, rules); }
+                finally { slots.Release(); }
+            });
         }
 
         Console.Error.WriteLine("stopped.");
         return 0;
     }
 
-    private static void Handle(HttpListenerContext ctx, IrModule module, string baseDir)
+    private static void Handle(HttpListenerContext ctx, IrModule module, string baseDir, Lazy<VeinRules> rules)
     {
         string requestPath = ctx.Request.Url?.AbsolutePath ?? "/";
         try
@@ -103,6 +121,9 @@ internal static class ServeCommand
             // request carrying `?method=DELETE` must not be able to talk the program into believing it.
             inputs["method"] = ctx.Request.HttpMethod;
             inputs["body"] = ReadBody(ctx.Request);
+            // `Name: Value` per line, as @Fetch carries them: an API key arrives here, never in the URL.
+            inputs["headers"] = string.Join("\n", ctx.Request.Headers.AllKeys
+                .Where(k => k is not null).Select(k => k + ": " + ctx.Request.Headers[k]));
 
             // A submitted form arrives as application/x-www-form-urlencoded, so its fields land beside
             // the query string ones and `hear @Request as r { r.name }` reads either without caring which
@@ -113,12 +134,14 @@ internal static class ServeCommand
 
             // CONFINED: the program runs once per REQUEST, so a path it is handed is the client's. Its files stay
             // inside the project folder, and a refusal it does not hear is printed here (Interp.Serving).
-            var result = Interp.Serving(baseDir, Console.Error).Render(module, requestPath, inputs);
+            var interp = Interp.Serving(baseDir, Console.Error);
+            interp.HostRequest = (name, payload) => VeinRules.Answer(interp, () => rules.Value, name, payload);
+            var result = interp.Render(module, requestPath, inputs);
 
             // No @Response is a 404, not a crash: the program simply had nothing to say about this path,
             // which is what an unrouted URL IS.
             if (result.Body is null) { Write(ctx, 404, $"no @Response for {requestPath}"); return; }
-            Write(ctx, (int)result.Status, result.Body);
+            Write(ctx, (int)result.Status, result.Body, result.Headers);
         }
         catch (Exception ex)
         {
@@ -165,13 +188,22 @@ internal static class ServeCommand
 
     private static string Str(object? o) => o?.ToString() ?? "";
 
-    private static void Write(HttpListenerContext ctx, int status, string body)
+    private static void Write(HttpListenerContext ctx, int status, string body, string headers = "")
     {
         var bytes = new UTF8Encoding(false).GetBytes(body);
         ctx.Response.StatusCode = status;
         // Charset stated explicitly: a browser that guesses gets the em-dashes and arrows in a Vein page
         // wrong in exactly the way the console did before it was switched to UTF-8.
         ctx.Response.ContentType = LooksLikeHtml(body) ? "text/html; charset=utf-8" : "text/plain; charset=utf-8";
+        // The program's own headers (@Response.headers, `Name: Value` per line); its Content-Type wins.
+        foreach (string line in headers.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int colon = line.IndexOf(':');
+            if (colon <= 0) continue;
+            string key = line[..colon].Trim(), value = line[(colon + 1)..].Trim();
+            if (key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) ctx.Response.ContentType = value;
+            else if (!key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase)) ctx.Response.Headers[key] = value;
+        }
         ctx.Response.ContentLength64 = bytes.Length;
         using var output = ctx.Response.OutputStream;
         output.Write(bytes, 0, bytes.Length);

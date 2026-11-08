@@ -265,6 +265,6 @@ public sealed class Lanes
     /// The transport events whose effect happens AT the emit, outside any tray.
     private static readonly HashSet<string> Effects = new(StringComparer.Ordinal)
     {
-        "ReadFile", "WriteFile", "Fetch", "Listen", "Link", "Send",
+        "ReadFile", "WriteFile", "Fetch", "Listen", "Link", "Send", "AskRules", "ListKits",
     };
 }

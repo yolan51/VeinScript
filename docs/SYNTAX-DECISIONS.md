@@ -1409,6 +1409,37 @@ bundle — settling collisions.
 D30 still stands: the event QUEUE is first-in-first-out. This orders the hearers of one event, never the queue.
 `samples/hear_order/` (an app of four bundles), `src/Vein.Tests/HearOrderTests.cs`, `Ir/HearRounds.cs`.
 
+## D34 — Kits answer requests: stdlib Vein.Rules, the host's rules runner, headers on @Request and @Response {#rules}
+
+**ADOPTED (the user, 2026-11-08).** VeinWagon, a Web API that answers what should happen in a game (kits decide, the
+answer is what changed), was first an 800-line ASP.NET server. The user: "I thought we were a VeinScript project?!"
+`veinc serve` already answered HTTP with one fresh world per request; three things were missing, and only one of
+them was a host's work.
+
+- **The world is the host's (C#).** A request's world is kits booted once, a checkpoint restored, frames stepped and
+  two snapshots compared: Vein.Hosting's `VeinRules`, with a headless test (rule 6). Only a kit's RULE bundles run:
+  a bundle that needs Vein.Graphics, Vein.UI or Vein.Audio is a LOOK bundle (VeinGenesis docs/BOUNDARY.md).
+- **The service is the program's (VeinScript).** stdlib **Vein.Rules**: `@AskRules { request, also, maxThings,
+  maxAsks, maxTicks, tag }` → `@RulesAnswered { body, kits, things, ticks, ms }` or `@RulesFailed { status, error,
+  body }`; `@ListKits` → `@KitsListed { body }`. Which kits come with every set, the limits, who may ask and what is
+  metered are decided where they are written. The request JSON is passed through, not parsed in VeinScript.
+- **Answered in the same request.** `veinc serve` sets the Interp's `HostRequest` (the hook the Workbench's file
+  dialogs use) to the runner, which raises the answer with `FireHost`. The kits are the serving project's
+  `.veinproj` "Bundles" folders, one kit per folder in them. With no host (`veinc run`, a test) an ask fails at once
+  with @RulesFailed 503: nobody waits forever.
+- **Headers, as @Fetch has them.** `@Request.headers` and `@Response.headers` are one string, `Name: Value` per line
+  (an event field is a scalar; no map literal). `*Vein.Rest.Headers.header(h, name)` reads one, in any case.
+  `veinc serve` fills request headers after the query string (so `?headers=` cannot forge them) and writes the
+  response's, its Content-Type winning.
+- **Requests run at once.** `veinc serve` hands each request to a worker (as many as cores, at least two): they share
+  only the lowered module, which nothing writes.
+
+Found on the way: a STDLIB shape in scope that no code uses is not in the running world (a stdlib declaration is
+inlined only where code references it), so a host cannot attach it. The runner says so (400) instead of "could not
+be set"; a kit's own shapes are always there.
+
+`stdlib/Rules.vein`, `src/Vein.Hosting/VeinRules*.cs`, `src/Vein.Tests/RulesTests.cs`, VeinWagon's `wagon.vein`.
+
 ## Reserved-word disposition
 
 Every keyword currently in [Lexer.cs](../src/Vein.Compiler/Lexing/Lexer.cs) `Keywords`, classified.

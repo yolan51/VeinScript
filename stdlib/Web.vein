@@ -19,11 +19,15 @@ bundle Web by Vein {
         // Query-string values arrive as EXTRA payload fields rather than a parsed map — `?name=x` reads
         // as `r.name` — because the boot payload already overrides named fields (`--set name=x` does the
         // same thing). One mechanism, two drivers.
-        shared("An inbound HTTP request: the path, what was asked of it, and any submitted body.")
+        // `headers` is one string, `Name: Value` per line: the wire format itself, as @Fetch carries it (an event
+        // field is a scalar, and the language has no map literal). *Vein.Rest.Headers.header(r.headers, "X-Key")
+        // reads one by name. Filled by `veinc serve` after the query string, so `?headers=…` cannot forge them.
+        shared("An inbound HTTP request: the path, what was asked of it, any submitted body, and its headers.")
         event @Request {
             path: string
             method: string = "GET"
             body: string = ""
+            headers: string = ""
         }
 
         shared("A fragment of HTML contributed by some shard.")
@@ -38,8 +42,10 @@ bundle Web by Vein {
         shared("All fragments are in — assemble and send the page for this path.")
         event @Render { path: string }
 
-        shared("The response to send back.")
-        event @Response { status: int, body: string }
+        // `headers` the same way: `Content-Type: application/json` for an API (without one, a body that looks
+        // like HTML goes as HTML and anything else as plain text), and any header of the program's own.
+        shared("The response to send back, with any headers (`Name: Value` per line).")
+        event @Response { status: int, body: string, headers: string = "" }
     }
 
     // Elements — every element is a SHAPE plus a builder that includes it.

@@ -29,7 +29,7 @@ public class StdlibTests
         new VeinCompilerService().Compile(new CompileRequest("t.vein", src));
 
     public static readonly string[] Bundles =
-        { "Core.vein", "Math.vein", "Transform.vein", "Input.vein", "UI.vein", "Time.vein", "Game.vein", "Web.vein", "WebTheme.vein", "Net.vein", "Diagnostics.vein", "Console.vein", "Audio.vein", "Files.vein", "Filter.vein", "Rest.vein", "Coop.vein" };
+        { "Core.vein", "Math.vein", "Transform.vein", "Input.vein", "UI.vein", "Time.vein", "Game.vein", "Web.vein", "WebTheme.vein", "Net.vein", "Diagnostics.vein", "Console.vein", "Audio.vein", "Files.vein", "Filter.vein", "Rest.vein", "Coop.vein", "Rules.vein" };
 
     public static IEnumerable<object[]> BundleFiles => Bundles.Select(b => new object[] { b });
 

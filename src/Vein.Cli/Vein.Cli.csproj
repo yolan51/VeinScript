@@ -18,6 +18,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Vein.Compiler\Vein.Compiler.csproj" />
+    <!-- `veinc serve` answers stdlib Vein.Rules (@AskRules) with Vein.Hosting's rules runner: kits run in a world of
+         their own per request (D34). It brings the JIT's Roslyn along as files; nothing loads them unless a host asks
+         for compiled code, which the rules runner never does (it checkpoints, so it interprets). -->
+    <ProjectReference Include="..\Vein.Hosting\Vein.Hosting.csproj" />
   </ItemGroup>
   <!-- The standard library beside veinc.dll, where BundleIndex.LocateNamed looks last (AppContext.BaseDirectory):
        an installed tool has no repo above it to find `stdlib/` in. Inside the repo the repo's own copy is

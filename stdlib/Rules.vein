@@ -1,0 +1,40 @@
+// stdlib/Rules.vein — VeinScript Standard Library : Vein.Rules
+// Kits answering a request from outside any game: the words a SERVICE speaks to the host's rules runner. A request
+// names kits and carries a game's things and what it wants to happen, as JSON; the host runs them in a fresh world
+// and answers JSON: what changed (in the game's own ids), the events the rules sent, what they refused and why.
+// Discover:  veinc symbols stdlib/Rules.vein
+//
+// WHY THE HOST RUNS THE WORLD. A request's world is booted kits, a checkpoint restored, frames stepped and two
+// snapshots compared: the work of a host, like reading a file or fetching a URL, and done in C# for the same
+// reason (Vein.Hosting's VeinRules). Everything a SERVICE decides stays in the program that asks: which kits come
+// with every set (`also`), how much one request may ask (the limits), who may ask at all, what is metered. That is
+// how VeinWagon is a VeinScript program and not a C# server (D34).
+//
+// WHO ANSWERS. `veinc serve` answers, from the kits under the serving project's `.veinproj` "Bundles" folders
+// (each folder in one of those is a kit). Only a kit's RULE bundles run: a bundle that needs Vein.Graphics,
+// Vein.UI or Vein.Audio is a look, and an answer has nothing to draw on (VeinGenesis docs/BOUNDARY.md). With no
+// host to run kits (`veinc run`, a test), an ask is answered at once with @RulesFailed, status 503, so a program
+// waiting on an answer never waits forever.
+//
+// THE JSON IS PASSED THROUGH, not parsed here: the request's shape is VeinWagon's docs/API.md, the runner reads
+// it, and a bad one comes back as @RulesFailed 400 with what to fix. `tag` rides along untouched, as in Vein.Files.
+
+bundle Rules by Vein {
+
+    publicator Asking {
+        shared("Run kits on a request (JSON, VeinWagon docs/API.md). `also`: kits every set takes first, comma-separated.")
+        event @AskRules { request: string, also: string = "", maxThings: int = 2000, maxAsks: int = 64, maxTicks: int = 100000, tag: string = "" }
+
+        shared("The rules answered: `body` is the JSON. Metered: the kits asked for, things sent, frames run, milliseconds.")
+        event @RulesAnswered { body: string, kits: string = "", things: int = 0, ticks: int = 0, ms: int = 0, tag: string = "" }
+
+        shared("No answer: `status` 400 is the request's fault, 500 the kits', 503 no host runs kits here. `body` is the JSON error.")
+        event @RulesFailed { status: int, error: string, body: string = "", tag: string = "" }
+
+        shared("List every kit as JSON: rule and look bundles, roles, events, settings. Answered by @KitsListed.")
+        event @ListKits { also: string = "", tag: string = "" }
+
+        shared("Every kit, as JSON: what a client needs to build a request without reading VeinScript.")
+        event @KitsListed { body: string, tag: string = "" }
+    }
+}

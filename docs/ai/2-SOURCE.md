@@ -2,7 +2,7 @@
 
 > Part 2 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · **2 the source** (this file) · 3 the decisions
 > (`docs/ai/3-DECISIONS.md`). Read this before changing the compiler, a runtime, a host or an editor. It is a map,
-> not the territory: every path below was checked on 2026-11-04 (`df0f430`); if one has moved, `grep` for the
+> not the territory: every path below was checked on 2026-11-04 (`df0f430`), the rules runner's on 2026-11-08; if one has moved, `grep` for the
 > class name — the doc comments at the top of each file are written to be found and read.
 
 The repo's own rules are in `CLAUDE.md` (never recursive deletes; build, test and corpus commands). Read it first.
@@ -19,8 +19,8 @@ The repo's own rules are in `CLAUDE.md` (never recursive deletes; build, test an
 | `src/Vein.Runtime.SECS` | 2k | what COMPILED programs run on: `VeinWorld.cs` (phases, commit, events, folds, threads, profiler) |
 | `src/ShardECS.SECS`, `ShardECS.Contracts` | 4k | the vendored ECS storage `VeinWorld` sits on |
 | `src/Vein.Jit` | 0.3k | `VeinBuild`: emit C#, compile it with Roslyn in-process (what a host uses) |
-| `src/Vein.Hosting` | 2k | engine-neutral hosting: `VeinGame` (open, step, input, entities, models, mirrors), interpreter or compiled runtime |
-| `src/Vein.Cli` | 1.5k | `veinc` — `Program.cs` dispatches every command; `.\veinc.cmd <cmd>` |
+| `src/Vein.Hosting` | 2.5k | engine-neutral hosting: `VeinGame` (open, step, input, entities, models, mirrors), interpreter or compiled runtime; `VeinRules` (kits answering a request, D34) |
+| `src/Vein.Cli` | 1.5k | `veinc` — `Program.cs` dispatches every command; `.\veinc.cmd <cmd>`. References Vein.Hosting for `serve`'s rules (D34) |
 | `src/Vein.Workbench` | 13k | the Avalonia IDE (editor, ▶, Flow tab, assistant, desktop-program runner) |
 | `src/Vein.Cloud`, `src/Vein.Coop` | 2k | publishing and the assistant API; LiteNetLib co-op transport |
 | `src/Vein.Tests`, `src/Vein.Jit.Tests`, `src/Vein.Coop.Tests` | | xUnit; the main suite is ~2,450 tests |
@@ -120,6 +120,7 @@ colour in all three (Workbench: a named colour in the `.xshd`, matched by role n
 | why does compiled differ from interpreted | `CSharpBackend.cs` vs `Interp.cs` for that construct; `docs/BACKEND-CONTRACT.md` |
 | how events are delivered | `Interp.Drain` (around the `PAYLOAD FOLDS` comment); `VeinWorld.Drain` / `HearEvent` |
 | how a host runs a game | `Vein.Hosting/VeinGame.cs`; `docs/HOSTING.md` |
+| how a served program asks kits (`@AskRules`) | `Interp.DoRules` → `HostRequest`, set by `Vein.Cli/ServeCommand.cs` to `VeinRules.Answer`; the world in `Vein.Hosting/VeinRules.Set.cs` (`RulesSet`, lanes, the diff) |
 | which bundles a program links | `Project/AppResolver.cs`, `Project/BundleIndex.cs` (`bundles/` beside the program) |
 | what a frame costs | `VEIN_PROFILE=1` on a compiled run (`VeinWorld.ProfileReport`); `docs/PERF.md` |
 

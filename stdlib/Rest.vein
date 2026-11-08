@@ -57,6 +57,23 @@ bundle Rest by Vein {
 
         shared("Accept a media type in the reply, e.g. accept(\"application/json\").")
         fn accept(mime: string) return string { return "Accept: " + mime }
+
+        // The reading direction, for a SERVED program: `@Request.headers` arrives in the same format. A name
+        // matches in any case, as HTTP says (`x-vein-key` is `X-Vein-Key`); the first line of that name wins.
+        shared("One header's value from a header string, by name in any case; \"\" when it is not there.")
+        fn header(headers: string, name: string) return string {
+            var found = ""
+            var seen = false
+            let want = lower(name)
+            target lines(headers) as l {
+                let at = indexOf(l, ":")
+                if not seen and at > 0 and lower(trim(substring(l, 0, at))) == want {
+                    found = trim(substring(l, at + 1, len(l) - at - 1))
+                    seen = true
+                }
+            }
+            return found
+        }
     }
 
     // Auth — the two schemes that cover most keyed APIs.

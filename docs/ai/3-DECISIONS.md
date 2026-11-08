@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D33); this file is the index and the reasons, as of 2026-11-07.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D34); this file is the index and the reasons, as of 2026-11-08.
 
 ---
 
@@ -21,7 +21,8 @@ These come from the owner, each after a concrete case. They override convenience
    #Other`. Never a text or bool field for "where it is" or "what it has done".
 5. **Features in VeinScript, not C#.** When a feature hits a language limit, fix the language (or the runtime) and
    write the feature as a `.vein` bundle. C# is for what an engine host must do (sockets, frames, drawing, input) and
-   for the compiler/runtime.
+   for the compiler/runtime. **A product or service built on VeinScript is VeinScript too** (VeinWagon is `wagon.vein`
+   on `veinc serve`, D34): C# only in the compiler, runtimes, hosts (Vein.Hosting, `veinc`) and engine bindings.
 6. **VeinScript stays engine-neutral.** Godot and games live in their own repos and consume packages. Never a Godot
    package, `.tscn` or engine path in this repo; host needs go into `src/Vein.Hosting` with a headless test.
 7. **Build from real friction.** The features that held up came from something hurting in a real program
@@ -87,6 +88,7 @@ These come from the owner, each after a concrete case. They override convenience
 | D31 | payload folds; `hear @E settled` | every hearer reads the payload as it arrived; writes fold; registration order decides nothing |
 | D32 | a shared vocabulary | standard shapes/marks hosts and kits agree on; lookalikes are VS0411; `*you.Bank.Talk.#Frozen` names whose mark at a use site (2026-11-07, VS0420). **Stage 2 built (2026-11-07):** a mark not shared or standard is private to its bundle |
 | D33 | hear order | rounds; group 1–10 (5 unless said); a bundle after what it `need`s; `order @E { … }`; `vein.order` |
+| D34 | kits answer requests | stdlib Vein.Rules (`@AskRules` → `@RulesAnswered`/`@RulesFailed`, `@ListKits`); Vein.Hosting's `VeinRules` runs the world, only RULE bundles; `@Request`/`@Response` `headers`; `veinc serve` runs requests at once. A service (VeinWagon) is `.vein`, never a C# server (2026-11-08) |
 
 ---
 
@@ -119,6 +121,9 @@ These come from the owner, each after a concrete case. They override convenience
   builder (`*Vein.Transform.Spatial.$Position`); the fix is to resolve the includes in the declaring bundle.
 - **Attaching a shape the bundle cannot see is silent** (VeinGenesis NOTES N5): `attach $Owner to s { ownerId: b }`
   without `need "Vein.Core"` compiles, and the field reads empty.
+- **A stdlib shape no code uses is not in the running world** (D34): its declaration is inlined only where code
+  references it, so a host cannot attach `$Scale` to a program that never mentions it. VeinRules says so; a kit's own
+  shapes are always there. A host meeting this needs the program to name the shape somewhere, or the linker to keep it.
 - **No spatial query** ("bodies within 5 m"): crowds are O(N²); VeinTera's load test (`../VeinTera/docs/LOADTEST.md`, a sibling repo)
   shows 100 players at 31 ms/frame, 200 at 73 ms. The next language change for big zones.
 - **One `target` loop runs on one thread**: data-parallel loops are the other half of scaling.

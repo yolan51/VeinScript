@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-07. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-08. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -852,7 +852,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 
 ---
 
-## 17. Added since the first edition (D24–D33, to 2026-11-07)
+## 17. Added since the first edition (D24–D34, to 2026-11-08)
 
 ### 17.1 Collections — `~` fields (D24, `samples/collections.vein`)
 
@@ -964,3 +964,34 @@ bundle Weather by wild {
   a host or a printout shows that spelling. A private mark nobody else names keeps its name.
 - To let another bundle mark, query or `carries` your mark, share it. Using another bundle's private mark by its bare
   name now names a mark of YOUR bundle (or none).
+
+### 17.8 A served program asks kits; headers both ways (D34, 2026-11-08)
+
+`veinc serve` can let a program ask KITS what should happen: stdlib **Vein.Rules**. The kits are the folders under the
+serving project's `.veinproj` "Bundles" (one kit per folder), and only their RULE bundles run, never a look (one
+that needs Graphics, UI or Audio). The host runs the world and the answer is heard in the same request. This is
+VeinWagon's whole API, in VeinScript:
+
+```vein
+bundle Wagon by me {
+    need "Vein.Web"
+    need "Vein.Rest"
+    need "Vein.Rules"
+    shard Api {
+        hear @Request as r {
+            let key = *Vein.Rest.Headers.header(r.headers, "X-Vein-Key")   // any case; "" when absent
+            if r.path == "/v1/ask" and not (key == "") { emit @AskRules { request: r.body, also: "core", maxThings: 2000 } }
+        }
+        hear @RulesAnswered as a { emit @Response { status: 200, body: a.body, headers: "Content-Type: application/json" } }
+        hear @RulesFailed as f { emit @Response { status: f.status, body: f.body, headers: "Content-Type: application/json" } }
+    }
+}
+```
+
+- `@Request.headers` / `@Response.headers`: one string, `Name: Value` per line, as `@Fetch` carries them. A
+  Content-Type you set wins; without one, a body that looks like HTML goes as HTML, anything else as plain text.
+- `@AskRules { request, also, maxThings, maxAsks, maxTicks, tag }` → `@RulesAnswered { body, kits, things, ticks,
+  ms, tag }` or `@RulesFailed { status, error, body, tag }` (400 the request's fault, 500 the kits', 503 no host:
+  `veinc run` answers that at once). `@ListKits { also }` → `@KitsListed { body }`. The JSON is VeinWagon's
+  docs/API.md, passed through.
+- Requests run at once under `veinc serve`, each in its own world: never keep state in a shard var across requests.
