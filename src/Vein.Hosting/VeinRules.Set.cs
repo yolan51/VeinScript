@@ -18,6 +18,7 @@ internal sealed class RulesSet
     private readonly HashSet<string> _public;
     private readonly HashSet<string> _running;
     private readonly Dictionary<string, VeinDeclaration> _events;
+    private readonly HashSet<string> _publicEvents;
 
     public RulesSet(string name, IReadOnlyList<string> bundles, IReadOnlyList<string> roots, string work, int lanes)
     {
@@ -41,6 +42,7 @@ internal sealed class RulesSet
         _public = inScope.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
         _running = first.Game.RunningShapes.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
         _shapes = Index(inScope.Concat(first.Game.RunningShapes));
+        _publicEvents = VeinGame.EventsOf(Program).Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
         _events = Index(VeinGame.EventsOf(Program).Concat(first.Game.RunningEvents));
     }
 
@@ -137,6 +139,8 @@ internal sealed class RulesSet
                 // What the RULES sent: not the asks this request raised, nor the clock's ticks (both from the runtime).
                 if (FromRuntime(fields)) continue;
                 string bare = Bare(name);
+                // A kit's private event is its own step between hears, as a private shape is its bookkeeping (W10).
+                if (!set._publicEvents.Contains(bare)) continue;
                 set._events.TryGetValue(bare, out var decl);
                 // The event's declared fields only; the runtime's own (`from`, `trail`, `cause`…) stay home.
                 var declared = decl?.Fields.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);

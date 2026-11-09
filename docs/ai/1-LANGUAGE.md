@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-08. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-09. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -87,6 +87,7 @@ Added since (see §17 for the features behind them):
 | 26 | a field or param named `start`, `by`, `on`, `from`, `to`, `group`-as-keyword | `start by on from to` are keywords; `group N` and `order @E` are keywords only in place, so `var group = 2` is fine |
 | 27 | `shape $Bot { … }` in a `shards/` fragment | shapes go in the bundle's main file (VS0321); fragments hold shards, fns and SFs |
 | 28 | `mark #Ripe` in your bundle, then expecting a game that `need`s you to query `#Ripe` | a mark you do not `shared("…")` is yours alone (D32 stage 2, §17.7): share it in a publicator so other bundles mean the same one |
+| 29 | `event @Loot { who: Entity, source: Entity }` | `source` and `origin` (Entity) are the envelope's own tail on every event: a host drops a declared one, though the interpreter keeps it (3-DECISIONS §4). Name it `what`, `chest`… |
 
 ---
 
@@ -852,7 +853,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 
 ---
 
-## 17. Added since the first edition (D24–D34, to 2026-11-08)
+## 17. Added since the first edition (D24–D34, to 2026-11-09)
 
 ### 17.1 Collections — `~` fields (D24, `samples/collections.vein`)
 
@@ -965,7 +966,7 @@ bundle Weather by wild {
 - To let another bundle mark, query or `carries` your mark, share it. Using another bundle's private mark by its bare
   name now names a mark of YOUR bundle (or none).
 
-### 17.8 A served program asks kits; headers both ways (D34, 2026-11-08)
+### 17.8 A served program asks kits; headers both ways (D34, 2026-11-08; one kit, shared events only, 2026-11-09)
 
 `veinc serve` can let a program ask KITS what should happen: stdlib **Vein.Rules**. The kits are the folders under the
 serving project's `.veinproj` "Bundles" (one kit per folder), and only their RULE bundles run, never a look (one
@@ -992,6 +993,7 @@ bundle Wagon by me {
   Content-Type you set wins; without one, a body that looks like HTML goes as HTML, anything else as plain text.
 - `@AskRules { request, also, maxThings, maxAsks, maxTicks, tag }` → `@RulesAnswered { body, kits, things, ticks,
   ms, tag }` or `@RulesFailed { status, error, body, tag }` (400 the request's fault, 500 the kits', 503 no host:
-  `veinc run` answers that at once). `@ListKits { also }` → `@KitsListed { body }`. The JSON is VeinWagon's
-  docs/API.md, passed through.
+  `veinc run` answers that at once). `@ListKits { also, kit }` → `@KitsListed { body }`: every kit, or the one `kit`
+  names (an unknown one is @RulesFailed 400, naming the kits). The JSON is VeinWagon's docs/API.md, passed through.
+  An answer carries the kits' SHARED shapes and events only: a private one is a kit's own bookkeeping.
 - Requests run at once under `veinc serve`, each in its own world: never keep state in a shard var across requests.

@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D34); this file is the index and the reasons, as of 2026-11-08.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D34); this file is the index and the reasons, as of 2026-11-09.
 
 ---
 
@@ -88,7 +88,7 @@ These come from the owner, each after a concrete case. They override convenience
 | D31 | payload folds; `hear @E settled` | every hearer reads the payload as it arrived; writes fold; registration order decides nothing |
 | D32 | a shared vocabulary | standard shapes/marks hosts and kits agree on; lookalikes are VS0411; `*you.Bank.Talk.#Frozen` names whose mark at a use site (2026-11-07, VS0420). **Stage 2 built (2026-11-07):** a mark not shared or standard is private to its bundle |
 | D33 | hear order | rounds; group 1–10 (5 unless said); a bundle after what it `need`s; `order @E { … }`; `vein.order` |
-| D34 | kits answer requests | stdlib Vein.Rules (`@AskRules` → `@RulesAnswered`/`@RulesFailed`, `@ListKits`); Vein.Hosting's `VeinRules` runs the world, only RULE bundles; `@Request`/`@Response` `headers`; `veinc serve` runs requests at once. A service (VeinWagon) is `.vein`, never a C# server (2026-11-08) |
+| D34 | kits answer requests | stdlib Vein.Rules (`@AskRules` → `@RulesAnswered`/`@RulesFailed`, `@ListKits`); Vein.Hosting's `VeinRules` runs the world, only RULE bundles; `@Request`/`@Response` `headers`; `veinc serve` runs requests at once. A service (VeinWagon) is `.vein`, never a C# server (2026-11-08). `@ListKits { kit }` describes one kit; an answer carries the kits' SHARED events only, as it carries shared shapes only (2026-11-09) |
 
 ---
 
@@ -124,6 +124,13 @@ These come from the owner, each after a concrete case. They override convenience
 - **A stdlib shape no code uses is not in the running world** (D34): its declaration is inlined only where code
   references it, so a host cannot attach `$Scale` to a program that never mentions it. VeinRules says so; a kit's own
   shapes are always there. A host meeting this needs the program to name the shape somewhere, or the linker to keep it.
+- **An event field named `source` or `origin` of type Entity is taken for the envelope** (VeinGenesis NOTES N7): every
+  event carries a `source: Entity` and an `origin` tail, and a field the event DECLARES with that name and type looks
+  the same to a host (`VeinGame.EventsOf`), which drops it. The interpreter keeps it (`Owns`), so a kit's tests pass
+  and VeinWagon then refuses the field. No diagnostic yet: name the field otherwise (`what`), or warn at the declaration.
+- **Two kits may declare the same event or shape name with no word from the compiler until both are linked**
+  (VeinGenesis NOTES N8): `@TierChanged` in two kits, a kit's private `$Clock` against Vein.Time's. VS0220 warns only
+  for shapes, and only in a program that links both. A catalogue of kits wants a check across all of them.
 - **No spatial query** ("bodies within 5 m"): crowds are O(N²); VeinTera's load test (`../VeinTera/docs/LOADTEST.md`, a sibling repo)
   shows 100 players at 31 ms/frame, 200 at 73 ms. The next language change for big zones.
 - **One `target` loop runs on one thread**: data-parallel loops are the other half of scaling.

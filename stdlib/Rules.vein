@@ -31,8 +31,8 @@ bundle Rules by Vein {
         shared("No answer: `status` 400 is the request's fault, 500 the kits', 503 no host runs kits here. `body` is the JSON error.")
         event @RulesFailed { status: int, error: string, body: string = "", tag: string = "" }
 
-        shared("List every kit as JSON: rule and look bundles, roles, events, settings. Answered by @KitsListed.")
-        event @ListKits { also: string = "", tag: string = "" }
+        shared("List every kit, or the one `kit` names, as JSON: rule and look bundles, roles, events, settings. Answered by @KitsListed.")
+        event @ListKits { also: string = "", kit: string = "", tag: string = "" }
 
         shared("Every kit, as JSON: what a client needs to build a request without reading VeinScript.")
         event @KitsListed { body: string, tag: string = "" }

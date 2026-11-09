@@ -1438,6 +1438,15 @@ Found on the way: a STDLIB shape in scope that no code uses is not in the runnin
 inlined only where code references it), so a host cannot attach it. The runner says so (400) instead of "could not
 be set"; a kit's own shapes are always there.
 
+**2026-11-09, sixteen more kits behind it.** Two additions, each from a real answer:
+- **One kit's contract.** `@ListKits { kit }` describes one kit (VeinWagon's `GET /v1/kits/{kit}`). With nineteen
+  kits, the full list loads nineteen sets on its first call; a client building one request wants one kit.
+- **Shared events only.** An answer carried a kit's PRIVATE event (items.Loot's `@Find`, one roll handled on its
+  own) with its whole envelope (`cause`, `trail`, provenance). A private event is a kit's step between its own hears,
+  as a private shape is its bookkeeping (W10): the runner leaves it out.
+
+Also found: a declared event field `source: Entity` is dropped by hosts as the envelope's own tail (3-DECISIONS §4).
+
 `stdlib/Rules.vein`, `src/Vein.Hosting/VeinRules*.cs`, `src/Vein.Tests/RulesTests.cs`, VeinWagon's `wagon.vein`.
 
 ## Reserved-word disposition

@@ -124,19 +124,22 @@ public sealed class VeinRules
         }
     }
 
-    /// Every kit, as VeinWagon's `GET /v1/kits` lists it: its rule bundles and its look bundles, its roles (what a
+    /// Every kit (or only the one named), as VeinWagon's `GET /v1/kits` lists it: its rule bundles and its look bundles, its roles (what a
     /// game can send as a thing), its events (what it can ask, and may hear back) and its settings. Each kit is
     /// described from a set of it with the `also` kits.
-    public RulesAnswer Describe(IReadOnlyList<string>? also = null)
+    public RulesAnswer Describe(IReadOnlyList<string>? also = null, string? only = null)
     {
         var clock = Stopwatch.StartNew();
         var with = also ?? Array.Empty<string>();
         try
         {
+            // One kit (`GET /v1/kits/farm`) loads that kit's set alone; all of them load every set once.
+            if (!string.IsNullOrEmpty(only) && !Kits.ContainsKey(only))
+                throw new RulesError($"no kit '{only}'", new { kits = Kits.Keys });
             var body = new
             {
                 core = with.FirstOrDefault() ?? "",
-                kits = Kits.Select(k =>
+                kits = Kits.Where(k => string.IsNullOrEmpty(only) || k.Key == only).Select(k =>
                 {
                     var set = Get(with.Contains(k.Key) ? Array.Empty<string>() : new[] { k.Key }, with);
                     bool Mine(string? owner) => owner is not null && k.Value.Any(b => owner == b || owner.StartsWith(b + ".", StringComparison.Ordinal));
@@ -188,7 +191,7 @@ public sealed class VeinRules
         string tag = Str(payload.GetValueOrDefault("tag"));
         var also = Str(payload.GetValueOrDefault("also")).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         RulesAnswer answer;
-        if (name == "ListKits") answer = rules().Describe(also);
+        if (name == "ListKits") answer = rules().Describe(also, Str(payload.GetValueOrDefault("kit")));
         else
         {
             var limits = new RulesLimits(Int(payload, "maxThings", 2000), Int(payload, "maxAsks", 64), Int(payload, "maxTicks", 100_000));

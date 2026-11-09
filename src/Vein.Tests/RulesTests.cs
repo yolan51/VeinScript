@@ -59,6 +59,8 @@ public class RulesTests : IDisposable
                 }
                 // Private: how often it was dug. A kit's bookkeeping, never among an answer's changes.
                 shape $Turns { count: int = 0 }
+                // Private too: a kit's own step between its hears, never among an answer's events.
+                event @Counted { bed: Entity }
 
                 shard Dig {
                     hear *fx.Words.Shared.@Used as u {
@@ -70,6 +72,7 @@ public class RulesTests : IDisposable
                                     mark b #Dug
                                     attach $Turns to b { count: 1 }
                                     emit @Dug { bed: b, who: u.who }
+                                    emit @Counted { bed: b }
                                 } else if near {
                                     emit *fx.Words.Shared.@Refused { who: u.who, what: b, why: "already dug" }
                                 } else {
@@ -135,6 +138,7 @@ public class RulesTests : IDisposable
         var changes = json["changes"]!.AsArray().Select(c => c!.ToJsonString()).ToList();
         Assert.Contains("""{"op":"mark","id":"bed_1","mark":"Dug"}""", changes);
         Assert.Contains("""{"op":"unmark","id":"bed_1","mark":"Grass"}""", changes);
+        // Only the kits' shared events: the private @Counted is bookkeeping, like $Turns.
         var dug = Assert.Single(json["events"]!.AsArray())!;
         Assert.Equal("Dug", (string?)dug["event"]);
         Assert.Equal("bed_1", (string?)dug["fields"]!["bed"]);
@@ -241,6 +245,21 @@ public class RulesTests : IDisposable
         Assert.Equal("Bed", (string?)garden["roles"]![0]!["name"]);
         Assert.Contains(garden["events"]!.AsArray(), e => (string?)e!["name"] == "Dug");
         Assert.Equal("garden.Looks", (string?)garden["looks"]![0]);
+    }
+
+    [Fact]
+    public void Describe_one_kit_lists_that_kit_alone_and_names_the_kits_for_an_unknown_one()
+    {
+        var rules = Rules();
+        var answer = rules.Describe(new[] { "core" }, "garden");
+        Assert.True(answer.Status == 200, answer.Body);
+        var kits = Json(answer)["kits"]!.AsArray();
+        Assert.Equal("garden", (string?)Assert.Single(kits)!["name"]);
+
+        var unknown = rules.Describe(new[] { "core" }, "orchard");
+        Assert.Equal(400, unknown.Status);
+        Assert.Contains("orchard", (string?)Json(unknown)["error"]);
+        Assert.Contains(Json(unknown)["detail"]!["kits"]!.AsArray(), k => (string?)k == "garden");
     }
 
     // ---- stdlib Vein.Rules: a VeinScript program asks, the host answers in the same request ----------------------
