@@ -1,0 +1,11 @@
+//   A bundle of samples/key_marks/key_marks.vein — run that.
+//
+// Acme, a partner of the shop. The shop gave Acme the key #KeyAcme7f3a91c2e4: its buyer carries it, and that is all Acme writes.
+
+bundle Acme by acme {
+    need "shop.Shop"
+
+    shard Buyer #KeyAcme7f3a91c2e4 {
+        run once { emit @Order { buyer: "Acme", qty: 10 } }
+    }
+}

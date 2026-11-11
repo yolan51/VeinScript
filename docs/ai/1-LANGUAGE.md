@@ -389,6 +389,10 @@ hear @Chat as c audience not !Spammer { … }        // !Name = a SHARD; `not` e
 hear @Damage as d audience #Session #Trusted { … } // sender must carry these (marks: a shard carries no shapes)
 ```
 
+A mark can be a KEY a bundle hands a partner (`#KeyAcme7f3a91c2e4`): the partner's shard carries it, the hear's
+`audience` prices by it, the project revokes it in vein.marks — samples/key_marks. It is an agreement anyone with the
+source can read, never a secret: a real secret is a value checked where it arrives, and a mark is what passing grants.
+
 **`carries`**: `if d.from carries #Trusted { … }`, `if e carries $Shield { … }`; negate as
 `not (e carries #M)`. It takes a target's list: `if e carries $Health #Enemy not #Dead { … }` (`not` before
 marks only).

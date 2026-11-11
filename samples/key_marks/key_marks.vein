@@ -1,0 +1,42 @@
+// samples/key_marks/key_marks.vein — marks that are keys.
+//
+//   veinc run samples/key_marks/key_marks.vein --ticks 1
+//
+// The shop (bundles/Shop.vein) issues a KEY MARK to each partner, a mark named for that partner alone:
+// #KeyAcme7f3a91c2e4, #KeyBolt19c2d8805b, #KeyCole4b7e0d2a91. Each partner's bundle is three lines of its own: its
+// buyer shard CARRIES the key it was given (`shard Buyer #KeyAcme7f3a91c2e4`). Every order that shard sends arrives
+// carrying the key, so the shop answers by key, with no key ever passed in a payload:
+//
+//   hear @Order as o audience #KeyAcme7f3a91c2e4 not #Revoked     Acme's state: wholesale, 70%
+//   hear @Order as o audience #KeyBolt19c2d8805b not #Revoked     Bolt's: partner, 90%
+//   if not (o.from carries …)                                     no key: turned down
+//
+// REVOKING is the project's, in vein.marks: `#Revoked` on cole.Cole.Buyer. Cole's code still says its key, and the
+// shop's still honours that key; the project ended the contract without editing either.
+//
+// The run (wool at 10 a unit):
+//
+//   billed  Acme 70        10 wool at wholesale
+//   billed  Bolt 45        5 wool at the partner price
+//   turned  Cole: key revoked
+//   turned  Eve: no key
+//
+// WHAT A KEY MARK IS, AND IS NOT. It is an agreement: a state the shop gives one partner, that behaviour hangs on,
+// and that the project can take back. Every party can see it, in the source, in `veinc vocab`, in the editor's
+// completion. A key mark is not a secret: whoever has the shop's bundle can write `shard Buyer #KeyAcme…`. A real
+// secret (a password, an API key, a payment token) stays a VALUE checked where it arrives (keys.json, as VeinWagon and
+// the Registry service do), and the mark is what passing that check grants.
+
+bundle KeyMarks by you {
+    need "shop.Shop"
+    need "acme.Acme"
+    need "bolt.Bolt"
+    need "cole.Cole"
+    need "eve.Stranger"
+    need "Vein.Console"
+
+    shard Ledger {
+        hear @Billed as b { do print("billed  " + b.buyer + " " + b.total) }
+        hear @Turned as t { do print("turned  " + t.buyer + ": " + t.why) }
+    }
+}

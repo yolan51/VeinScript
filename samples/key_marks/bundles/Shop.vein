@@ -1,0 +1,54 @@
+//   A bundle of samples/key_marks/key_marks.vein — run that.
+//
+// The shop. It issues one KEY MARK per partner and hands each partner its own name. A partner's shard carries its
+// key, and everything that shard sends arrives carrying it (the envelope's `from`), so the shop reacts by key:
+// a price for each, and a refusal for an order that carries none, or a key the project has revoked.
+
+bundle Shop by shop {
+
+    publicator Keys {
+        shared("Acme's key: wholesale prices.")
+        mark #KeyAcme7f3a91c2e4
+        shared("Bolt's key: partner prices.")
+        mark #KeyBolt19c2d8805b
+        shared("Cole's key: partner prices.")
+        mark #KeyCole4b7e0d2a91
+        shared("A key the project no longer honours (vein.marks).")
+        mark #Revoked
+    }
+
+    publicator Orders {
+        shared("An order for wool; buyer says who is asking.")
+        event @Order { buyer: string, qty: int }
+        shared("An order the shop accepted, and what it costs.")
+        event @Billed { buyer: string, total: int }
+        shared("An order the shop turned down, and why.")
+        event @Turned { buyer: string, why: string }
+    }
+
+    shard Till {
+        tune("Coins for one wool, before a key's discount.")
+        var price: int = 10
+
+        // Each key is its own state, and each state its own price.
+        hear @Order as o audience #KeyAcme7f3a91c2e4 not #Revoked {
+            emit @Billed { buyer: o.buyer, total: o.qty * price * 70 / 100 }
+        }
+        hear @Order as o audience #KeyBolt19c2d8805b not #Revoked {
+            emit @Billed { buyer: o.buyer, total: o.qty * price * 90 / 100 }
+        }
+        hear @Order as o audience #KeyCole4b7e0d2a91 not #Revoked {
+            emit @Billed { buyer: o.buyer, total: o.qty * price * 90 / 100 }
+        }
+
+        // Everyone else: no key at all, or a key the project took back.
+        hear @Order as o {
+            let keyed = o.from carries #KeyAcme7f3a91c2e4 or o.from carries #KeyBolt19c2d8805b or o.from carries #KeyCole4b7e0d2a91
+            if not keyed {
+                emit @Turned { buyer: o.buyer, why: "no key" }
+            } else if o.from carries #Revoked {
+                emit @Turned { buyer: o.buyer, why: "key revoked" }
+            }
+        }
+    }
+}

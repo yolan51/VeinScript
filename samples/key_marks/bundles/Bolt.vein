@@ -1,0 +1,11 @@
+//   A bundle of samples/key_marks/key_marks.vein — run that.
+//
+// Bolt, a partner of the shop. The shop gave Bolt the key #KeyBolt19c2d8805b: its buyer carries it, and that is all Bolt writes.
+
+bundle Bolt by bolt {
+    need "shop.Shop"
+
+    shard Buyer #KeyBolt19c2d8805b {
+        run once { emit @Order { buyer: "Bolt", qty: 5 } }
+    }
+}

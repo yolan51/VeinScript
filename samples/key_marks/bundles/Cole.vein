@@ -1,0 +1,11 @@
+//   A bundle of samples/key_marks/key_marks.vein — run that.
+//
+// Cole, a partner of the shop. The shop gave Cole the key #KeyCole4b7e0d2a91: its buyer carries it, and that is all Cole writes.
+
+bundle Cole by cole {
+    need "shop.Shop"
+
+    shard Buyer #KeyCole4b7e0d2a91 {
+        run once { emit @Order { buyer: "Cole", qty: 4 } }
+    }
+}

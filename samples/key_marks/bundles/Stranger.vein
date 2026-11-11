@@ -1,0 +1,12 @@
+//   A bundle of samples/key_marks/key_marks.vein — run that.
+//
+// Eve has no key. She knows the shop's events — they are shared, anyone may send an @Order — but her buyer carries
+// no key mark, so the shop prices nothing for her.
+
+bundle Stranger by eve {
+    need "shop.Shop"
+
+    shard Buyer {
+        run once { emit @Order { buyer: "Eve", qty: 3 } }
+    }
+}
