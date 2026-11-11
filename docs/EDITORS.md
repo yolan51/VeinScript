@@ -11,7 +11,7 @@ Because both editors render the same answers, a fix to one is a fix to both, and
 
 | | Workbench | VS Code |
 |---|---|---|
-| Colours (a colour per sigil, fn/SF, schedules, `*paths`) | ✓ | ✓ (TextMate grammar + semantic tokens) |
+| Colours (a colour per sigil, fn/SF, schedules, `*paths`, `on near(` in saffron) | ✓ | ✓ (TextMate grammar + semantic tokens) |
 | Diagnostics as you type | ✓ | ✓ |
 | Completion (`$ # @ & * . ~ ~<`, `do `, `emit `, `mute `, Ctrl+Space) | ✓ | ✓ |
 | Hover, signature help, F12, Shift+F12, outline, Quick Fix | ✓ | ✓ |

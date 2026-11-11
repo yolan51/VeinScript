@@ -54,6 +54,7 @@ internal static class MarkRename
             Tags = Names(q.Tags),
             Excluded = Names(q.Excluded),
             On = q.On is { } on ? Expr(on) : null,
+            Radius = q.Radius is { } r ? Expr(r) : null,
         };
 
         // The attrs that hold marks, by position: a shape's `marks` (every arg a mark); a shard's or view's

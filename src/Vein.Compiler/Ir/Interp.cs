@@ -2579,7 +2579,10 @@ public sealed class Interp
                     long idx = -1, prevIdx = _currentIndex;
                     // `on e`: that one identity, when it carries everything the query names (D22). Not a scan
                     // that keeps one: the store answers `Has` per shape and mark directly.
-                    IEnumerable<long> matches = q.On is { } on
+                    // `on near(who, r)` (D35): every identity within r of who, from the grid — then the same test as `on e`.
+                    IEnumerable<long> matches = q is { On: { } centre, Radius: { } radius }
+                        ? NearOf(AsLong(Eval(centre, self, locals)), AsDouble(Eval(radius, self, locals)), q)
+                        : q.On is { } on
                         ? OneOf(AsLong(Eval(on, self, locals)), q)
                         : _store.Query(q.Components, q.Tags, q.OrderShape, q.OrderField, q.Excluded);
                     foreach (long entity in matches)
@@ -2639,6 +2642,9 @@ public sealed class Interp
     internal static List<object?> Entries(IDictionary<string, object?> record) =>
         record.Select(e => (object?)new Dictionary<string, object?>(StringComparer.Ordinal) { ["key"] = e.Key, ["value"] = e.Value })
               .ToList();
+
+    private IEnumerable<long> NearOf(long who, double radius, IrQuery q) =>
+        _store.Places.Near(who, radius).SelectMany(id => OneOf(id, q)).ToArray();
 
     private IEnumerable<long> OneOf(long id, IrQuery q)
     {

@@ -15,6 +15,13 @@
   "main": "./extension.js",
   "activationEvents": [],
   "contributes": {
+    "semanticTokenTypes": [
+      {
+        "id": "place",
+        "superType": "keyword",
+        "description": "`near` in `target $S on near(who, r)` — the place form of `on` (D35)."
+      }
+    ],
     "languages": [
       {
         "id": "veinscript",
@@ -168,6 +175,13 @@
             "settings": {
               "foreground": "#4EC9B0"
             }
+          },
+          {
+            "scope": "keyword.other.place.veinscript",
+            "settings": {
+              "foreground": "#FFC933",
+              "fontStyle": "bold"
+            }
           }
         ]
       },
@@ -183,7 +197,11 @@
             "foreground": "#B8DB7A",
             "italic": true
           },
-          "type:veinscript": "#A9B8FF"
+          "type:veinscript": "#A9B8FF",
+          "place:veinscript": {
+            "foreground": "#FFC933",
+            "bold": true
+          }
         }
       }
     }

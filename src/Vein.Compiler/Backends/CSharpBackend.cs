@@ -1679,8 +1679,12 @@ public sealed partial class CSharpBackend : IVeinBackend
             // in `on Entity` is the enclosing query's, never this one's.
             _entityVar = prevEnt;
             string id = Ent(on);   // an identity in a map or list is a boxed long: converted, not cast
+            string? radius = q.Radius is { } r ? Convert(Expr(r), CsOf(r), "double") : null;
             _entityVar = entVar;
-            sb.AppendLine($"{pad}foreach (var {entVar} in World.One<{comp}>((int)({id})))");
+            // `on near(who, r)` (D35): every identity within r of who, from the grid the interpreter shares.
+            sb.AppendLine(radius is null
+                ? $"{pad}foreach (var {entVar} in World.One<{comp}>((int)({id})))"
+                : $"{pad}foreach (var {entVar} in World.Near<{comp}>((int)({id}), {radius}))");
             sb.AppendLine(pad + "{");
             foreach (var t in q.Tags)
                 sb.AppendLine($"{pad}    if (!World.MarkedAs<Marks.{Ident(t)}>({entVar})) continue;");
@@ -2679,6 +2683,16 @@ public sealed partial class CSharpBackend : IVeinBackend
         if (_components.Contains("Position") && _components.Contains("World"))
             sb.AppendLine("        world.Compose = () => __Compose(world);");
 
+        // WHO IS NEAR (D35), only for a program that asks `on near(…)`: the grid is the interpreter's own class,
+        // fed this program's typed places. Any other program pays nothing.
+        bool near = UsesNear(module) && _components.Contains("Position");
+        if (near)
+        {
+            sb.AppendLine("        world.PlaceTypes.Add(typeof(Position));");
+            if (_components.Contains("World")) sb.AppendLine("        world.PlaceTypes.Add(typeof(World));");
+            sb.AppendLine("        world.Places = new Vein.Compiler.Ir.PlaceGrid(() => __Places(world));");
+        }
+
         // The frame clock, when the program hears one. `Interp.RunFrames` fires `@Ticked` before each
         // frame; a compiled game that did not would run every `hear @Ticked` zero times — and every
         // game in `samples/` moves on that event.
@@ -2740,6 +2754,7 @@ public sealed partial class CSharpBackend : IVeinBackend
         sb.AppendLine("    }");
 
         if (_components.Contains("Position") && _components.Contains("World")) EmitCompose(sb);
+        if (near) EmitPlaces(sb);
 
         sb.AppendLine("}");
         sb.AppendLine();
@@ -2928,6 +2943,34 @@ public sealed partial class CSharpBackend : IVeinBackend
         sb.AppendLine("    private static string __S(object? v) => v switch { null => \"\", string s => s, IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture), _ => v.ToString() ?? \"\" };");
         sb.AppendLine("    private static bool __B(object? v) => v switch { bool b => b, long l => l != 0, int i => i != 0, string s => s == \"true\", _ => false };");
         sb.AppendLine("}");
+    }
+
+    /// Does any loop in the program ask `on near(…)`?
+    private static bool UsesNear(IrModule module)
+    {
+        bool found = false;
+        void Look(IrStmt body) => Lower.WalkBody(body, (_, _) => { }, (s, _) => found |= s is IrLoop { Query.Radius: not null });
+        foreach (var f in module.Functions) Look(f.Body);
+        foreach (var s in module.Shards) foreach (var m in s.Methods) Look(m.Body);
+        return found;
+    }
+
+    /// Every placed identity, ascending by id, where it stands committed — `EntityStore.PlacesNow`, typed.
+    private void EmitPlaces(StringBuilder sb)
+    {
+        bool world = _components.Contains("World");
+        sb.AppendLine();
+        sb.AppendLine("    // Where everything is, for `on near(…)` (D35): $World when it carries one, else $Position.");
+        sb.AppendLine("    private static IEnumerable<(long, double, double, double)> __Places(VeinWorld world)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        foreach (int e in world.Query<Position>())");
+        sb.AppendLine("        {");
+        if (world)
+            sb.AppendLine("            if (world.Has<World>(e)) { var w = world.Get<World>(e); yield return (e, w.x, w.y, w.z); continue; }");
+        sb.AppendLine("            var p = world.Get<Position>(e);");
+        sb.AppendLine("            yield return (e, p.x, p.y, p.z);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
     }
 
     /// `$World = $Position + the parent's $World`, depth-first with a memo, cycles kept local.

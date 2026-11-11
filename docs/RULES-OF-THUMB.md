@@ -173,6 +173,12 @@ Begin a program with a short comment naming the three to five ideas that carry i
 builds the screen…"). A reader who has those can read the rest; one who hasn't is reverse-engineering them from
 `target`s.
 
+## 15. Who is near is a place, not a scan
+
+`target $Body on near(me, 6.0) as o` (D35) asks a grid; a `target` over every body with a distance check in it
+asks every body, every frame, for every one asking — 2,000 bodies cost 602 ms a frame that way and 9 ms with `near`.
+Keep your own exact check inside when the game measures on the ground; `near` is 3D.
+
 ---
 
 **When a rule here is broken on purpose** (a quick test, a demo of the alternative), say so in a comment. The

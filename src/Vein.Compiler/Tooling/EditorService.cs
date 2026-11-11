@@ -100,6 +100,7 @@ public static class EditorService
                     if (JustTyped(text, offset, "do")) return Sfs(s, offset);   // `do ` — which SF? (D15)
                     if (JustTyped(text, offset, "emit") || JustTyped(text, offset, "hear")) return EventsAfterKeyword(s, offset);
                     if (JustTyped(text, offset, "mute") || JustTyped(text, offset, "unmute")) return Shards(s, offset);   // D18
+                    if (OnInTarget(text, offset)) return Places(offset);   // D35
                     return null;
                 default: return null;
             }
@@ -130,7 +131,7 @@ public static class EditorService
         '<' => CollectionIndex.KindAt(text, offset) is not null,
         '!' => LineAt(text, offset).Contains("audience", StringComparison.Ordinal),
         ' ' => JustTyped(text, offset, "do") || JustTyped(text, offset, "emit") || JustTyped(text, offset, "hear")
-               || JustTyped(text, offset, "mute") || JustTyped(text, offset, "unmute"),
+               || JustTyped(text, offset, "mute") || JustTyped(text, offset, "unmute") || OnInTarget(text, offset),
         _ => false,
     };
 
@@ -280,6 +281,34 @@ public static class EditorService
         return text.Substring(i + 1, dotOffset - (i + 1));
     }
 
+    // ---- D35: `on near(who, r)` ------------------------------------------------------------------------
+
+    private const string NearHover =
+        "on near(who: Entity, r: float)\n" +
+        "// every identity within r of who (3D) that carries what the target names — never who itself,\n" +
+        "// in spawn order, measured where everything stood at the last commit. Kept on a grid, not a scan.";
+
+    /// `near` at `start` is the place form: `on` before it, `(` after it — the compiler's own reading.
+    public static bool IsPlace(string text, int start)
+    {
+        int b = start - 1;
+        while (b >= 0 && text[b] is ' ' or '\t') b--;
+        bool on = b >= 1 && text[b] == 'n' && text[b - 1] == 'o' && (b < 2 || !IsIdent(text[b - 2]));
+        int a = start + 4;
+        while (a < text.Length && text[a] is ' ' or '\t') a++;
+        return on && a < text.Length && text[a] == '(';
+    }
+
+    /// The caret right after `on ` in a `target` line — where an identity, or a place, comes next.
+    private static bool OnInTarget(string text, int offset)
+    {
+        string before = LineAt(text, offset, upTo: true);
+        return before.EndsWith(" on ", StringComparison.Ordinal) && before.TrimStart().StartsWith("target ", StringComparison.Ordinal);
+    }
+
+    private static EditorCompletionList Places(int offset) =>
+        new(new[] { new EditorCompletion("near(who, r)", "near(", "on near(who: Entity, r: float) — every identity within r of who", NearHover) }, "keyword", offset);
+
     /// True when `offset` sits just after `<word> ` at the start of a statement — first on its line, or
     /// after a `{` — so `emit ` opens the event list and `demit ` does not.
     public static bool JustTyped(string text, int offset, string word)
@@ -312,6 +341,9 @@ public static class EditorService
         string text = s.Text;
         var (word, start) = WordAt(text, offset);
         if (word is null || s.Ast is null || s.Members is not { } model) return null;
+
+        // D35: `on near(` — the place form of `on`.
+        if (word == "near" && IsPlace(text, start)) return NearHover;
 
         // D23: the name in `loom<MeshList>`, or after `from` in a format — the format itself, as code.
         if (FormatHover(s, start, word) is { } format) return format;
@@ -444,6 +476,9 @@ public static class EditorService
     public static EditorSignature? Signature(EditorSnapshot s, int offset)
     {
         using var _ = BundleSearch.Scope(s.ProjectDir);
+        if (SignatureHelp.FunctionAt(s.Text, offset) is { Path: null, Name: "near", Open: > 0 } near
+            && s.Text.LastIndexOf("near", near.Open, StringComparison.Ordinal) is var at and >= 0 && IsPlace(s.Text, at))
+            return new EditorSignature("on near(who: Entity, r: float)", new[] { "who: Entity", "r: float" }, near.ActiveSlot);
         if (SignatureHelp.FunctionAt(s.Text, offset) is { } call)
         {
             var (fn, owner) = call.Path is null

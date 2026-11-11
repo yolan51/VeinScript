@@ -37,7 +37,7 @@ public sealed class LspServer
 
     /// The token kinds `semanticTokens` reports, in the order their indexes refer to. Semantic colour adds what
     /// the TextMate grammar cannot know: an fn versus an SF, a schedule header, a `*Author.Bundle` path.
-    public static readonly string[] TokenTypes = { "function", "method", "keyword", "namespace", "type" };
+    public static readonly string[] TokenTypes = { "function", "method", "keyword", "namespace", "type", "place" };
 
     /// The characters that open a list as they are typed — the same ones the Workbench opens on.
     public static readonly string[] TriggerCharacters = { "$", "#", "@", "&", "*", ".", "~", "<", " ", "!" };
@@ -418,7 +418,7 @@ public sealed class LspServer
             int type = paint.Role switch
             {
                 SemanticPaint.Role.Fn => 0, SemanticPaint.Role.SF => 1, SemanticPaint.Role.Schedule or SemanticPaint.Role.Keyword => 2,
-                SemanticPaint.Role.Shard => 4, _ => 3,
+                SemanticPaint.Role.Shard => 4, SemanticPaint.Role.Place => 5, _ => 3,
             };
             data.Add(line - lastLine);
             data.Add(line == lastLine ? col - lastCol : col);

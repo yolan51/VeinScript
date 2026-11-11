@@ -1449,6 +1449,44 @@ Also found: a declared event field `source: Entity` is dropped by hosts as the e
 
 `stdlib/Rules.vein`, `src/Vein.Hosting/VeinRules*.cs`, `src/Vein.Tests/RulesTests.cs`, VeinWagon's `wagon.vein`.
 
+## D35 — Who is near: `on` takes a place, `target $S on near(who, r) as x` {#near}
+
+**ADOPTED (the user, 2026-11-10).** Every "who is near me" was a scan of every body: VeinTera's load test ran 31 ms a
+frame at 100 players and 69 ms at 200, and the kits (brains' sight, town's witnesses, nature's fleeing) had the same
+loop. Three spellings were offered — a kept collection (`$Near.~bodies`), `on` taking a place, and an invisible
+rewrite of a distance guard — and the user chose `on`:
+
+```vein
+target $Position #Guard as g {
+    target $Wanted not #Hidden on near(g, 8.0) as w { emit @Spotted { who: g, what: w } }
+}
+```
+
+- **What it yields.** Every identity whose place is within `r` (3D, inclusive) of `who`'s, never `who` itself,
+  carrying what the query names (shapes, marks, `not` marks), in spawn order — the order a scan gives, so a loop that
+  keeps the nearest breaks ties as the scan it replaces did.
+- **The place** is `$World` when the identity carries one (where it really is, after its parents), else
+  `$Position`: where a host draws it.
+- **Where things stood at the last commit**, `who` included. A scan already reads every other identity there (RULES
+  13), and compiled code holds a binding's pending writes in a local copy no runtime call can see; measuring `who`
+  there too keeps the two runtimes equal.
+- **`near` is a word only after `on`**, before `(`, like `group 2` (D33). `let near = 3` and a program's own `fn near`
+  stay names: VeinTera, VeinCards, VeinShowdown and VeinScriptBundle's tests all have one. Anywhere else a `near(…)`
+  call is VS0421, which shows the place form; so is `on near` with other than two arguments. It is not a function
+  that answers a list: a value to count or keep is what `target` was chosen over (3-DECISIONS §3).
+- **A grid, one implementation** (`Ir/PlaceGrid.cs`) for both runtimes, as PayloadFold is: a uniform hash grid per
+  cell size (the power of two at or above the radius), rebuilt on the first `near` after places changed — a commit
+  that wrote `$Position` or `$World`, an attach, unattach or destroy, a compose. A program that never asks pays
+  nothing; compiled, the grid is set up only when a loop asks.
+
+Measured (`tools/check-near.sh`, compiled, every body counting its neighbours each frame, the same checksum both
+ways): 250 bodies 14.1 → 2.7 ms a frame, 1,000 146 → 6.3, 2,000 602 → 9.0.
+
+`src/Vein.Compiler/Ir/PlaceGrid.cs`, `Lower.cs` (the `on near` reading, VS0421), `Interp.cs` (`NearOf`),
+`Vein.Runtime.SECS/VeinWorld.cs` (`Near<T>`, `Places`), `CSharpBackend.cs` (`World.Near`, `__Places`),
+`samples/near.vein`, `src/Vein.Tests/NearTests.cs`. Editors: `SemanticPaint.Role.Place`, the LSP's `place` token,
+the TextMate rule, hover, signature and the `on ` completion.
+
 ## Reserved-word disposition
 
 Every keyword currently in [Lexer.cs](../src/Vein.Compiler/Lexing/Lexer.cs) `Keywords`, classified.

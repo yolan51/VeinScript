@@ -181,9 +181,29 @@ commit. check-backend passes unchanged.
 The rest was the game's (fixed there): 112 ms → 20 ms a frame at 25 bots, Release. What stays is the shape of the
 problem: every "who is near me" is a scan of every body in the zone, O(N²) — see VeinTera's docs/LOADTEST.md.
 
+## Who is near (D35, 2026-11-10)
+
+`target $S on near(who, r) as x` asks a grid both runtimes keep (`Ir/PlaceGrid.cs`) instead of a scan of every body.
+`tools/check-near.sh`: a crowd where every body counts its neighbours within 6 m every frame, at one density, compiled
+in Release, asked both ways — the same checksum each way at every size:
+
+| bodies | scan, ms a frame | `on near`, ms a frame |
+|---|---|---|
+| 250 | 14.1 | 2.7 |
+| 1,000 | 146 | 6.3 |
+| 2,000 | 602 | 9.0 |
+
+The scan grows with the square of the crowd; `near` with the crowd. The grid is rebuilt at most once a commit,
+and only when `$Position` or `$World` changed — a frame where a thousand bodies each ask pays one build.
+
+VeinTera's load test (`../VeinTera/tests/crowd.sh`), after its monsters, its walking and its bots asked `near`,
+one thread, the sims printing exactly what they did before: **100 players 30.9 → 24.1 ms, 200 players 69.4 → 39.8
+ms**. 200 now fits a 20 Hz server; what is left of the frame is no longer "who is near".
+
 ## Reproduce
 
 ```
 bash tools/check-scale.sh                               # the standard sizes
 bash tools/check-scale.sh 100x100:messages 100x100:ticks
+bash tools/check-near.sh                                # scan against on near: 250, 1000, 2000 bodies
 ```

@@ -164,4 +164,21 @@ public class SemanticPaintTests
 
         Assert.Equal(new[] { "order:Keyword", "group:Keyword", "group:Keyword", "run:Schedule", "once:Schedule" }, got);
     }
+
+    [Fact]
+    public void Near_is_a_place_only_after_on_and_before_its_parenthesis()
+    {
+        var got = Painted("""
+            bundle B {
+                fn near(a: float, b: float) return bool { return a == b }
+                shard S { run once {
+                    target $Tag on near(g, 8.0) as w { }
+                    let near = 3
+                    let same = near(1.0, 1.0)
+                } }
+            }
+            """);
+
+        Assert.Equal(new[] { "near:Fn", "run:Schedule", "once:Schedule", "near:Place", "near:Fn" }, got);
+    }
 }

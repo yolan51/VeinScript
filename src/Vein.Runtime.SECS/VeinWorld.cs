@@ -102,7 +102,7 @@ public sealed class VeinWorld
     /// matches on component PRESENCE, so the cache must be invalidated when the component actually
     /// arrives, not when the attach was requested.
     public void Attach<T>(int entity, T component) where T : struct, IVeinComponent<T> =>
-        Defer(() => { _structuralVersion++; _secs.Add(entity, component); Attached<T>(entity); });
+        Defer(() => { _structuralVersion++; _secs.Add(entity, component); Attached<T>(entity); PlaceChanged<T>(); });
 
     /// `unattach $C from e`. DEFERRED, like every other structural change and like the interpreter's own
     /// `RemoveComponent` — applied at the commit point so no unit in the phase sees a half-changed world.
@@ -119,6 +119,7 @@ public sealed class VeinWorld
                 ? rules.Owned(CollectionHost, entity, shape) : null;
             _secs.Remove<T>(entity);
             _structuralVersion++;
+            PlaceChanged<T>();
             if (owned is not null) foreach (long id in owned) DestroyNow((int)id);
         });
 
@@ -137,6 +138,7 @@ public sealed class VeinWorld
         bool isNew = !_secs.Has<T>(entity);
         _secs.Add(entity, component);
         if (isNew) _structuralVersion++;
+        PlaceChanged<T>();
     }
 
     public bool Has<T>(int entity) where T : struct, IVeinComponent<T> => _secs.Has<T>(entity);
@@ -208,6 +210,7 @@ public sealed class VeinWorld
         // the pool first, so this call takes back exactly the id just freed and drops it.
         _secs.CreateEntity();
         _structuralVersion++;
+        Places?.Moved();
         if (Collections is { } r && CollectionHost is { } h)
         {
             r.Forget(h, entity);   // no `~` collection is left naming it
@@ -294,6 +297,7 @@ public sealed class VeinWorld
     private interface IBucket
     {
         void Commit(VeinWorld world);
+        Type Component { get; }
         int Count { get; }
         List<(Vein.Compiler.Ir.WriteClash.Clash Clash, VeinUnit Second)> Clashes { get; }
     }
@@ -334,6 +338,8 @@ public sealed class VeinWorld
         private const int Pad = 16;
 
         public int Count { get; private set; }
+
+        public Type Component => typeof(T);
 
         public void Add(int entity, T snapshot, T current, VeinUnit? unit)
         {
@@ -883,6 +889,9 @@ public sealed class VeinWorld
                 foreach (var b in touched) b.Commit(this);
             if (Profiling) Profiled("(commit: clashes)", "", () => ReportClashes(touched));
             else ReportClashes(touched);
+            if (Places is { } places)
+                foreach (var b in touched)
+                    if (PlaceTypes.Contains(b.Component)) { places.Moved(); break; }
         }
 
         if (_commands.Count == 0) return;
@@ -1032,6 +1041,28 @@ public sealed class VeinWorld
     /// `t.frame` and `t.delta` in an `each tick as t` block.
     public long FrameNumber => _clockFrame > 0 ? _clockFrame : Tick;
     public double FrameDelta => _clockFrame > 0 ? _clockDelta : 1.0 / 60.0;
+
+    /// `target $T on near(who, r) as x` (D35): the grid both runtimes share (Vein.Compiler.Ir.PlaceGrid). Set by
+    /// generated code, the only thing that knows the `Position` and `World` types, and only when the program asks
+    /// `near` — any other program pays nothing. `PlaceTypes` are the components whose change moves something.
+    public Vein.Compiler.Ir.PlaceGrid? Places { get; set; }
+    public HashSet<Type> PlaceTypes { get; } = new();
+
+    private void PlaceChanged<T>()
+    {
+        if (Places is { } places && PlaceTypes.Contains(typeof(T))) places.Moved();
+    }
+
+    /// Every identity within `radius` of `who` that carries T, ascending by id; the caller tests the marks, as for `One`.
+    public int[] Near<T>(int who, double radius) where T : struct, IVeinComponent<T>
+    {
+        if (Places is not { } places) return Array.Empty<int>();
+        var found = places.Near(who, radius);
+        var result = new List<int>(found.Length);
+        foreach (long id in found)
+            if (_alive.Contains((int)id) && Has<T>((int)id)) result.Add((int)id);
+        return result.ToArray();
+    }
 
     /// `target $T on id as x` (D22): that one identity when it carries T, else nothing — looked at, not
     /// searched for. A struct enumerator, so a lookup in a hot loop allocates nothing.

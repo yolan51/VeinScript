@@ -84,6 +84,7 @@ public static class Purity
                     if (lp.Source is { } src) Expr(src, where);
                     if (lp.Count is { } n) Expr(n, where);
                     if (lp.Query?.On is { } on) Expr(on, where);
+                    if (lp.Query?.Radius is { } rad) Expr(rad, where);
                     Stmt(lp.Body, where);
                     break;
                 case IrMatch m:

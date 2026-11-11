@@ -23,7 +23,8 @@ public static class SemanticPaint
 {
     /// `Keyword`: a contextual word where it IS one — `group 2` (a hear's or shard's group) and `order @E` (D33) — and
     /// a plain name everywhere else, which a word-at-a-time pass cannot tell apart.
-    public enum Role { Fn, SF, Schedule, Author, Bundle, Publicator, Shard, Keyword }
+    /// `Place`: `near` where `on` takes a place (D35) — `target $S on near(who, r)`. A name everywhere else.
+    public enum Role { Fn, SF, Schedule, Author, Bundle, Publicator, Shard, Keyword, Place }
 
     /// One stretch to paint. Line and column are 1-based, as the lexer's spans are.
     public readonly record struct Paint(int Line, int Col, int Length, Role Role);
@@ -63,6 +64,12 @@ public static class SemanticPaint
 
             switch (t.Kind)
             {
+                // D35: `on near(` — the place form of `on`, before a `fn near` of the program's own could claim it,
+                // as the compiler reads it. `let near = 3` and `near(a, b)` elsewhere stay names.
+                case TokenKind.Ident when t.Text == "near" && next?.Kind == TokenKind.LParen && prev?.Kind == TokenKind.KwOn:
+                    Add(t, Role.Place);
+                    break;
+
                 // `fn name` / `SF name` — the declaration, even of a name nothing calls yet.
                 case TokenKind.KwFn or TokenKind.KwSf when next?.Kind == TokenKind.Ident:
                     Add(next.Value, FnRole(t.Kind == TokenKind.KwSf));

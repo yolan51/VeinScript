@@ -31,7 +31,7 @@ internal static class CallRename
             Shards = module.Shards.Select(s => s with
             {
                 State = s.State.Select(r.Field).ToList(),
-                Query = s.Query is { On: { } on } q ? q with { On = r.Expr(on) } : s.Query,
+                Query = s.Query is { On: { } on } q ? q with { On = r.Expr(on), Radius = q.Radius is { } rad ? r.Expr(rad) : null } : s.Query,
                 Methods = s.Methods.Select(m => Fn(m, isCallable(m))).ToList(),
             }).ToList(),
             Start = module.Start is { } st ? st with { Fields = st.Fields.Select(x => (x.Field, r.Expr(x.Value))).ToList() } : null,
@@ -58,7 +58,7 @@ internal static class CallRename
             IrLoop lp => lp with
             {
                 Cond = Opt(lp.Cond), Source = Opt(lp.Source), Count = Opt(lp.Count),
-                Query = lp.Query is { On: { } on } q ? q with { On = Expr(on) } : lp.Query,
+                Query = lp.Query is { On: { } on } q ? q with { On = Expr(on), Radius = Opt(q.Radius) } : lp.Query,
                 Body = Block(lp.Body),
             },
             IrMatch m => m with

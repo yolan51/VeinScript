@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-09. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-10. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -34,7 +34,8 @@ an **event**, and behaviour lives in **shards** that react to events or run ever
   **publicators**. Several bundles are composed by an **app** manifest.
 - **Queries** iterate identities: `target $Position $Velocity #Enemy as e { e.Position.x += e.Velocity.x }`.
   One identity you already have: `target $Life on d.who as l { … }` (D22) — never a scan with
-  `if Entity == id`. Inside nested queries `Entity` is the innermost; an outer identity is its binding
+  `if Entity == id`. Who is near one: `target $Wanted on near(g, 8.0) as w { … }` (D35) — a grid, never a scan
+  with a distance check. Inside nested queries `Entity` is the innermost; an outer identity is its binding
   (`emit @Hit { attacker: a }`). Time: `each tick as t { … speed * t.delta … }`.
 - **Commit model**: structural changes (`attach`, `unattach`, `mark`, `unmark`, `destroy`) are DEFERRED to
   the next commit; `spawn()` and field writes are immediate. Concurrent writes to a field are reconciled
@@ -421,6 +422,8 @@ target $Row #Row by Row.rank as r { … }          // sorted ascending, stable (
 target $Deck as d { target $Card as c { … } }    // nested: both bindings readable
 target rows as row { … }                         // loop over a list value
 target rows as row: $Task { row.title }          // list of records ascribed a shape: read flat
+target $Hp on victim as h { … }                  // ONE identity you have (D22)
+target $Hp not #Dead on near(g, 8.0) as h { … }  // every identity within 8 of g, never g (D35, §17.9)
 ```
 
 - Inside a loop: `Entity` = the current identity's id, `Index` = the 0-based counter of the nearest loop.
@@ -817,6 +820,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0417 / VS0418 | a `vein.order` line that orders nothing / a group outside 1–10, or on a `settled` hear |
 | VS0419 | a `vein.marks` line that marks nothing (malformed, or a shard its bundle does not have) |
 | VS0420 | `*you.Bank.Talk.#Frozen` names no shared mark — misspelt, or the bundle keeps it private (no `shared("…")`) |
+| VS0421 | `near(…)` anywhere but `target … on near(who, r)`, or `on near` with other than two arguments (D35) |
 | VS0387 / VS0388 | `!S.x` where `x` is not a setting of `S` / a value of the wrong type for it |
 | VS0389 | a loom whose shapes share a field name (`$Position` + `$Rotation`): one value would overwrite the other — keep one, give the other its own loom |
 
@@ -850,10 +854,12 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 14. A hear that needs the FINAL payload (health, a HUD number) is `hear @E settled`; a plain hear reads its round.
 15. Order between hears is `need` first; move one with `group N` only when it must run early or late (§17.3).
 16. A shard's marks for a library you cannot edit go in the project's `vein.marks`, not in that library (§17.4).
+17. "Who is within r of x" is `target $S on near(x, r) as o`, never a scan of every body with a distance check
+    (§17.9). Keep an exact check inside it when the game measures on the ground (x and z): `near` is 3D.
 
 ---
 
-## 17. Added since the first edition (D24–D34, to 2026-11-09)
+## 17. Added since the first edition (D24–D35, to 2026-11-10)
 
 ### 17.1 Collections — `~` fields (D24, `samples/collections.vein`)
 
@@ -997,3 +1003,24 @@ bundle Wagon by me {
   names (an unknown one is @RulesFailed 400, naming the kits). The JSON is VeinWagon's docs/API.md, passed through.
   An answer carries the kits' SHARED shapes and events only: a private one is a kit's own bookkeeping.
 - Requests run at once under `veinc serve`, each in its own world: never keep state in a shard var across requests.
+
+### 17.9 Who is near: `on near(who, r)` (D35, 2026-11-10, `samples/near.vein`)
+
+```vein
+target $Position #Guard as g {
+    target $Wanted not #Hidden on near(g, 8.0) as w {    // every identity within 8 of g
+        emit @Spotted { who: g, what: w }
+    }
+}
+```
+
+- `on` took one identity (D22); it also takes a place. The query yields every identity whose place is within `r` of
+  `who` (3D, inclusive) that carries what it names — shapes, marks, `not` marks — **never `who`**, in spawn order.
+- The place is `$World` when the identity has one, else `$Position`. Measured where everything stood at the **last
+  commit**, `who` included: a move written this tick is found where it went from the next commit on.
+- Both runtimes keep a grid; a program that never asks pays nothing. It replaces the scan-every-body loop — 2,000
+  bodies each counting neighbours: 602 ms a frame scanned, 9 ms with `near` (`tools/check-near.sh`).
+- `near` is a word only right after `on`, before `(`: `let near = 3` and your own `fn near` stay yours. Anywhere else
+  `near(…)` is VS0421 — it is not a function that answers a list to count.
+- A ground game (x and z) keeps its own exact check inside the loop and asks a little more, so a body mid-jump is
+  still in: `on near(f, aggro + 3.0)` then `if distance(…) <= aggro`.

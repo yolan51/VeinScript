@@ -66,6 +66,33 @@ public sealed class EntityStore
 
     public int EntityCount => _alive.Count;
 
+    // ---- D35: who is near (`on near(who, r)`), on a grid shared with the compiled world (PlaceGrid) -------------
+
+    private PlaceGrid? _places;
+
+    /// Made at the first `near`, so a program that never asks pays nothing — not even the bookkeeping below,
+    /// which tells a grid that does not exist yet nothing.
+    public PlaceGrid Places => _places ??= new PlaceGrid(PlacesNow);
+
+    /// Every placed identity, ascending by id, where it stands committed: `$World` when it carries one (where it
+    /// really is, after its parents), else `$Position` — the place a host draws it at.
+    private IEnumerable<(long, double, double, double)> PlacesNow()
+    {
+        if (!_components.TryGetValue("Position", out var positions)) yield break;
+        _components.TryGetValue("World", out var worlds);
+        foreach (var (id, row) in positions)
+        {
+            if (!_alive.Contains(id)) continue;
+            var at = worlds is not null && worlds.TryGetValue(id, out var w) ? w : row;
+            yield return (id, AsDouble(at.GetValueOrDefault("x")), AsDouble(at.GetValueOrDefault("y")), AsDouble(at.GetValueOrDefault("z")));
+        }
+    }
+
+    private void Moved(string shape)
+    {
+        if (shape is "Position" or "World") _places?.Moved();
+    }
+
     /// One identity as it stands: its components with their field values, and its marks.
     public sealed record EntitySnapshot(
         long Entity,
@@ -136,6 +163,7 @@ public sealed class EntityStore
     public void Destroy(long entity)
     {
         bool wasAlive = _alive.Remove(entity);
+        _places?.Moved();
         // What it OWNS ends with it (D24) — read before its rows go. A dead identity owns nothing, which is
         // also what stops a cycle of owners.
         var owned = wasAlive ? Rules.Owned(H, entity, shape: null) : new List<long>();
@@ -162,6 +190,7 @@ public sealed class EntityStore
                 row[f.Name] = f.Default is IrLiteral lit ? lit.Value : Zero(f.Type.Name);
 
         if (init is not null) foreach (var (k, v) in init) row[k] = v;
+        Moved(shape);
 
         // A `~` collection keeps its kind's promise from the first value on: `bring Guild("g", [a, a])`
         // into a set holds `a` once (D24).
@@ -182,10 +211,12 @@ public sealed class EntityStore
         var table = Table(shape);
         if (!table.TryGetValue(entity, out var row)) table[entity] = row = new Dictionary<string, object?>(StringComparer.Ordinal);
         row[field] = value;
+        Moved(shape);
     }
 
     public void RemoveComponent(long entity, string shape)
     {
+        Moved(shape);
         var owned = Rules.Owned(H, entity, shape);   // `unattach` of the shape that holds an owned collection ends what it owns
         Table(shape).Remove(entity);
         foreach (var id in owned) if (_alive.Contains(id)) Destroy(id);
@@ -385,6 +416,7 @@ public sealed class EntityStore
             var table = Table(cell.Shape);
             if (!table.TryGetValue(cell.Entity, out var row)) table[cell.Entity] = row = new Dictionary<string, object?>(StringComparer.Ordinal);
             row[cell.Field] = result;
+            Moved(cell.Shape);
         }
         _contributions.Clear();
         _order = 0;

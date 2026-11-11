@@ -397,7 +397,7 @@ public sealed class EventFlow
                 case IrLet l: Expr(l.Init); break;
                 case IrAssign a: Expr(a.Target); Expr(a.Value); break;
                 case IrIf f: Expr(f.Cond); Stmt(f.Then); Stmt(f.Else); break;
-                case IrLoop lp: Expr(lp.Cond); Expr(lp.Source); Expr(lp.Count); Expr(lp.Query?.On); Stmt(lp.Body); break;
+                case IrLoop lp: Expr(lp.Cond); Expr(lp.Source); Expr(lp.Count); Expr(lp.Query?.On); Expr(lp.Query?.Radius); Stmt(lp.Body); break;
                 case IrMatch mt: Expr(mt.Subject); foreach (var arm in mt.Arms) Stmt(arm.Body); Stmt(mt.Else); break;
                 case IrReturn r: Expr(r.Value); break;
                 case IrExprStmt x: Expr(x.Expr); break;

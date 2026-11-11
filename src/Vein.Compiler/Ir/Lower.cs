@@ -1929,6 +1929,15 @@ public sealed partial class Lower
 
         if (_localFuncs.Contains(n.Name)) return;
 
+        // `near` is a place, and only where `on` takes one (D35): never a value to keep or count.
+        if (n.Name == "near")
+        {
+            _diag.Error("VS0421",
+                "`near(who, r)` is the place form of `on`, not a function: `target $Shape on near(who, 8.0) as x { … }` " +
+                "walks every identity within 8 of who.", span);
+            return;
+        }
+
         string hint = Nearest(n.Name) is { } near ? $" Did you mean '{near}'?" : "";
         _diag.Error("VS0234",
             $"Unknown function '{n.Name}'.{hint} It is not built in and no `fn` or `SF` declares it, " +
@@ -3192,7 +3201,22 @@ public sealed partial class Lower
 
                 // `on victim` is read OUTSIDE the query: it names an identity the code around it already has,
                 // never the query's own binding (D22).
-                IrExpr? on = q.On is null ? null : LowerExpr(q.On);
+                // `on near(g, 8.0)` (D35): every identity within 8 of g, from a grid the runtime keeps. `near` means
+                // this only HERE — a local or a `fn` called `near` anywhere else is still the program's own.
+                IrExpr? on = null, radius = null;
+                if (q.On is CallExpr { Callee: NameExpr { Name: "near" } } nearCall)
+                {
+                    if (nearCall.Args.Count == 2)
+                    {
+                        on = LowerExpr(nearCall.Args[0]);
+                        radius = LowerExpr(nearCall.Args[1]);
+                    }
+                    else
+                        _diag.Error("VS0421",
+                            $"`near` takes the identity to measure from and a radius — `target … on near(who, 8.0) as " +
+                            $"{q.Bind}` — and got {nearCall.Args.Count} argument(s).", nearCall.Span);
+                }
+                else if (q.On is not null) on = LowerExpr(q.On);
 
                 using var _ = BindTarget(q.Bind);
                 DeclareName(q.Bind, isLet: false, q.Span);
@@ -3201,7 +3225,7 @@ public sealed partial class Lower
                 foreach (var shape in q.Components) _carried.Add((q.Bind, shape, "the target matched it"));
                 var body = LowerBlock(q.Body);
                 _carried.RemoveRange(carried, _carried.Count - carried);
-                return new IrLoop(IrLoopKind.Target, null, q.Bind, null, new IrQuery(q.Components, q.Tags, q.Bind, q.OrderShape, q.OrderField) { On = on, Excluded = q.Excluded }, null, body);
+                return new IrLoop(IrLoopKind.Target, null, q.Bind, null, new IrQuery(q.Components, q.Tags, q.Bind, q.OrderShape, q.OrderField) { On = on, Radius = radius, Excluded = q.Excluded }, null, body);
             }
             case RepeatStmt r:
             {

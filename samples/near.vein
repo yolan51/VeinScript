@@ -1,0 +1,79 @@
+// D35: `target $S on near(who, r) as x` — every identity within r of who, from a grid both runtimes keep. Never
+// who itself, in spawn order, and each one must carry what the query names. Measured where everything stood at
+// the last commit: what moves this tick is found where it went at the next.
+bundle D35 by me {
+    need "Vein.Transform"
+    need "Vein.Core"
+    shape $Walker { step: float = 0.0 }
+    shape $Wanted { stars: int = 1 }
+    mark #Guard
+    mark #Hidden
+    mark #Child
+    event @Spotted { who: Entity, what: Entity }
+
+    shard Seed { run once {
+        let g = spawn()
+        attach $Position to g { x: 0.0, y: 0.0, z: 0.0 }
+        mark g #Guard
+        // Walkers on a line, coming toward the guard from both sides.
+        let a = spawn()
+        attach $Position to a { x: 9.0 }
+        attach $Walker to a { step: -2.0 }
+        attach $Wanted to a { }
+        let b = spawn()
+        attach $Position to b { x: -6.0, z: 2.0 }
+        attach $Walker to b { step: 1.0 }
+        attach $Wanted to b { stars: 3 }
+        let c = spawn()
+        attach $Position to c { x: 3.0 }
+        attach $Wanted to c { stars: 2 }
+        mark c #Hidden
+        // A child: its $Position is local, its place is its parent's plus that ($World).
+        let d = spawn()
+        attach $Position to d { x: 4.0, y: 1.0 }
+        attach $Wanted to d { stars: 5 }
+        attach $Parent to d { of: a }
+        mark d #Child
+        // Far away: never near.
+        let e = spawn()
+        attach $Position to e { x: 500.0, y: 500.0, z: 500.0 }
+        attach $Wanted to e { }
+    } }
+
+    shard Walk {
+        each tick as t {
+            target $Position $Walker as w { w.Position.x = w.Position.x + w.Walker.step }
+        }
+    }
+
+    shard Watch {
+        settled {
+            target $Position #Guard as g {
+                var seen = ""
+                target $Wanted not #Hidden on near(g, 8.0) as w {
+                    seen = seen + " " + w.Wanted.stars
+                    emit @Spotted { who: g, what: w }
+                }
+                // The same question as a scan, to show the grid answers it.
+                var scanned = ""
+                target $Position $Wanted not #Hidden not #Child as w {
+                    target $Position on g as me {
+                        let dx = w.Position.x - me.Position.x
+                        let dz = w.Position.z - me.Position.z
+                        if dx * dx + dz * dz <= 64.0 { scanned = scanned + " " + w.Wanted.stars }
+                    }
+                }
+                emit *Vein.Console.Io.@Print { text: "near:" + seen + "  (unparented, scanned:" + scanned + ")" }
+                // Every guard near itself? Never — and a radius of 0 finds only what stands on the very spot.
+                target $Position on near(g, 0.0) as x { emit *Vein.Console.Io.@Print { text: "WRONG: on the spot" } }
+                target $Position #Guard on near(g, 1000.0) as x { emit *Vein.Console.Io.@Print { text: "WRONG: the guard itself" } }
+                var all = 0
+                target $Position on near(g, 1000.0) as x { all = all + 1 }
+                emit *Vein.Console.Io.@Print { text: "within 1000: " + all }
+            }
+        }
+        hear @Spotted as s {
+            target $Wanted on s.what as w { if w.Wanted.stars == 5 { emit *Vein.Console.Io.@Print { text: "the child is near too" } } }
+        }
+    }
+}

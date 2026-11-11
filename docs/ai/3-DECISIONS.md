@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D34); this file is the index and the reasons, as of 2026-11-09.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D35); this file is the index and the reasons, as of 2026-11-10.
 
 ---
 
@@ -89,6 +89,7 @@ These come from the owner, each after a concrete case. They override convenience
 | D32 | a shared vocabulary | standard shapes/marks hosts and kits agree on; lookalikes are VS0411; `*you.Bank.Talk.#Frozen` names whose mark at a use site (2026-11-07, VS0420). **Stage 2 built (2026-11-07):** a mark not shared or standard is private to its bundle |
 | D33 | hear order | rounds; group 1–10 (5 unless said); a bundle after what it `need`s; `order @E { … }`; `vein.order` |
 | D34 | kits answer requests | stdlib Vein.Rules (`@AskRules` → `@RulesAnswered`/`@RulesFailed`, `@ListKits`); Vein.Hosting's `VeinRules` runs the world, only RULE bundles; `@Request`/`@Response` `headers`; `veinc serve` runs requests at once. A service (VeinWagon) is `.vein`, never a C# server (2026-11-08). `@ListKits { kit }` describes one kit; an answer carries the kits' SHARED events only, as it carries shared shapes only (2026-11-09) |
+| D35 | who is near | `target $S on near(who, r) as x` — `on` takes a place (2026-11-10): every identity within r of who, never who, spawn order, where things stood at the last commit; a grid both runtimes share (`Ir/PlaceGrid.cs`). `near` is a word only after `on`; elsewhere VS0421. Chosen over a kept `$Near` collection and an invisible rewrite |
 
 ---
 
@@ -131,9 +132,10 @@ These come from the owner, each after a concrete case. They override convenience
 - **Two kits may declare the same event or shape name with no word from the compiler until both are linked**
   (VeinGenesis NOTES N8): `@TierChanged` in two kits, a kit's private `$Clock` against Vein.Time's. VS0220 warns only
   for shapes, and only in a program that links both. A catalogue of kits wants a check across all of them.
-- **No spatial query** ("bodies within 5 m"): crowds are O(N²); VeinTera's load test (`../VeinTera/docs/LOADTEST.md`, a sibling repo)
-  shows 100 players at 31 ms/frame, 200 at 73 ms. The next language change for big zones.
-- **One `target` loop runs on one thread**: data-parallel loops are the other half of scaling.
+- **One `target` loop runs on one thread**: data-parallel loops are the other half of scaling. (The first half,
+  the spatial query, is D35.)
+- **`near` measures in 3D**; a ground game measures in x and z. A kit that keeps its own x/z check asks `near` a few
+  metres more so a jumping body stays in (VeinTera's Foes and Fighters). A ground-plane form has not been asked for.
 - **The language server does not see another project's bundles.**
 - From the decision record: D9 (brackets), D10 (generics), a setting's range (`tune("…", 0, 20)`), the reserved
   `transform`.

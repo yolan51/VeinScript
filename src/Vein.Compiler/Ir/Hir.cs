@@ -64,6 +64,10 @@ public sealed record IrQuery(IReadOnlyList<string> Components, IReadOnlyList<str
     /// `target $S on e as x` — the one identity looked at; null for a query of every identity (D22).
     public IrExpr? On { get; init; }
 
+    /// `target $S on near(g, 8.0) as x` (D35): with a radius, `On` is the identity measured FROM, and the query
+    /// is every other identity whose place is within it — kept on a grid, never a scan. Null for plain `on e`.
+    public IrExpr? Radius { get; init; }
+
     /// `not #Hidden` — marks a match must not carry (D25).
     public IReadOnlyList<string> Excluded { get; init; } = Array.Empty<string>();
 }

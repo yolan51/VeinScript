@@ -41,6 +41,9 @@ public static class DiagnosticGuide
         new("VS0411", "The other half of VS0220: the same thing under another name. `$Position2d` is a new component nothing reads — hosts, collision and Coop look for `$Position` — so the identity silently does not draw, move or sync. Fires only for a standard name plus copy words (`My`, `Data`, `Component`, `2d`, `3D` …), so `$Player` and `$PoolSize` are left alone. A warning: rename it to say what is different if it truly is.",
             "docs/VOCABULARY.md — lookalike names"),
 
+        new("VS0421", "`near` is a place, and only `on` takes one (D35): `target $Shape on near(who, r) as x` walks every identity within r of who, from a grid both runtimes keep. Anywhere else there is nothing to call — `near` is not a function that answers a list to count or keep, so a local or `fn` of that name stays the program's own.",
+            "docs/ai/1-LANGUAGE.md §17.9 — who is near"),
+
         new("VS0412", "An SF runs in its caller (rule 20b), so a shard var it names is the CALLING shard's — both runtimes compile it into each shard that calls it. A shard that calls it WITHOUT that var reads nothing there, and its compiled copy cannot build. A warning: give that shard the var, or pass the value as a parameter.",
             "docs/RULES.md — rule 20b, an SF runs inline"),
 

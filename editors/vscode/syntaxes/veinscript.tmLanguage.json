@@ -67,8 +67,9 @@
       ]
     },
     "contextual": {
-      "comment": "Words that are keywords only in place, and names everywhere else (D33): `group` before a whole number (`hear @E group 2`, `shard X group 8`), `order` opening a declaration (`order @E { … }`).",
+      "comment": "Words that are keywords only in place, and names everywhere else (D33): `group` before a whole number (`hear @E group 2`, `shard X group 8`), `order` opening a declaration (`order @E { … }`). D35: `near` right after `on` and before `(` — the place form of `on` (`target $S on near(who, r)`); a local or fn called near stays a name.",
       "patterns": [
+        { "match": "\\b(on)\\s+(near)(?=\\s*\\()", "captures": { "1": { "name": "keyword.control.veinscript" }, "2": { "name": "keyword.other.place.veinscript" } } },
         { "name": "keyword.control.veinscript", "match": "\\bgroup(?=\\s+\\d+\\b)" },
         { "match": "^\\s*(order)(?=\\s+[@*])", "captures": { "1": { "name": "keyword.control.veinscript" } } }
       ]

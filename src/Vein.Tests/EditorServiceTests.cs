@@ -139,4 +139,25 @@ public class EditorServiceTests
         var hint = Assert.Single(EditorService.Hints(s2));
         Assert.Equal("‹map›", hint.Label);
     }
+
+    [Fact]
+    public void Near_after_on_has_a_hover_a_signature_and_is_offered_after_on()
+    {
+        const string text = "bundle T by me {\n    shape $Tag { n: int = 0 }\n    shard S { settled {\n" +
+                            "        target $Tag as g { target $Tag on near(g, 8.0) as w { } }\n    } }\n}\n";
+        var s = Snap(text);
+        int near = text.IndexOf("near(", StringComparison.Ordinal);
+        Assert.StartsWith("on near(who: Entity, r: float)", EditorService.Hover(s, near + 1));
+
+        var sig = EditorService.Signature(s, text.IndexOf("8.0", StringComparison.Ordinal));
+        Assert.NotNull(sig);
+        Assert.Equal("on near(who: Entity, r: float)", sig!.Label);
+        Assert.Equal(1, sig.Active);
+
+        const string typing = "bundle T by me {\n    shape $Tag { n: int = 0 }\n    shard S { settled {\n        target $Tag on \n    } }\n}\n";
+        int caret = typing.IndexOf(" on ", StringComparison.Ordinal) + 4;
+        Assert.True(EditorService.MayComplete(typing, caret, ' '));
+        var list = EditorService.Complete(Snap(typing), caret, ' ');
+        Assert.Equal("near(", Assert.Single(list!.Items).Insert);
+    }
 }

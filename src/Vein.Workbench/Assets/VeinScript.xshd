@@ -29,6 +29,7 @@
   <Color name="Author"     foreground="#E6A1C9" fontStyle="italic" /> <!-- *Author   rose -->
   <Color name="Bundle"     foreground="#B8DB7A" fontStyle="italic" /> <!-- .Bundle   lime -->
   <Color name="Publicator" foreground="#D7BA7D" fontStyle="italic" /> <!-- .Pub      tan  -->
+  <Color name="Place"      foreground="#FFC933" fontWeight="bold" />  <!-- on near(  saffron — who is near (D35) -->
 
   <RuleSet ignoreCase="false">
     <Span color="Comment" begin="//" />
