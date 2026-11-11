@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-10. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-11. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -861,7 +861,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 
 ---
 
-## 17. Added since the first edition (D24–D35, to 2026-11-10)
+## 17. Added since the first edition (D24–D35, to 2026-11-11)
 
 ### 17.1 Collections — `~` fields (D24, `samples/collections.vein`)
 
@@ -1026,3 +1026,21 @@ target $Position #Guard as g {
   `near(…)` is VS0421 — it is not a function that answers a list to count.
 - A ground game (x and z) keeps its own exact check inside the loop and asks a little more, so a body mid-jump is
   still in: `on near(f, aggro + 3.0)` then `if distance(…) <= aggro`.
+
+### 17.10 Search the vocabulary before you make a word (D32 stage 3, 2026-11-11)
+
+```
+veinc vocab movement        $Motion, $Speed, #Moving … with meaning, fields and who declares each
+veinc vocab propose '$Stamina' "Points a runner spends to sprint." "points: float = 100.0"
+```
+
+- A shape's bare name is its identity across every bundle that links: a game that uses genesis.Core's `$Health` speaks
+  with every kit that does. **genesis.Core is the game vocabulary**; the stdlib holds the core one (`$Position`,
+  `$Name`, `$Owner`, the standard marks).
+- `veinc vocab [words]` lists every shared shape, mark and event a project reaches; a search matches names, meanings and
+  fields by stem. Search before you declare a shape.
+- `$MyHealth`, `$Health2`, `$HealthData` are VS0411: a copy of a vocabulary word that no kit reads.
+- A word nobody has: `veinc vocab propose` writes the ask (`vocabulary/proposals/<Name>.md` in VeinGenesis) with the
+  nearest words; say why none of them does. Do not invent a `contract` keyword or a registry: `shared("…")` IS the
+  contract.
+- A shape grows by fields at the END, each with a default; then a bundle built against the old one still links.

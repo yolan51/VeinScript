@@ -12,6 +12,10 @@ namespace Vein.Compiler.Ir;
 /// the author looking for nothing.
 public static class Vocabulary
 {
+    /// The bundle that holds the GAME vocabulary — `$Health`, `$Purse`, `$Team`, `#Player` … (the owner's decision,
+    /// 2026-11-11, D32 stage 3). The stdlib keeps the core one (CoreShapes, StandardMarks).
+    public const string GameBundle = "genesis.Core";
+
     /// Name → what it is, as the warning says it. Keep in step with the core table of docs/VOCABULARY.md.
     public static readonly IReadOnlyDictionary<string, string> CoreShapes = new Dictionary<string, string>
     {
@@ -62,9 +66,13 @@ public static class Vocabulary
 
     /// The standard shape `name` copies, or null. Whole camel words only — `$Player` holds the letters of `Layer`
     /// but not the word — and every other word must be a copy word, or a digit run (`2`, `2d`, `3D`; `V2` is `V` and `2`).
-    public static string? LookalikeOf(string name)
+    public static string? LookalikeOf(string name) => LookalikeOf(name, CoreShapes);
+
+    /// The same, against `standards` — the core shapes and, when a project can see it, the game vocabulary's
+    /// (genesis.Core, D32 stage 3): `$MyHealth` and `$Health2` copy `$Health`.
+    public static string? LookalikeOf(string name, IReadOnlyDictionary<string, string> standards)
     {
-        if (CoreShapes.ContainsKey(name)) return null;
+        if (standards.ContainsKey(name)) return null;
         var words = Word.Matches(name).Select(m => m.Value).ToList();
         if (words.Count < 2) return null;
 
@@ -72,7 +80,7 @@ public static class Vocabulary
         foreach (var w in words)
         {
             string cap = char.ToUpperInvariant(w[0]) + w[1..];
-            if (found is null && CoreShapes.ContainsKey(cap)) { found = cap; continue; }
+            if (found is null && standards.ContainsKey(cap)) { found = cap; continue; }
             if (CopyWords.Contains(w) || char.IsDigit(w[0])) continue;
             return null;
         }

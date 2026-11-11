@@ -71,6 +71,7 @@ When the interpreter and the compiled runtime must agree, the rule lives in one 
 | values, lists, `~` collections | `Ir/VeinValues.cs`, `Ir/ListOps.cs`, `Ir/Collections.cs`, `Ir/VeinMap.cs` |
 | `weave` (D23) | `Ir/Weave.cs`, `Ir/Weaver.cs` |
 | which units may run on a worker | `Ir/Lanes.cs` (P3/P6 of `docs/MULTITHREADING.md`) |
+| the vocabulary, searched and proposed (D32 stage 3) | `Tooling/VocabCatalog.cs` (`veinc vocab`, `Vein.Cli/VocabCommand.cs`); the game bundle is `Vocabulary.GameBundle` |
 | who is near, `on near(who, r)` (D35) | `Ir/PlaceGrid.cs` — fed by `EntityStore.Places` and the compiled `VeinWorld.Places` (set by generated `__Places`) |
 
 Anything else that both runtimes do is written twice; `tools/check-backend.sh` is what keeps the two equal.

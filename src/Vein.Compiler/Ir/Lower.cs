@@ -971,14 +971,16 @@ public sealed partial class Lower
         }
         Walk(bundle.Members);
 
+        // The same fields in order — or one grown from the other by fields at the end, each with a default (D32
+        // rule 3), which links (AppLinker.WiderShape) and so is no clash.
         static bool SameFields(List<FieldDecl> a, List<FieldDecl> b)
         {
-            if (a.Count != b.Count) return false;
-            for (int i = 0; i < a.Count; i++)
-                if (!string.Equals(a[i].Name, b[i].Name, StringComparison.Ordinal) ||
-                    !string.Equals(a[i].Type?.Name, b[i].Type?.Name, StringComparison.Ordinal))
+            var (narrow, wide) = a.Count <= b.Count ? (a, b) : (b, a);
+            for (int i = 0; i < narrow.Count; i++)
+                if (!string.Equals(narrow[i].Name, wide[i].Name, StringComparison.Ordinal) ||
+                    !string.Equals(narrow[i].Type?.Name, wide[i].Type?.Name, StringComparison.Ordinal))
                     return false;
-            return true;
+            return wide.Skip(narrow.Count).All(f => f.Default is not null);
         }
 
         static string Fields(List<FieldDecl> f) =>
@@ -991,16 +993,25 @@ public sealed partial class Lower
     /// else, and renaming it to say what is the fix either way.
     private void CheckLookalikeShapes(BundleDecl bundle)
     {
+        // The standards: the stdlib's core shapes, and the game vocabulary's shared ones when this project can see
+        // genesis.Core (D32 stage 3) — but not inside genesis.Core itself, which is where they are declared.
+        var standards = new Dictionary<string, string>(Vocabulary.CoreShapes, StringComparer.Ordinal);
+        if (!_ownerKey.Equals(Vocabulary.GameBundle, StringComparison.Ordinal))
+            foreach (var (key, shape) in Index.Shapes)
+                if (key.StartsWith(Vocabulary.GameBundle + ".", StringComparison.Ordinal))
+                    standards.TryAdd(shape.Name, shape.Doc ?? "genesis.Core's");
         void Walk(IEnumerable<Decl> members)
         {
             foreach (var m in members)
             {
                 if (m is PublicatorDecl p) { Walk(p.Members); continue; }
-                if (m is not ShapeDecl s || Vocabulary.LookalikeOf(s.Name) is not { } standard) continue;
+                if (m is not ShapeDecl s || Vocabulary.LookalikeOf(s.Name, standards) is not { } standard) continue;
+                bool core = Vocabulary.CoreShapes.ContainsKey(standard);
                 _diag.Warning("VS0411",
-                    $"'${s.Name}' looks like the standard '${standard}' ({Vocabulary.CoreShapes[standard]}). " +
-                    $"Hosts, collision and Coop read '${standard}' by name and never see '${s.Name}'. " +
-                    $"Use '${standard}'; if it means something else, name what is different (docs/VOCABULARY.md).",
+                    $"'${s.Name}' looks like the standard '${standard}' ({standards[standard]}). " +
+                    (core ? $"Hosts, collision and Coop read '${standard}' by name and never see '${s.Name}'. "
+                          : $"Every kit that speaks genesis.Core reads '${standard}' and never sees '${s.Name}'. ") +
+                    $"Use '${standard}'; if it means something else, name what is different (`veinc vocab` lists the words; docs/VOCABULARY.md).",
                     s.Span);
             }
         }

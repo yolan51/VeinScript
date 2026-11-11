@@ -10,6 +10,9 @@ using Vein.Compiler.Tooling;
 // Library packages for a project with no build of its own (Vein.Bundles.Web, …): no file argument.
 if (args.Length > 0 && args[0] is "add" or "remove" or "restore" or "packages") return PackageCommand.Run(args);
 
+// `veinc vocab [words…]` — the shared vocabulary, searched; `veinc vocab propose …` asks for a new word (D32).
+if (args.Length > 0 && args[0] == "vocab") return VocabCommand.Run(args);
+
 // `veinc lsp` — the editor protocol over stdio, what the VS Code extension starts (docs/EDITORS.md). Its
 // stdout IS the protocol, so nothing else may print there; `--log <file>` records the traffic.
 if (args.Length > 0 && args[0] == "lsp")
@@ -21,7 +24,7 @@ if (args.Length > 0 && args[0] == "lsp")
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: veinc <add|remove|restore|packages|lsp> …   or   veinc <new|check|lock|settings|test|tokens|ast|ir|render|serve|run|build|emit|graph|events|flow|formats|scaffold|symbols|exec> <file.vein> [arg]");
+    Console.Error.WriteLine("usage: veinc <add|remove|restore|packages|lsp|vocab> …   or   veinc <new|check|lock|settings|test|tokens|ast|ir|render|serve|run|build|emit|graph|events|flow|formats|scaffold|symbols|exec> <file.vein> [arg]");
     return 2;
 }
 

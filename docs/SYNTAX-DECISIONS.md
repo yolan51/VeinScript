@@ -1370,6 +1370,28 @@ thawed the valley's villagers, kept home by the valley's private `#Frozen`, and 
   names that mark, marks with the bringer's (the bring is inlined there). Share a builder's marks.
 - Tests: `src/Vein.Tests/PrivateMarkTests.cs`.
 
+**Stage 3 (the user, 2026-11-11): the vocabulary, discoverable and growable.** Shown a pasted design for "Vein
+Contracts" — a `contract` keyword, a registry with ids and versions — the user asked that shapes and marks work as
+contracts between bundles: discoverable before anyone makes a new one, a way to ask for a word, and a vocabulary that
+covers most uses so asking is rare. Most of it was already the language: a shape's bare name IS its identity across a
+link (RULES 15b), `shared("meaning")` is publication, VS0332/VS0220/VS0411 catch conflicts, `*Author.Bundle.…` is a
+canonical id and `vein.lock` pins its version. So no new keyword; what was missing:
+
+- **One home for the game words: genesis.Core** (VeinGenesis), which twenty kits and VeinWagon already speak — not the
+  VeinScriptBundle layer rule 1 had planned and nobody built. The stdlib keeps the core layer.
+- **`veinc vocab [words…]`** (`Tooling/VocabCatalog.cs`): every shared shape, mark and event a project reaches, with
+  its meaning, fields and owner; a search by name, meaning or field, by stem, the vocabulary's own words first.
+- **`veinc vocab propose`**: the ask for a word nobody has, as `vocabulary/proposals/<Name>.md` in the vocabulary's
+  repo, with the nearest words there are. No server: the registry is the vocabulary bundle and its index, until outside
+  developers need a hosted one (a `.vein` service like VeinWagon).
+- **VS0411 against genesis.Core** when a project sees it: `$MyHealth` copies `$Health`. Copy words only, as before —
+  matching by meaning (`$Hitpoints`) is what `veinc vocab hitpoints` is for, not a warning.
+- **Rule 3, additive shapes, built** (`AppLinker.WiderShape`): a declaration grown by fields at the END, each with a
+  default, links with the one it grew from; the wider is the app's. It only relaxes VS0332 — a differing default or
+  fold on a shared field links as it always did.
+
+Tests: `src/Vein.Tests/VocabTests.cs`, `AdditiveShapeTests.cs`.
+
 ## D33 — Hear order: rounds, automatic by `need`, fixed by `order @E` and `vein.order` {#hear-order}
 
 > **Reported as `VS0415`** (an `order` naming a shard with no `hear @E`, a shard twice, or two `order @E` in one

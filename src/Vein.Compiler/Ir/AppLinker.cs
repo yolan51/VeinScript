@@ -304,12 +304,19 @@ public static class AppLinker
                     // silently won and the other's shards read fields that are not on the component they
                     // were handed. Nothing about that is recoverable at runtime, and "the app links the
                     // first one" is a coin toss decided by module order — so the app does not link.
-                    if (!SameShape(seen.Type, t))
+                    //
+                    // D32 rule 3, ADDITIVE: a shape grows by fields added at the END, each with a default, so a
+                    // bundle built against `$Health` v1 links with one built against v2 — the wider declaration is
+                    // the app's, and v1's code, which never names the new field, gets its default.
+                    if (WiderShape(seen.Type, t) is { } wider)
+                        types[(t.Name, t.Kind)] = (wider, seen.Owner);
+                    else
                         diag.Error("VS0332",
                             $"'{t.Name}' is declared differently in bundles '{seen.Owner}' and '{name}'. " +
                             "Unifying by name is deliberate — it is how a capability bundle sees the " +
                             "principal's data — but these two disagree, so one bundle's shards would read " +
-                            "fields the component does not have. Rename one, or give them matching fields.",
+                            "fields the component does not have. Rename one, give them matching fields, or grow " +
+                            "one by adding fields at the end, each with a default (D32).",
                             span);
                     continue;
                 }
@@ -434,6 +441,21 @@ public static class AppLinker
     /// The qualified key an imported function was lowered from; null for one the bundle declared.
     private static string? ImportOrigin(IrFunction f) =>
         f.Attrs.FirstOrDefault(a => a.Name == "imported")?.Args.FirstOrDefault() as string;
+
+    /// D32 rule 3: the declaration both bundles can live with, or null. One must be the other's fields in order —
+    /// the same names and types, as SameShape compares them — followed by fields of its own, each with a default.
+    /// Positional `bring` and attach bind fields in order, which is why the new ones go at the end, never between.
+    /// It only relaxes VS0332: what linked before links the same.
+    internal static IrType? WiderShape(IrType a, IrType b)
+    {
+        if (SameShape(a, b)) return a;
+        var (narrow, wide) = a.Fields.Count <= b.Fields.Count ? (a, b) : (b, a);
+        for (int i = 0; i < narrow.Fields.Count; i++)
+            if (!string.Equals(narrow.Fields[i].Name, wide.Fields[i].Name, StringComparison.Ordinal)
+                || !string.Equals(narrow.Fields[i].Type.Name, wide.Fields[i].Type.Name, StringComparison.Ordinal))
+                return null;
+        return wide.Fields.Skip(narrow.Fields.Count).All(f => f.Default is not null) ? wide : null;
+    }
 
     /// Two declarations of one shape (or mark) are interchangeable when they carry the same fields in the
     /// same order with the same types — the only thing a component read actually depends on. Events are

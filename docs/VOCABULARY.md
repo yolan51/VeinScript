@@ -1,8 +1,9 @@
 # The shared vocabulary — standard shapes and marks
 
 **Status:** direction adopted 2026-11-01 (SYNTAX-DECISIONS **D32**). The core layer below EXISTS in the stdlib today;
-the standard-mark list is what the linker keeps as one mark since stage 2 (2026-11-07); the game layer is PROPOSED.
-Each entry says which.
+the standard-mark list is what the linker keeps as one mark since stage 2 (2026-11-07). **Stage 3 (2026-11-11): the
+game layer is genesis.Core** (VeinGenesis `kits/core/Core`), which twenty kits and VeinWagon already speak; the table
+below was the proposal it grew from. `veinc vocab` lists every word a project can reach, and searches them.
 
 Shapes and marks unify by bare name when bundles link (RULES 15b): `$Health` in two bundles is one component. That
 makes them a shared vocabulary whether or not anyone wrote one — so this file writes it, the way HTML lists its tags.
@@ -17,8 +18,8 @@ A bundle that uses a standard name uses THIS meaning; a bundle that needs someth
 3. **Every standard shape is written down here:** fields, types, defaults, fold, and who reads it.
 4. **Shapes change additively.** Add a field only with a default; never change a field's type or fold; never remove or
    rename one. A redesign is a new name, with a deprecation warning on the old. Prefer another small shape (`$Regen`,
-   `$Shield`) to growing one. *(Stage 2: the linker accepts a newer declaration with extra defaulted fields, as it
-   already does for events.)*
+   `$Shield`) to growing one. *(Built 2026-11-11: the linker accepts a declaration grown by fields at the end, each
+   with a default — `AppLinker.WiderShape`.)*
 5. **A mark is standard only when two domains, or two independent bundles, need it with one meaning.** Everything
    else is a bundle's own. *(Stage 2, built 2026-11-07: a mark that is not standard and not `shared` is private to
    its bundle. The standard list the linker uses is `Vocabulary.StandardMarks` in `src/Vein.Compiler/Ir/Vocabulary.cs`
@@ -60,9 +61,15 @@ never see it. A 2D game uses `$Position` (and `$Velocity`) with z = 0. A name wi
 (`$SpawnPosition`, `$PoolSize`, `$TextStyle`) is left alone. The list lives in `src/Vein.Compiler/Ir/Vocabulary.cs`;
 keep it in step with the table above.
 
-## Game layer — VeinScriptBundle (proposed)
+## Game layer — genesis.Core (VeinGenesis)
 
-Replaces the names projects invent today: `$Health` is declared 13 times in 11 bundles in 3 versions, and the RPG kit
+**Decided 2026-11-11:** the game vocabulary is genesis.Core's shared words — `$Health $Mana $Team $Speed $Score
+$Item $Price $Purse $Level $Gear $Member $Motion`, `#Dead #Player #Bot #Enemy #Solid #Moving #Driven`, `@Died @Earned
+@Refused @Arrived` … each with its meaning in its `shared("…")` line. It is not rebuilt in VeinScriptBundle:
+VeinScriptBundle's overlapping game shapes (the RPG kit's `$Life`) are to move onto genesis.Core's words, a migration
+of their own. `veinc vocab` is the list; the table below is the proposal it came from.
+
+The proposal replaced the names projects invent today: `$Health` is declared 13 times in 11 bundles in 3 versions, and the RPG kit
 calls it `$Life`. One declaration, here:
 
 | Shape | Fields | Meaning |
@@ -109,6 +116,22 @@ About 25, against 85 mark names declared in 2+ bundles today. Existing declarati
 **Not standard:** one app's marks (the planner's `#TaskCard #TaskLane #AddLane #LaneBar #AddCard #MoveLeft` …) move
 to that app's bundle; the marks the stdlib's own document frame and tabs put on their parts (`#DocSave #TabClose` …)
 become private to Vein.Desktop. A state only one game has (`#Watered`) is that game's.
+
+## Finding a word, and asking for one
+
+```
+veinc vocab                      every shared shape, mark and event the project reaches, with its meaning and fields
+veinc vocab movement             the words about movement — by name, meaning or field (by stem: movement, moving, mover)
+veinc vocab health --json        the same as JSON, for a catalogue page
+veinc vocab propose '$Stamina' "Points a runner spends to sprint." "points: float = 100.0"
+```
+
+Search first: a bundle that reuses a word speaks with every bundle that does. A shape that copies one under another
+name (`$MyHealth`, `$Health2`) is VS0411, against the core shapes and genesis.Core's. A word nobody has is ASKED for:
+`propose` writes `vocabulary/proposals/<Name>.md` in the vocabulary's repo (VeinGenesis) with the meaning, the
+fields and the nearest words there are, and the proposer says why none of them does. It is accepted by declaring it
+in genesis.Core with its `shared("…")` meaning. A word grows by fields at the end, each with a default (rule 4, built
+2026-11-11: AppLinker links the wider declaration with the narrower).
 
 ## Adding to the vocabulary
 
