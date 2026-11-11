@@ -134,7 +134,8 @@ public static class ScopeIndex
                 s.Name, sigil,
                 Origin: string.Join(".", s.PathSegments),
                 Qualified: s.QualifiedName,
-                Needed: needs.Contains(s.Author + "." + s.Bundle, StringComparer.Ordinal),
+                // A registry word needs no `need` (D36): picking it writes none.
+                Needed: needs.Contains(s.Author + "." + s.Bundle, StringComparer.Ordinal) || (s.Author + "." + s.Bundle) == Ir.Vocabulary.RegistryBundle,
                 Local: false,
                 Doc: s.Doc,
                 Fields: SharedFields(index, s),

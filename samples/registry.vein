@@ -1,0 +1,41 @@
+// D36: the registry's words, used with NO declaration and NO `need`. $Health, $Purse, #Dead and @Died are the
+// VeinScript registry's (vein-registry/Registry.vein): every bundle that names them reads the same data, marks the same
+// state and hears the same event. Only what is this program's own is declared (`$Loot`).
+bundle RegistryDemo by me {
+    shape $Loot { coins: int = 0 }
+
+    shard Seed { run once {
+        let wolf = spawn()
+        attach $Health to wolf { hp: 12.0 }
+        attach $Loot to wolf { coins: 7 }
+        let hunter = spawn()
+        attach $Purse to hunter { coins: 0 }
+        mark hunter #Player
+    } }
+
+    shard Fight {
+        each tick as t {
+            target $Health not #Dead as h {
+                h.Health.hp -= 5.0
+            }
+        }
+        settled {
+            target $Health $Loot not #Dead as h {
+                if h.Health.hp <= 0.0 {
+                    mark h #Dead
+                    target $Purse #Player as p { emit @Died { who: h, killer: p } }
+                }
+            }
+        }
+        hear @Died as d {
+            target $Loot on d.who as l {
+                target $Purse on d.killer as p { p.Purse.coins += l.Loot.coins }
+            }
+        }
+    }
+
+    shard Tell {
+        hear @Died as d { emit *Vein.Console.Io.@Print { text: "a wolf died" } }
+        settled { target $Purse #Player as p { emit *Vein.Console.Io.@Print { text: "the hunter holds " + p.Purse.coins + " coins" } } }
+    }
+}

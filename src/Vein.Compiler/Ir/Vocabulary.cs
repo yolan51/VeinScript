@@ -12,9 +12,16 @@ namespace Vein.Compiler.Ir;
 /// the author looking for nothing.
 public static class Vocabulary
 {
-    /// The bundle that holds the GAME vocabulary — `$Health`, `$Purse`, `$Team`, `#Player` … (the owner's decision,
-    /// 2026-11-11, D32 stage 3). The stdlib keeps the core one (CoreShapes, StandardMarks).
-    public const string GameBundle = "genesis.Core";
+    /// THE REGISTRY (D36, the owner, 2026-11-11): the words every bundle may use with no declaration and no `need` —
+    /// `$Health`, `$Purse`, `#Dead`, `@Died` … — one definition and one meaning each, so a hundred bundles that name
+    /// `@Died` emit and hear the same one. A bundle written `by Vein`, kept in a folder of this name beside the stdlib
+    /// (VeinsScriptFirst/vein-registry, copied beside veinc and unpacked by Vein.Hosting). Declarations only, inlined
+    /// where used, as the stdlib's are: nothing is linked that no code names.
+    public const string RegistryBundle = "Vein.Registry";
+    public const string RegistryFolder = "vein-registry";
+
+    /// The game vocabulary is the registry's (D36 replaced D32 stage 3's genesis.Core, the same day).
+    public const string GameBundle = RegistryBundle;
 
     /// Name → what it is, as the warning says it. Keep in step with the core table of docs/VOCABULARY.md.
     public static readonly IReadOnlyDictionary<string, string> CoreShapes = new Dictionary<string, string>

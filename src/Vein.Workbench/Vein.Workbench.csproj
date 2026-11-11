@@ -61,6 +61,7 @@
        succeed with no special case anywhere in the code. -->
   <ItemGroup>
     <Content Include="..\..\stdlib\**\*.vein" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\vein-registry\*.vein" LinkBase="vein-registry" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- THE SAMPLES SHIP TOO, so somebody who has just installed this has something to open and run

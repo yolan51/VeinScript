@@ -16,7 +16,7 @@ public class ServiceTests
     [Fact]
     public void Compiles_and_root_is_bundle()
     {
-        var r = Compile("bundle Demo { shape $Health { hp: int } }");
+        var r = Compile("bundle Demo { shape $Hp { hp: int } }");   // not a registry word: none of its notes (D36)
         Assert.True(r.Success);
         Assert.Empty(r.Diagnostics);
         Assert.NotEmpty(r.IrTree);

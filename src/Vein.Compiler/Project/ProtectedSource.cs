@@ -18,6 +18,7 @@ public static class ProtectedSource
 {
     public const string StandardLibrary = "the standard library";
     public const string LibraryPackage = "a library package";
+    public const string Registry = "the VeinScript registry";
 
     /// The author the standard library is written `by`.
     public const string StdlibAuthor = "Vein";
@@ -32,12 +33,16 @@ public static class ProtectedSource
         for (var dir = new FileInfo(full).Directory; dir is not null; dir = dir.Parent)
         {
             if (BundleIndex.IsStdlibRoot(dir.FullName)) return StandardLibrary;
+            if (BundleIndex.IsRegistryRoot(dir.FullName)) return Registry;
             if (File.Exists(Path.Combine(dir.FullName, BundleIndex.LibraryMarker))) return LibraryPackage;
         }
         return null;
     }
 
     public static bool IsStandardLibrary(string path) => Kind(path) == StandardLibrary;
+
+    /// May this file be written `by Vein`? The standard library, and the registry (D36), which VeinScript owns too.
+    public static bool IsVeinOwned(string path) => Kind(path) is StandardLibrary or Registry;
 
     /// Make every `.vein` under `dir` read-only on disk, so Notepad, VS Code and every other editor warn before
     /// saving. Cheap to repeat: a file already read-only is left alone. Never throws — a locked-down profile
@@ -73,7 +78,7 @@ public static class ProtectedSource
     /// VS0377 for each bundle in `unit` written `by Vein` outside the standard library.
     public static void CheckAuthor(CompilationUnit unit, string path, DiagnosticBag diag)
     {
-        if (IsStandardLibrary(path)) return;
+        if (IsVeinOwned(path)) return;
         foreach (var bundle in unit.Bundles)
             if (bundle.Author == StdlibAuthor)
                 diag.Error("VS0377", Reserved($"bundle {bundle.Name} by {StdlibAuthor}"), bundle.Span);

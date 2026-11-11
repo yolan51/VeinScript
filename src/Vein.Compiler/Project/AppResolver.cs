@@ -113,6 +113,7 @@ public static class AppResolver
 
                 string full = Path.GetFullPath(file);
                 if (stdlibPrefix is not null && full.StartsWith(stdlibPrefix, cmp)) continue;   // vocabulary, not behaviour
+                if (ProtectedSource.Kind(full) == ProtectedSource.Registry) continue;           // the registry is too (D36)
                 if (!seenPaths.Add(full)) continue;                       // already in — a diamond, and silent
 
                 var lu = BundleLoader.Load(full, diag);

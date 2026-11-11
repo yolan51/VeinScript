@@ -123,6 +123,7 @@ public sealed class LspServer
             case "textDocument/references": return With(p, References);
             case "textDocument/documentSymbol": return With(p, DocumentSymbols);
             case "textDocument/codeAction": return With(p, CodeActions);
+            case "workspace/executeCommand": return ExecuteCommand(p);
             case "textDocument/inlayHint": return With(p, InlayHints);
             case "textDocument/semanticTokens/full": return With(p, SemanticTokens);
 
@@ -153,6 +154,7 @@ public sealed class LspServer
                 ["referencesProvider"] = true,
                 ["documentSymbolProvider"] = true,
                 ["codeActionProvider"] = true,
+                ["executeCommandProvider"] = new JsonObject { ["commands"] = new JsonArray(ProposeCommand) },
                 ["inlayHintProvider"] = true,
                 ["semanticTokensProvider"] = new JsonObject
                 {
@@ -387,8 +389,57 @@ public sealed class LspServer
                     },
                 });
             }
+
+            // A word another bundle or the registry has under this name, differently (D36): ask the registry for yours.
+            if (code is "VS0425" or "VS0426" && s.Ast is { } ast && RegistryClient.AskFor(ast, line + 1) is { } ask)
+            {
+                string title = $"Propose {ask.Sigiled} to the VeinScript Registry";
+                actions.Add(new JsonObject
+                {
+                    ["title"] = title,
+                    ["kind"] = "quickfix",
+                    ["diagnostics"] = new JsonArray(lspDiag.DeepClone()),
+                    ["command"] = new JsonObject
+                    {
+                        ["title"] = title,
+                        ["command"] = ProposeCommand,
+                        ["arguments"] = new JsonArray(ask.Sigiled, ask.Meaning, string.Join("\n", ask.Fields), doc.Uri),
+                    },
+                });
+            }
         }
         return actions;
+    }
+
+    private const string ProposeCommand = "vein.proposeToRegistry";
+
+    /// The quick-fix's ask (D36): to the Registry service when VEIN_REGISTRY names one, else a proposal file in the
+    /// registry's proposals/ folder, as `veinc vocab propose` does. The answer is a message, since nothing is edited.
+    private JsonNode? ExecuteCommand(JsonObject? p)
+    {
+        if (p?["command"]?.GetValue<string>() != ProposeCommand || p["arguments"] is not JsonArray { Count: >= 4 } a) return null;
+        string sigiled = a[0]!.GetValue<string>(), meaning = a[1]!.GetValue<string>();
+        var fields = a[2]!.GetValue<string>().Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+        string dir = Path.GetDirectoryName(PathOf(a[3]!.GetValue<string>())) ?? _root ?? Directory.GetCurrentDirectory();
+        string message;
+        int type = 3;   // info
+        if (RegistryClient.Service() is { } service)
+        {
+            var answer = RegistryClient.Propose(service, sigiled, meaning, fields, "asked from the editor");
+            message = answer.Message + (answer.Nearest.Count > 0 ? " — the nearest words there are: " + string.Join(", ", answer.Nearest) : "");
+            if (!answer.Ok) type = 1;
+        }
+        else
+        {
+            string folder = Path.Combine(Project.BundleIndex.SearchRoots(dir).FirstOrDefault(Project.BundleIndex.IsRegistryRoot) ?? Path.Combine(dir, "vocabulary"), "proposals");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, sigiled[1..] + ".md");
+            var nearest = VocabCatalog.Nearest(VocabCatalog.Load(dir), sigiled[1..], meaning);
+            File.WriteAllText(file, VocabCatalog.Proposal(sigiled, meaning, fields, nearest, DateTime.Now.ToString("yyyy-MM-dd")));
+            message = $"wrote {file} (set VEIN_REGISTRY to ask the Registry service instead)";
+        }
+        Notify("window/showMessage", new JsonObject { ["type"] = type, ["message"] = message });
+        return null;
     }
 
     private JsonNode? InlayHints(OpenDoc doc, EditorSnapshot s, int offset, JsonObject p)

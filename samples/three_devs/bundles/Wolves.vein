@@ -1,0 +1,44 @@
+//   A bundle of samples/three_devs/three_devs.vein — run that.
+//
+// DEV 2, ben: the wolves.
+//   I wrote:  #Wolf, the Hunt.
+//   I use:    #Sheep (ann's Herd) — and her sheep themselves: I spawn none, her Pasture made them.
+//             $Name, $Health, #Dead, @Died (the VeinScript registry).
+
+bundle Wolves by ben {
+    need "ann.Herd"
+
+    publicator Pack {
+        shared("A wolf: it hunts the flock.")
+        mark #Wolf
+    }
+
+    shard Hunt {
+        tune("What one bite takes.")
+        var bite: float = 4.0
+        tune("A wolf only goes for a sheep weaker than this.")
+        var weak: float = 5.0
+
+        run once {
+            let grey = spawn()
+            attach $Name to grey { text: "Grey" }
+            mark grey #Wolf
+        }
+
+        each tick {
+            target $Health #Sheep not #Dead as s {
+                if s.Health.hp < weak { s.Health.hp -= bite }
+            }
+        }
+
+        // After the bites have landed: a sheep with nothing left is dead, and the wolf killed it.
+        settled {
+            target $Health #Sheep not #Dead as s {
+                if s.Health.hp <= 0.0 {
+                    mark s #Dead
+                    target $Name #Wolf as w { emit @Died { who: s, killer: w } }
+                }
+            }
+        }
+    }
+}

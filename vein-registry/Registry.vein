@@ -1,0 +1,147 @@
+// THE VEINSCRIPT REGISTRY (D36) — the words every bundle may use with NO declaration and NO `need`.
+//
+// A hundred bundles that name `$Health`, `#Dead` or `@Died` all mean the one written here: the same data, the same
+// state, the same event. That is the contract. Search before you make a word (`veinc vocab health`); ask for one that
+// is missing (`veinc vocab propose '$Name' "what it means" "field: type = default"`).
+//
+// Rules for a word here (docs/VOCABULARY.md):
+//   - one definition, one meaning, and the meaning says the space, the units and who reads it;
+//   - its name is permanent: runtime identity IS the bare name, and hosts read names by string;
+//   - it grows only by fields added at the END, each with a default — a bundle built against the old word still links;
+//   - declarations only: no shards, no functions, no builders. Behaviour lives in the bundles that use the words.
+//
+// The core words are the stdlib's own (Vein.Core, Vein.Transform), written here identically so a bundle may use
+// them with no `need`; the two declarations are one component. The rest came from genesis.Core (VeinGenesis), which
+// twenty kits and VeinWagon spoke before the registry existed.
+bundle Registry by Vein {
+
+    // ---- where things are, and where they go ----
+    publicator Spatial {
+        shared("Where it is: world units, world space (local under a $Parent). A 2D game uses z = 0. Hosts draw it here.")
+        shape $Position { x: float, y: float, z: float }
+        shared("Euler rotation, radians. A 2D game turns about z.")
+        shape $Rotation { x: float, y: float, z: float }
+        shared("Non-uniform scale; 1 is its own size. A 2D game leaves z at 1.")
+        shape $Scale { x: float, y: float, z: float }
+        shared("World units per second; many systems contribute, so each axis adds up.")
+        shape $Velocity {
+            x: float folds sum
+            y: float folds sum
+            z: float folds sum
+        }
+        shared("World units per second a mover may reach.")
+        shape $Speed { value: float = 4.0 }
+        shared("Where it wants to go, world space. It goes at its $Speed while #Moving.")
+        shape $Motion { x: float = 0.0, y: float = 0.0, z: float = 0.0 }
+        shared("A place on a grid: a tile, a plot, a voxel. z is the layer (0 on a flat map).")
+        shape $Cell { x: int = 0, y: int = 0, z: int = 0 }
+
+        shared("On its way to its $Motion.")
+        mark #Moving
+        shared("Moved by the engine (a body that collides with the level), not by the rules' own mover.")
+        mark #Driven
+        shared("Blocks movement.")
+        mark #Solid
+
+        shared("Got where its $Motion said.")
+        event @Arrived { who: Entity }
+        shared("The engine could not get it there (a wall, a crowd): it stands where it stopped.")
+        event @Blocked { who: Entity }
+    }
+
+    // ---- who it is, and whose ----
+    publicator Identity {
+        shared("A human-readable name for an identity.")
+        shape $Name { text: string }
+        shared("Ownership link: the Entity that owns this identity.")
+        shape $Owner { ownerId: Entity }
+        shared("Parent link: this identity's parent Entity. Its $Position is then relative to the parent's.")
+        shape $Parent { of: Entity }
+        shared("Where it sits among its parent's children: lower first; equal ones in the order they were made.")
+        shape $Place { index: int = 0 }
+        shared("Which side an identity is on. 0 is nobody's.")
+        shape $Team { side: int = 0 }
+        shared("Which party someone is in: the party's identity, 0 alone. Kills and loot are shared by it.")
+        shape $Member { party: Entity = 0 }
+
+        shared("Controlled by a person.")
+        mark #Player
+        shared("Controlled by the rules: a villager, a car in traffic, a bot.")
+        mark #Bot
+        shared("Hostile to #Player.")
+        mark #Enemy
+    }
+
+    // ---- living, hurting, dying ----
+    publicator Life {
+        shared("Hit points; damage and healing from many shards add up. Dead at hp <= 0, checked in settled.")
+        shape $Health { hp: float folds sum = 100.0, max: float = 100.0 }
+        shared("A second pool (mana, stamina, fuel), for the same reason as $Health; it refills by `regen` a second.")
+        shape $Mana { mp: float folds sum = 0.0, max: float = 0.0, regen: float = 0.0 }
+        shared("Hit points restored each second; separate so $Health stays two fields.")
+        shape $Regen { perSecond: float = 0.0 }
+        shared("Points that soak damage before $Health does; many sources add.")
+        shape $Shield { sp: float folds sum = 0.0 }
+        shared("Hunger rises while awake (0 = fed); rest falls (24 = fresh). For people and animals.")
+        shape $Needs { hunger: int folds sum = 0, rest: int folds sum = 24 }
+
+        shared("Out of play. Set in settled; queries say `not #Dead`.")
+        mark #Dead
+
+        shared("Someone's hp ran out; `killer` struck last (0: nobody did). Quests count it, levels pay for it.")
+        event @Died { who: Entity, killer: Entity = 0 }
+        shared("Someone dead came back: a foe at its post, a player at a checkpoint.")
+        event @Respawned { who: Entity }
+    }
+
+    // ---- things, coins and trade ----
+    publicator Goods {
+        shared("A thing that can be carried, stored or sold: what it is, and how many.")
+        shape $Item { kind: string = "", qty: int folds sum = 1 }
+        shared("What one of a thing sells for, in coins.")
+        shape $Price { coins: int = 1 }
+        shared("Coins held; many sales add up.")
+        shape $Purse { coins: int folds sum = 0 }
+        shared("What a thing adds to its $Owner while it is #Worn: a sword, a ring, a blessing.")
+        shape $Gear { damage: float = 0.0, armor: float = 0.0, life: float = 0.0, mana: float = 0.0 }
+
+        shared("Something a player can use: a plot, an animal, a door.")
+        mark #Usable
+        shared("Held by someone ($Owner says who): not on the ground, not in a store.")
+        mark #Carried
+        shared("Worn, or in effect: its $Gear counts for its $Owner.")
+        mark #Worn
+
+        shared("Someone used something: pressed the use key on it, clicked it, drove into it.")
+        event @Used { who: Entity, what: Entity }
+        shared("Goods came out of something (`maker`: the plot, the animal, the workshop): a crop reaped, an egg laid, ore mined. A store hears it.")
+        event @Produced { kind: string, qty: int = 1, price: int = 1, maker: Entity = 0, who: Entity = 0 }
+        shared("Goods were sold: how many of what, for how many coins in all.")
+        event @Sold { kind: string, qty: int, coins: int, at: Entity = 0 }
+    }
+
+    // ---- getting better ----
+    publicator Progress {
+        shared("How far someone has come. Quests, recipes and gear gate on it.")
+        shape $Level { level: int = 1 }
+        shared("Points; many sources add.")
+        shape $Score { points: int folds sum = 0 }
+
+        shared("Experience was earned: a kill, a quest, a craft. A levelling bundle turns it into levels.")
+        event @Earned { who: Entity, xp: int }
+        shared("Standing with a faction moved by `points`: a quest, a kill, a gift.")
+        event @Repute { who: Entity, faction: Entity, points: int }
+    }
+
+    // ---- the rules themselves ----
+    publicator Rules {
+        shared("A shard that stops when the game pauses (`mute #Gameplay`).")
+        mark #Gameplay
+        shared("A shard that stops at night: dusk mutes it, dawn lets it go.")
+        mark #Daytime
+
+        // Every bundle says "no" the same way, so a game (or VeinWagon's API) shows it the same way.
+        shared("Something asked for could not happen: who asked, what it was about (0: nothing in particular), and why, in words a player can read.")
+        event @Refused { who: Entity, what: Entity = 0, why: string }
+    }
+}

@@ -1509,6 +1509,63 @@ ways): 250 bodies 14.1 → 2.7 ms a frame, 1,000 146 → 6.3, 2,000 602 → 9.0.
 `samples/near.vein`, `src/Vein.Tests/NearTests.cs`. Editors: `SemanticPaint.Role.Place`, the LSP's `place` token,
 the TextMate rule, hover, signature and the `on ` completion.
 
+## D36 — The registry: words every bundle uses with no declaration, one memory each {#registry}
+
+**ADOPTED (the user, 2026-11-11).** "I want the shapes and marks to fall on the same memory/communication/contract", and
+"even @event … we don't want 100 different @Died amongst 100 bundles". `shared("…")` is visibility, not that: a bundle
+still had to `need "Vein.Transform"` to write `$Position`, and each bundle's `@Died` was its own event (owned
+`author.Bundle.Died`), so two bundles' identical `@Died` never heard each other. Marks had the same split since D32 stage 2
+(a private mark stays per bundle, on purpose).
+
+- **The registry is a bundle VeinScript owns**, `bundle Registry by Vein` in `vein-registry/Registry.vein` beside the
+  stdlib: shapes, marks and events only, one publicator per domain (Spatial, Identity, Life, Goods, Progress, Rules),
+  each word with a `shared("…")` meaning that says its space, units and readers. Found by folder name as the stdlib is
+  (`BundleIndex.IsRegistryRoot`), copied beside veinc and the Workbench, unpacked by Vein.Hosting with the stdlib
+  (`StdlibCache`); `by Vein` is allowed there (`ProtectedSource.IsVeinOwned`). Vocabulary, like the stdlib: never linked
+  as a bundle, its declarations inlined where code names them — an app pays only for the words it uses.
+- **Ambient, last.** A bare `$X`, `#X` or `@X` that nothing the bundle declares or `need`s answers is the registry's
+  (`Lower.UsedHits`, `RegistryWord`). No declaration, no `need`. A `need` still chooses first.
+- **One memory.** Registry events are bare (a `Vein` owner's are), so every bundle that names `@Died` emits and hears one
+  event. A bundle's OWN copy of a registry word lands on it: a shape unifies by name, a mark is the registry's one mark (it
+  is never private), and an event whose fields FIT — the same types where both have a field, a default on every field
+  only one has, AppLinker's `UnifyEvent` rule — takes the bare key, whether it is named bare, by a written path, or
+  through a `need` (`Lower.IsRegistryCopy`).
+- **Notes, not warnings** (the user chose "warning only" for a different definition; the compiler says it as an Info, so
+  the hundreds of programs that declared `$Health { hp: int }` before the registry keep compiling quietly): VS0424 "the
+  registry has it — remove yours"; VS0425 "yours has other fields — it stays yours" (an event stays the bundle's own; a
+  shape clashes, VS0332, in an app with a bundle using the registry's). The stdlib and standard marks get neither.
+- **Seeded from genesis.Core** (the twenty kits' words, which leave genesis.Core: it keeps the clock, the mover and
+  `go`/`halt`/`reach`), the stdlib's core words written identically (`$Position $Rotation $Scale $Velocity $Name $Owner
+  $Parent $Place`), and `$Regen $Shield` from VOCABULARY.md. `@Produced`'s `from` became `maker` (`from` is a keyword and
+  the envelope's name).
+- **Asking for a word: the Registry service** (the owner's choice), `Desktop/VeinRegistry`, `registry.vein` on
+  `veinc serve`. Search by stem, `GET /v1/proposals` for what others asked for, `POST /v1/proposals` with a proposer key,
+  support, and accept or refuse with the curator key. Accepting answers the declaration to paste here. With
+  `VEIN_REGISTRY` set, `veinc vocab propose` posts to it and `veinc vocab` shows the pending asks; unset, the ask is a
+  file in `vein-registry/proposals/`. In the editors, VS0425 and VS0426 offer "Propose … to the VeinScript Registry"
+  (`RegistryClient`, LSP `vein.proposeToRegistry`). A word grows only by fields at the end with defaults (D32 rule 3);
+  its name never changes.
+- **A hundred developers at once: converge, don't block** (the owner: "they will create stuff before others can
+  notice"):
+  - **A second ask for a pending name is support**, never a rival.
+  - **Shared events of one name, in two or more bundles, whose fields fit** are ONE event with the bare key
+    (`Lower.MergedShared`: AppLinker's UnifyEvent rule, defaults included). The owner chose "Yes, merge".
+  - **Ones that don't fit stay apart**, with note VS0426 (samples/bundle_collisions keeps its two `@Dispatch`).
+  - **A name one bundle alone shares keeps its owned key**, so nothing moves until a second bundle shares the word.
+- **Publishing is the gate; writing is free.** `veinc vocab gate <dir> [--propose]` runs before a library is packed:
+  - a shared word neither in the registry nor asked for BLOCKS (exit 1);
+  - one the registry has with other fields is a warning only (the owner: "if payload is different it should only be a
+    warning");
+  - the registry's own word, copied, is a note to remove it.
+
+Why not a `contract` keyword: a shape's bare name already IS its identity across a link (RULES 15b); what was missing was a
+place that holds each word once and makes it reachable without a declaration. Why not one registry per domain with
+reused names: runtime identity is the bare name and hosts read names by string, so a registry name is unique.
+
+`vein-registry/Registry.vein`, `Lower.cs` (UsedHits, RegistryWord, IsRegistryCopy, CheckRegistryCopies), `BundleIndex.cs`,
+`ProtectedSource.cs`, `AppResolver.cs`, `Signatures.InScope`, `ScopeIndex`, `StdlibCache`, `samples/registry.vein`,
+`src/Vein.Tests/RegistryTests.cs`.
+
 ## Reserved-word disposition
 
 Every keyword currently in [Lexer.cs](../src/Vein.Compiler/Lexing/Lexer.cs) `Keywords`, classified.

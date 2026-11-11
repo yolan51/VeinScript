@@ -57,8 +57,11 @@ public class ScopeIndexTests : IDisposable
         return ScopeIndex.For(unit, kind, _dir);
     }
 
+    // The registry's words are offered everywhere (D36), and it has some of these names (#Moving): a test of
+    // the kit reads the kit's.
     private static ScopeIndex.ScopeEntry? Named(IReadOnlyList<ScopeIndex.ScopeEntry> all, string name) =>
-        all.FirstOrDefault(e => e.Name == name);
+        all.FirstOrDefault(e => e.Name == name && !e.Qualified.StartsWith("*" + Vein.Compiler.Ir.Vocabulary.RegistryBundle + "."))
+        ?? all.FirstOrDefault(e => e.Name == name);
 
     // ---- the cross-bundle half, which did not exist -----------------------------------------------
 

@@ -1,0 +1,77 @@
+// samples/three_devs/three_devs.vein — three developers, three bundles, nothing declared twice (D36).
+//
+//   veinc run samples/three_devs/three_devs.vein --ticks 4
+//
+// ann wrote the flock, ben the wolves, cat the market — each in their own file, each knowing only what the others
+// SHARE. Nobody declares a word somebody else already made, and nobody spawns what somebody else already spawns:
+//
+//   bundles/Herd.vein     ann   #Sheep, @Lambed, the Sheep builder, the Pasture
+//   bundles/Wolves.vein   ben   #Wolf, the Hunt — on ann's sheep, which ben never makes
+//   bundles/Market.vein   cat   the Stall — paid by ann's @Lambed and the registry's @Died, restocked with ann's builder
+//   this file             you   the shepherd, and the story
+//
+// Two things make that possible, and neither is a new sigil ($ shape, # mark, @ event, ! shard, & builder are all
+// there are):
+//
+//   THE REGISTRY   $Name $Health $Purse #Player #Dead @Died are the VeinScript registry's (vein-registry/Registry.vein):
+//                  every bundle uses them with no declaration and no `need`, and every bundle that names one reads the
+//                  same data, marks the same state, hears the same event. ben's @Died is the one cat hears.
+//   need           `need "ann.Herd"` is one line that says whose work a bundle builds on: everything ann shares is then
+//                  usable by name, and her shards run on their own. It is not transitive — cat needs ann AND ben,
+//                  because cat uses both: the two lines are the list of what the Market is built on.
+//
+// The run: Dolly has a lamb (+5 coins), Grey takes the lamb (+3 for the loss, and Polly joins the flock).
+//
+//   Dolly had a lamb
+//   Grey took Dolly's lamb
+//   the shepherd holds 8 coins, the flock is Dolly Molly Polly
+//
+// Without the registry and `need`, each file would carry the words it uses:
+//
+//                          code lines   what it does not write
+//   bundles/Herd.vein          30        $Name, $Health
+//   bundles/Wolves.vein        31        $Name, $Health, #Dead, @Died, #Sheep — and the sheep it hunts
+//   bundles/Market.vein        19        $Purse, #Player, @Died, @Lambed, #Wolf — and how a sheep is made
+//   this file                  33        $Name, $Purse, #Player, @Lambed, @Died, #Sheep, #Dead
+//
+// Each would also need its own copy to AGREE with everybody else's: a second `@Died` with other fields is a second
+// event that nobody hears (note VS0425), a second `$Health` a clash (VS0332).
+
+bundle Valley by you {
+    need "ann.Herd"
+    need "ben.Wolves"
+    need "cat.Market"
+    need "Vein.Console"
+
+    shard Story {
+        tune("The tick the story ends.")
+        var lastTick: int = 4
+        var ticks: int = 0
+
+        run once {
+            let shepherd = spawn()
+            attach $Name to shepherd { text: "the shepherd" }
+            attach $Purse to shepherd { coins: 0 }
+            mark shepherd #Player
+        }
+
+        hear @Lambed as l {
+            target $Name on l.mother as m { do print(m.Name.text + " had a lamb") }
+        }
+
+        hear @Died as d {
+            target $Name on d.killer as k {
+                target $Name on d.who as v { do print(k.Name.text + " took " + v.Name.text) }
+            }
+        }
+
+        each tick {
+            ticks += 1
+            if ticks == lastTick {
+                var flock = ""
+                target $Name #Sheep not #Dead as s { flock = flock + " " + s.Name.text }
+                target $Purse #Player as p { do print("the shepherd holds " + p.Purse.coins + " coins, the flock is" + flock) }
+            }
+        }
+    }
+}

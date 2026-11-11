@@ -24,5 +24,7 @@
        host needs no folder layout and no copy step: the package is the whole dependency. -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\stdlib\**\*.vein" LogicalName="stdlib/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The registry (D36), unpacked beside the stdlib by StdlibCache. -->
+    <EmbeddedResource Include="..\..\vein-registry\*.vein" LogicalName="vein-registry/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

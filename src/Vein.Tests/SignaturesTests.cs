@@ -108,7 +108,7 @@ public class SignaturesTests : IDisposable
         Assert.Equal(new[] { "amount", "currency", "item" }, Names(s.Event(P("kit.Shop.Api"), "Sold").Hit!));
         Assert.Equal(new[] { "amount", "currency", "item" }, Names(s.Builder(P("kit.Shop.Api"), "Receipt").Hit!));
         Assert.Equal(new[] { "count" }, Names(s.Shape(P("kit.Shop.Api"), "Stock").Hit!));
-        Assert.Null(s.Event([], "Sold").Hit);   // …and the bare name does not, without the need
+        NotTheKits(s.Event([], "Sold").Hit);   // …and the bare name does not reach the kit's, without the need
     }
 
     [Fact]
@@ -119,8 +119,8 @@ public class SignaturesTests : IDisposable
         var s = For("need \"kit.Shop\" as S");
 
         Assert.Equal("Sold", s.Event(P("S.Api"), "Sold").Hit!.Name);
-        Assert.Null(s.Event([], "Sold").Hit);
-        Assert.DoesNotContain(s.InScope(SignatureKind.Event), e => e.Name == "Sold");
+        NotTheKits(s.Event([], "Sold").Hit);
+        Assert.DoesNotContain(s.InScope(SignatureKind.Event), e => e.Name == "Sold" && e.OwnerKey.StartsWith("kit."));
     }
 
     [Fact]
@@ -316,4 +316,8 @@ public class SignaturesTests : IDisposable
     {
         "string" or "Mark" => "\"\"", "float" => "0.0", "bool" => "false", _ => "0",
     };
+
+    /// A bare `@Sold` without the kit's need is not the kit's: nothing, or the registry's own word (D36).
+    private static void NotTheKits(Signature? hit) =>
+        Assert.True(hit is null || hit.OwnerKey.StartsWith("Vein.Registry."), $"the bare name reached {hit?.OwnerKey}");
 }

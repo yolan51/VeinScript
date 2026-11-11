@@ -71,6 +71,7 @@ When the interpreter and the compiled runtime must agree, the rule lives in one 
 | values, lists, `~` collections | `Ir/VeinValues.cs`, `Ir/ListOps.cs`, `Ir/Collections.cs`, `Ir/VeinMap.cs` |
 | `weave` (D23) | `Ir/Weave.cs`, `Ir/Weaver.cs` |
 | which units may run on a worker | `Ir/Lanes.cs` (P3/P6 of `docs/MULTITHREADING.md`) |
+| the registry (D36): ambient words, one memory | `vein-registry/Registry.vein`; `Lower.UsedHits`/`RegistryWord`/`IsRegistryCopy`/`CheckRegistryCopies`; `BundleIndex.IsRegistryRoot`; `Vein.Hosting/StdlibCache` unpacks it; converging shared events `Lower.MergedShared`/`EventsFit` (VS0426); the service client `Tooling/RegistryClient` (veinc vocab propose/gate, LSP `vein.proposeToRegistry`); the service is the sibling repo VeinRegistry |
 | the vocabulary, searched and proposed (D32 stage 3) | `Tooling/VocabCatalog.cs` (`veinc vocab`, `Vein.Cli/VocabCommand.cs`); the game bundle is `Vocabulary.GameBundle` |
 | who is near, `on near(who, r)` (D35) | `Ir/PlaceGrid.cs` — fed by `EntityStore.Places` and the compiled `VeinWorld.Places` (set by generated `__Places`) |
 
@@ -80,7 +81,7 @@ Anything else that both runtimes do is written twice; `tools/check-backend.sh` i
 
 ## 3. How to change the language — recipes
 
-**A new diagnostic.** The next free code is **VS0424** (VS0423 is the highest on 2026-11-11;
+**A new diagnostic.** The next free code is **VS0427** (VS0426 is the highest on 2026-11-11;
 `grep -rhoE '"VS0[0-9]{3}"' src/Vein.Compiler | sort -u | tail -1`). Raise it in `Lower` with `_diag.Error` /
 `_diag.Warning` and a message that names the fix. Then: a test, a line in `docs/RULES.md` and/or the decision in
 `docs/SYNTAX-DECISIONS.md`, and a row in `docs/ai/1-LANGUAGE.md` §15 if a writer will meet it. Diagnostics about a

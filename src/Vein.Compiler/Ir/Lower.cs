@@ -385,6 +385,7 @@ public sealed partial class Lower
         CheckMutedMarks();
         CheckShapeConvergence(bundle);
         CheckLookalikeShapes(bundle);
+        CheckRegistryCopies(bundle);
 
         // Marks discovered while lowering become Tag types, deduped BY KIND AS WELL AS NAME.
         //
@@ -437,7 +438,8 @@ public sealed partial class Lower
         CheckCallerVars(module);
         CheckOtherShardsVars(module);
         CheckProjectFiles();
-        var privateMarks = _declaredMarks.Where(m => !_sharedMarks.Contains(m) && !Vocabulary.StandardMarks.Contains(m)).ToList();
+        // A registry mark is the app's one mark too (D36): a bundle's own `mark #Dead` lands on the registry's.
+        var privateMarks = _declaredMarks.Where(m => !_sharedMarks.Contains(m) && !Vocabulary.StandardMarks.Contains(m) && RegistryWord(Index.Marks, m) is null).ToList();
         return HearRounds.ApplyOwn(module with { Orders = _orders, PrivateMarks = privateMarks }, _ownerKey, _diag,
             _projectDir is null ? OrderFile.Empty : OrderFile.Load(_projectDir));
     }
@@ -885,7 +887,7 @@ public sealed partial class Lower
         // A `by Vein` bundle anywhere but the standard library — a stdlib file copied into `bundles/`, or a package
         // claiming to be the stdlib — is VS0377 here too, naming the file, since it is not the file being compiled.
         foreach (var (name, file) in Index.Owners)
-            if (name.StartsWith(ProtectedSource.StdlibAuthor + ".", StringComparison.Ordinal) && !ProtectedSource.IsStandardLibrary(file))
+            if (name.StartsWith(ProtectedSource.StdlibAuthor + ".", StringComparison.Ordinal) && !ProtectedSource.IsVeinOwned(file))
                 _diag.Error("VS0377", ProtectedSource.Reserved($"bundle {name[(ProtectedSource.StdlibAuthor.Length + 1)..]} by {ProtectedSource.StdlibAuthor}")
                     + $" (in {file})", bundle.Span);
 
@@ -941,6 +943,9 @@ public sealed partial class Lower
                 // one by dictionary order, so the same source could report a different bundle run to run.
                 var clashes = Index.Shapes
                     .Where(kv => !kv.Key.StartsWith(ownPrefix, StringComparison.Ordinal)
+                              // The registry's word is said by VS0425, a note (D36): a program declaring `$Health` its
+                              // own way before the registry had one is not wrong — it only does not speak the registry's.
+                              && !kv.Key.StartsWith(Vocabulary.RegistryBundle + ".", StringComparison.Ordinal)
                               && kv.Key.EndsWith("." + s.Name, StringComparison.Ordinal)
                               && !SameFields(mine, kv.Value.Members.OfType<FieldDecl>().ToList()))
                     .OrderBy(kv => kv.Key, StringComparer.Ordinal)
@@ -993,13 +998,13 @@ public sealed partial class Lower
     /// else, and renaming it to say what is the fix either way.
     private void CheckLookalikeShapes(BundleDecl bundle)
     {
-        // The standards: the stdlib's core shapes, and the game vocabulary's shared ones when this project can see
-        // genesis.Core (D32 stage 3) — but not inside genesis.Core itself, which is where they are declared.
+        // The standards: the stdlib's core shapes, and the registry's (D36) — but not inside the registry itself,
+        // which is where they are declared.
         var standards = new Dictionary<string, string>(Vocabulary.CoreShapes, StringComparer.Ordinal);
-        if (!_ownerKey.Equals(Vocabulary.GameBundle, StringComparison.Ordinal))
+        if (!_ownerKey.Equals(Vocabulary.RegistryBundle, StringComparison.Ordinal))
             foreach (var (key, shape) in Index.Shapes)
-                if (key.StartsWith(Vocabulary.GameBundle + ".", StringComparison.Ordinal))
-                    standards.TryAdd(shape.Name, shape.Doc ?? "genesis.Core's");
+                if (key.StartsWith(Vocabulary.RegistryBundle + ".", StringComparison.Ordinal))
+                    standards.TryAdd(shape.Name, shape.Doc ?? "the registry's");
         void Walk(IEnumerable<Decl> members)
         {
             foreach (var m in members)
@@ -1010,12 +1015,158 @@ public sealed partial class Lower
                 _diag.Warning("VS0411",
                     $"'${s.Name}' looks like the standard '${standard}' ({standards[standard]}). " +
                     (core ? $"Hosts, collision and Coop read '${standard}' by name and never see '${s.Name}'. "
-                          : $"Every kit that speaks genesis.Core reads '${standard}' and never sees '${s.Name}'. ") +
+                          : $"Every bundle that uses the registry's word reads '${standard}' and never sees '${s.Name}'. ") +
                     $"Use '${standard}'; if it means something else, name what is different (`veinc vocab` lists the words; docs/VOCABULARY.md).",
                     s.Span);
             }
         }
         Walk(bundle.Members);
+    }
+
+    // ---- D36: the registry ---------------------------------------------------------------------------------
+
+    private bool IsRegistry => _ownerKey.Equals(Vocabulary.RegistryBundle, StringComparison.Ordinal);
+
+    /// The registry's word of that name and kind, from the index (`Vein.Registry.<Domain>.<Name>`); null inside the
+    /// registry itself, or when it has none.
+    private (string Key, T Value)? RegistryWord<T>(IReadOnlyDictionary<string, T> index, string name)
+    {
+        if (IsRegistry) return null;
+        string prefix = Vocabulary.RegistryBundle + ".";
+        foreach (var kv in index)
+            if (kv.Key.StartsWith(prefix, StringComparison.Ordinal) && kv.Key.EndsWith("." + name, StringComparison.Ordinal)
+                && kv.Key.LastIndexOf('.') == kv.Key.Length - name.Length - 1)
+                return (kv.Key, kv.Value);
+        return null;
+    }
+
+    /// Is this event declaration (this bundle's, a needed one's, or a qualified one's) a copy of the registry's word
+    /// whose fields fit? Then it IS the registry's event: the bare key, one channel (D36). The registry's own
+    /// declaration counts too, so every way of naming the word lands on the same key.
+    private bool IsRegistryCopy(string name, EventDecl decl)
+    {
+        string prefix = Vocabulary.RegistryBundle + ".";
+        var reg = Index.Events.FirstOrDefault(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal)
+                                                 && kv.Key.EndsWith("." + name, StringComparison.Ordinal)
+                                                 && kv.Key.LastIndexOf('.') == kv.Key.Length - name.Length - 1).Value;
+        return reg is not null && (ReferenceEquals(reg, decl)
+            || FieldsFit(decl.Members.OfType<FieldDecl>().ToList(), reg.Members.OfType<FieldDecl>().ToList()));
+    }
+
+    /// Do a bundle's own fields fit the registry's — the fields both have agree in type, and every field only one has
+    /// carries a default? The rule events already unify by (AppLinker.UnifyEvent), so such a copy IS the word.
+    private static bool FieldsFit(IReadOnlyList<FieldDecl> mine, IReadOnlyList<FieldDecl> registry)
+    {
+        foreach (var f in mine)
+        {
+            var other = registry.FirstOrDefault(r => r.Name == f.Name);
+            if (other is null) { if (f.Default is null) return false; continue; }
+            if (!string.Equals(f.Type?.Name, other.Type?.Name, StringComparison.Ordinal)) return false;
+        }
+        return registry.Where(r => mine.All(m => m.Name != r.Name)).All(r => r.Default is not null);
+    }
+
+    private readonly Dictionary<string, bool> _mergedShared = new(StringComparer.Ordinal);
+
+    /// D36, converging: two or more bundles each SHARE an event of one name, and every two of them fit — the same type
+    /// and default where both have a field, a default on a field only one has (AppLinker.UnifyEvent's rule). Then they
+    /// are ONE event, the bare key a registry word has: developers who made `@Healed` the same afternoon meet on it
+    /// before the registry does. Fields that do not fit keep each bundle its own (samples/bundle_collisions), said by
+    /// VS0426. A name the registry has is the registry's (IsRegistryCopy); a name one bundle alone shares keeps its
+    /// owned key, so no program's keys move until a second bundle shares the word.
+    private bool MergedShared(string name)
+    {
+        if (_mergedShared.TryGetValue(name, out var known)) return known;
+        var group = SharedEventsNamed(name);
+        bool merged = !Index.Events.Keys.Any(k => k.StartsWith(Vocabulary.RegistryBundle + ".", StringComparison.Ordinal) && k.EndsWith("." + name, StringComparison.Ordinal))
+            && group.Select(g => g.Owner).Distinct().Count() >= 2
+            && group.All(a => group.All(b => ReferenceEquals(a.Decl, b.Decl) || EventsFit(a.Decl, b.Decl)));
+        return _mergedShared[name] = merged;
+    }
+
+    /// Every shared event of this name, by owner (`author.Bundle`) — this bundle's own too, when its file is not on the
+    /// search path. The stdlib's are bare already and are left out.
+    private List<(string Owner, EventDecl Decl)> SharedEventsNamed(string name)
+    {
+        var group = Index.Events
+            .Where(kv => kv.Key.EndsWith("." + name, StringComparison.Ordinal) && !kv.Key.StartsWith("Vein.", StringComparison.Ordinal))
+            .Select(kv => (Owner: string.Join(".", kv.Key.Split('.').Take(2)), Decl: kv.Value))
+            .ToList();
+        if (_events.TryGetValue(name, out var own) && own.Shared && !_ownerKey.StartsWith("Vein.", StringComparison.Ordinal)
+            && group.All(g => g.Owner != _ownerKey))
+            group.Add((_ownerKey, own));
+        return group;
+    }
+
+    /// Two event declarations that link as one (AppLinker.UnifyEvent): the fields both have agree in type and default,
+    /// and a field only one has carries a default.
+    private static bool EventsFit(EventDecl a, EventDecl b)
+    {
+        var x = a.Members.OfType<FieldDecl>().ToList();
+        var y = b.Members.OfType<FieldDecl>().ToList();
+        if (!FieldsFit(x, y) || !FieldsFit(y, x)) return false;
+        foreach (var f in x)
+            if (y.FirstOrDefault(g => g.Name == f.Name) is { } g && !SameDefault(f.Default, g.Default)) return false;
+        return true;
+
+        static bool SameDefault(Expr? p, Expr? q) =>
+            p is null ? q is null
+            : q is not null && (ReferenceEquals(p, q) || p is LiteralExpr l && q is LiteralExpr m && Equals(l.Value, m.Value));
+    }
+
+    /// A bundle's own declaration of a registry word (D36): it lands on the registry's — a shape unifies by name, a mark
+    /// is the registry's one mark, an event whose fields fit takes the registry's bare key — so it is said as a NOTE:
+    /// VS0424 "remove yours", or VS0425 "yours differs" when the fields do not fit (then a shape clashes (VS0332) in an
+    /// app with a bundle that uses the registry's, and an event stays the bundle's own). A note, not a warning: a word
+    /// a program declared before the registry had it is not a mistake (the owner, 2026-11-11).
+    private void CheckRegistryCopies(BundleDecl bundle)
+    {
+        // Not the registry, and not the stdlib: the registry copies the stdlib's core words, never the reverse.
+        if (IsRegistry || _ownerKey.StartsWith("Vein.", StringComparison.Ordinal)) return;
+        void Walk(IEnumerable<Decl> members)
+        {
+            foreach (var m in members)
+            {
+                switch (m)
+                {
+                    case PublicatorDecl p: Walk(p.Members); break;
+                    case ShapeDecl s when RegistryWord(Index.Shapes, s.Name) is { } word:
+                        Note(s.Span, "$" + s.Name, word.Key, word.Value.Doc,
+                            FieldsFit(s.Members.OfType<FieldDecl>().ToList(), word.Value.Members.OfType<FieldDecl>().ToList()), "shape");
+                        break;
+                    // A standard mark (`#Gameplay`) was always one mark, declared freely by every bundle (D32): no note.
+                    case MarkDecl k when !Vocabulary.StandardMarks.Contains(k.Name) && RegistryWord(Index.Marks, k.Name) is { } word:
+                        Note(k.Span, "#" + k.Name, word.Key, word.Value.Doc, true, "mark");
+                        break;
+                    case EventDecl e when RegistryWord(Index.Events, e.Name) is { } word:
+                        Note(e.Span, "@" + e.Name, word.Key, word.Value.Doc,
+                            FieldsFit(e.Members.OfType<FieldDecl>().ToList(), word.Value.Members.OfType<FieldDecl>().ToList()), "event");
+                        break;
+                    // Another bundle shares an event of this name, with fields that do not fit: the two stay apart.
+                    case EventDecl e when e.Shared && !MergedShared(e.Name)
+                                          && SharedEventsNamed(e.Name).FirstOrDefault(g => g.Owner != _ownerKey) is { Owner: not null } other:
+                        _diag.Info("VS0426", $"@{e.Name} is shared by {other.Owner} too, with fields that do not fit yours, so the " +
+                            "two stay apart: a bundle hearing theirs never hears yours. If they mean the same thing, agree on the " +
+                            $"fields (a field only one has needs a default) and they become one event — or ask the registry for it " +
+                            $"(`veinc vocab propose '@{e.Name}' …`).", e.Span);
+                        break;
+                }
+            }
+        }
+        Walk(bundle.Members);
+
+        void Note(SourceSpan at, string word, string key, string? meaning, bool fits, string kind)
+        {
+            string what = meaning is { Length: > 0 } ? $" ({meaning})" : "";
+            if (fits)
+                _diag.Info("VS0424", $"{word} is a registry word{what}: every bundle can use it with no declaration. Remove " +
+                    $"yours — it already is the registry's, the same {kind} every other bundle that names {word} uses.", at);
+            else
+                _diag.Info("VS0425", $"{word} is a registry word{what}, and yours has other fields, so it is not the registry's " +
+                    (kind == "event" ? "event: it stays your own, and bundles hearing the registry's never hear yours. "
+                                     : "shape: in an app with a bundle that uses the registry's, the two clash (VS0332). ") +
+                    $"Use the registry's fields, or give yours another name (`veinc vocab {word[1..]}`).", at);
+        }
     }
 
     /// `*you.Bank.Talk.#Frozen` must name a mark that bundle SHARES — the path is the author saying whose
@@ -1059,11 +1210,11 @@ public sealed partial class Lower
 
     /// VS0354: `mute #M` where nothing in this bundle could ever carry #M — a misspelt group mutes nothing
     /// and says nothing. In an app the carriers may live in another bundle; declaring `mark #M` here says
-    /// so, and silences this.
+    /// so, and silences this. A registry mark (`#Daytime`, D36) is every bundle's: its carriers are anywhere.
     private void CheckMutedMarks()
     {
         foreach (var (mark, span) in _mutedMarkUses)
-            if (!_shardMarks.Contains(mark) && !_declaredMarks.Contains(mark))
+            if (!_shardMarks.Contains(mark) && !_declaredMarks.Contains(mark) && RegistryWord(Index.Marks, mark) is null)
             {
                 string hint = Nearest(mark, _shardMarks) is { } near ? $" Did you mean #{near}?" : "";
                 _diag.Warning("VS0354",
@@ -1655,16 +1806,19 @@ public sealed partial class Lower
     private List<(string Key, T Value)> UsedHits<T>(IReadOnlyDictionary<string, T> index, string name)
     {
         var hits = new List<(string Key, T Value)>();
-        if (_needed.Count == 0) return hits;
-        foreach (var kv in index)
-        {
-            var parts = kv.Key.Split('.');
-            if (parts.Length < 3 || !string.Equals(parts[^1], name, StringComparison.Ordinal)) continue;
-            // AUTHOR AND BUNDLE, not the bundle segment alone. Matching on `parts[1]` was how one
-            // author's `Combat` and another's became indistinguishable — both hit, and the ambiguity
-            // warning then resolved the reference to nothing.
-            if (_needed.Contains(parts[0] + "." + parts[1], StringComparer.Ordinal)) hits.Add((kv.Key, kv.Value));
-        }
+        if (_needed.Count > 0)
+            foreach (var kv in index)
+            {
+                var parts = kv.Key.Split('.');
+                if (parts.Length < 3 || !string.Equals(parts[^1], name, StringComparison.Ordinal)) continue;
+                // AUTHOR AND BUNDLE, not the bundle segment alone. Matching on `parts[1]` was how one
+                // author's `Combat` and another's became indistinguishable — both hit, and the ambiguity
+                // warning then resolved the reference to nothing.
+                if (_needed.Contains(parts[0] + "." + parts[1], StringComparer.Ordinal)) hits.Add((kv.Key, kv.Value));
+            }
+        // THE REGISTRY, LAST (D36): a word nothing declared or needed answers is the registry's, with no `need` — so a
+        // bundle that writes `$Health` or `@Died` speaks with every other that does. Last, so a `need` still chooses.
+        if (hits.Count == 0 && RegistryWord(index, name) is { } word) hits.Add(word);
         return hits;
     }
 
@@ -2170,7 +2324,12 @@ public sealed partial class Lower
                              ? string.Join(".", only.Key.Split('.').Take(2))
                          : path.Count >= 2 ? path[0] + "." + path[1]
                          : path[0];
-            return owner.StartsWith("Vein.", StringComparison.Ordinal) ? name : owner + "." + name;
+            if (owner.StartsWith("Vein.", StringComparison.Ordinal)) return name;
+            // D36: that bundle's event is a copy of the registry's, so it is the registry's — the key its emitter uses.
+            var declared = Index.Events.FirstOrDefault(kv => kv.Key.StartsWith(owner + ".", StringComparison.Ordinal)
+                                                          && kv.Key.EndsWith("." + name, StringComparison.Ordinal)).Value;
+            // And a shared event other bundles share too, fitting, is the one they all share (MergedShared).
+            return declared is not null && (IsRegistryCopy(name, declared) || MergedShared(name)) ? name : owner + "." + name;
         }
 
         // Bare: mine if I declare it, else whatever a `need` widened it to (RULES 18).
@@ -2178,9 +2337,13 @@ public sealed partial class Lower
         // THE STDLIB TEST APPLIES TO MY OWN EVENTS TOO. `stdlib/Diagnostics.vein` emits its own
         // `@DiagnosticRaised`, and `Interp` raises that event itself when a shard faults — qualify
         // the library's own emit and the language's `catch` stops catching.
-        if (_events.ContainsKey(name)) return Mine(name);
+        // D36: a bundle's own copy of a registry event, with fields that fit, IS the registry's — the bare key, one
+        // channel with every bundle that names it. A copy that does not fit stays the bundle's own (VS0425 says so).
+        // So is a shared event another bundle shares with fields that fit (MergedShared).
+        if (_events.TryGetValue(name, out var own)) return IsRegistryCopy(name, own) || (own.Shared && MergedShared(name)) ? name : Mine(name);
 
-        var (key, _) = ResolveEventOwned(path, name);
+        var (key, needed) = ResolveEventOwned(path, name);
+        if (needed is not null && (IsRegistryCopy(name, needed) || MergedShared(name))) return name;   // a needed bundle's copy, the same
 
         // UNKNOWN OWNER MEANS BARE, not "mine". An event this bundle neither declares nor can resolve
         // is one the RUNTIME raises — `@DiagnosticRaised` when a shard faults, `@Ticked`, `@Spawned`,
@@ -3464,7 +3627,9 @@ public sealed partial class Lower
             if (kv.Key.StartsWith(bundlePrefix, StringComparison.Ordinal) &&
                 kv.Key.EndsWith("." + name, StringComparison.Ordinal))
                 return (kv.Key, kv.Value.Members.OfType<FieldDecl>().ToList());
-        return null;
+        // The owner's builder names a registry word it never declared (`builder Sheep { $Name $Health … }`, D36): the
+        // bundle bringing it reads the registry's, as the owner did.
+        return RegistryWord(Index.Shapes, name) is { } word ? (word.Key, word.Value.Members.OfType<FieldDecl>().ToList()) : null;
     }
 
     /// `bring Unit(10, 6)` where `Unit` is an identity template — a builder carrying a `mark` member.

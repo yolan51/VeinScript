@@ -1,0 +1,42 @@
+//   A bundle of samples/three_devs/three_devs.vein — run that.
+//
+// DEV 1, ann: the flock.
+//   I wrote:  #Sheep, @Lambed, the Sheep builder, the Pasture.
+//   I use:    $Name, $Health (the VeinScript registry) — not declared here, not needed.
+
+bundle Herd by ann {
+
+    publicator Flock {
+        shared("A sheep of the valley's flock.")
+        mark #Sheep
+
+        shared("A ewe had a lamb.")
+        event @Lambed { mother: Entity, lamb: Entity }
+
+        shared("A sheep: its name and its health.")
+        builder Sheep { $Name $Health   mark #Sheep }
+    }
+
+    shard Pasture {
+        tune("The tick Dolly has her lamb.")
+        var lambAt: int = 2
+        var ticks: int = 0
+
+        run once {
+            bring Sheep("Dolly", 10.0, 10.0)
+            bring Sheep("Molly", 10.0, 10.0)
+        }
+
+        each tick {
+            ticks += 1
+            if ticks == lambAt {
+                target $Name #Sheep as ewe {
+                    if ewe.Name.text == "Dolly" {
+                        bring Sheep("Dolly's lamb", 4.0, 4.0) as lamb
+                        emit @Lambed { mother: ewe, lamb: lamb }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -41,6 +41,15 @@ public static class DiagnosticGuide
         new("VS0411", "The other half of VS0220: the same thing under another name. `$Position2d` is a new component nothing reads — hosts, collision and Coop look for `$Position` — so the identity silently does not draw, move or sync. Fires only for a standard name plus copy words (`My`, `Data`, `Component`, `2d`, `3D` …), so `$Player` and `$PoolSize` are left alone. A warning: rename it to say what is different if it truly is.",
             "docs/VOCABULARY.md — lookalike names"),
 
+        new("VS0424", "A note, not a warning (D36). The registry (vein-registry/Registry.vein) already has this word, and yours fits it: a shape unifies with it by name, a mark is its one mark, an event with fitting fields takes its bare key. So your declaration changes nothing — remove it, and the word still works, from the registry, as it does in every other bundle.",
+            "docs/SYNTAX-DECISIONS.md — D36, the registry"),
+
+        new("VS0425", "A note, not a warning (D36). The registry has a word of this name with other fields. Yours stays yours: an event stays your bundle's own (bundles hearing the registry's never hear it), and a shape will clash (VS0332) in any app that also links a bundle using the registry's. Use the registry's fields, or name yours for what is different.",
+            "docs/SYNTAX-DECISIONS.md — D36, the registry"),
+
+        new("VS0426", "A note (D36, converging). Two bundles that each SHARE an event of one name, with fields that fit (the same type and default where both have a field, a default on a field only one has), are one event — the bare key, so each hears the other's emits. Yours and another bundle's do not fit, so they stay two events that share a word (samples/bundle_collisions). If they mean the same thing, make the fields fit; if many bundles need it, propose it to the registry.",
+            "docs/SYNTAX-DECISIONS.md — D36, the registry"),
+
         new("VS0422", "A bare `hear @E` resolves @E through the bundle's own declarations and its `need`s. When neither has it, the hear listens on the bare name — the runtime's own events (`@Ticked`) arrive that way — while a bundle that DECLARES @E emits it under its own name, so the two never meet and the hear never runs. A warning, because a capability bundle hears its principal's events by name and those meet at the link.",
             "docs/ai/1-LANGUAGE.md §2, row 25"),
 

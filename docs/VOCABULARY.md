@@ -1,5 +1,8 @@
 # The shared vocabulary — standard shapes and marks
 
+**Since D36 (2026-11-11) the words live in the REGISTRY, `vein-registry/Registry.vein`:** every bundle uses them with no
+declaration and no `need`, one memory each. The tables below are its history; `veinc vocab` is the current list.
+
 **Status:** direction adopted 2026-11-01 (SYNTAX-DECISIONS **D32**). The core layer below EXISTS in the stdlib today;
 the standard-mark list is what the linker keeps as one mark since stage 2 (2026-11-07). **Stage 3 (2026-11-11): the
 game layer is genesis.Core** (VeinGenesis `kits/core/Core`), which twenty kits and VeinWagon already speak; the table

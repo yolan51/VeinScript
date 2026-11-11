@@ -1,0 +1,31 @@
+//   A bundle of samples/three_devs/three_devs.vein — run that.
+//
+// DEV 3, cat: the market.
+//   I wrote:  the Stall.
+//   I use:    @Lambed and the Sheep builder (ann's Herd), #Wolf (ben's Wolves),
+//             $Purse, #Player, @Died (the VeinScript registry).
+//   I never say how a sheep is made, how a wolf hunts or what a death carries: ann and ben did.
+
+bundle Market by cat {
+    need "ann.Herd"
+    need "ben.Wolves"
+
+    shard Stall {
+        tune("Coins a lamb brings the shepherd.")
+        var lambPrice: int = 5
+        tune("Coins the valley pays for a sheep a wolf took.")
+        var loss: int = 3
+
+        hear @Lambed as l {
+            target $Purse #Player as p { p.Purse.coins += lambPrice }
+        }
+
+        // A wolf's kill is paid for, and the flock restocked — with ann's builder.
+        hear @Died as d {
+            if d.killer carries #Wolf {
+                target $Purse #Player as p { p.Purse.coins += loss }
+                bring Sheep("Polly", 10.0, 10.0)
+            }
+        }
+    }
+}

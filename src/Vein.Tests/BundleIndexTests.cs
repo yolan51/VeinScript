@@ -287,7 +287,7 @@ public class BundleIndexTests : IDisposable
         string dir = AppWithInstalledBundle("acme.Tags.vein", AcmeTags);
 
         var sym = Assert.Single(BundleIndex.For(dir).Symbols,
-            s => s.Kind == SymbolKind.Mark && s.Name == "Enemy");
+            s => s.Kind == SymbolKind.Mark && s.Name == "Enemy" && s.Author == "acme");   // the registry has its own #Enemy (D36)
         Assert.Equal("*acme.Tags.Api.#Enemy", sym.QualifiedName);
     }
 

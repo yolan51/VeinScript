@@ -97,6 +97,11 @@ public sealed class BundleIndex
     public static bool IsStdlibRoot(string root) =>
         string.Equals(Path.GetFileName(root.TrimEnd('\\', '/')), "stdlib", StringComparison.OrdinalIgnoreCase);
 
+    /// The registry (D36): the folder `vein-registry` beside the stdlib, found the same way. Vocabulary, like the
+    /// stdlib: never installed, never linked as a bundle, its declarations inlined where code names them.
+    public static bool IsRegistryRoot(string root) =>
+        string.Equals(Path.GetFileName(root.TrimEnd('\\', '/')), Ir.Vocabulary.RegistryFolder, StringComparison.OrdinalIgnoreCase);
+
     /// The marker a library root carries (VeinLibraries writes it when it unpacks a package): installed
     /// bundles, but not this project's `bundles/`.
     public const string LibraryMarker = ".vein-library";
@@ -146,7 +151,7 @@ public sealed class BundleIndex
             symbols.AddRange(folder.Symbols);
             unshared.UnionWith(folder.Unshared);
 
-            bool stdlib = IsStdlibRoot(root);
+            bool stdlib = IsStdlibRoot(root) || IsRegistryRoot(root);   // the registry is vocabulary, as the stdlib is
             bool ownRoot = IsOwnRoot(root);
             // A LIBRARY is installed (linked, locked) but is not the project's own `bundles/`: the lock never
             // lives beside it — see SignatureLock.PathFor. Nor beside one of the project's own bundle folders.
@@ -208,6 +213,9 @@ public sealed class BundleIndex
         string? seed = startDir ?? BundleSearch.Current;
 
         if (LocateNamed(seed, "stdlib") is { } std) roots.Add(std);
+        // The registry right after it (D36): its words are every bundle's, so nothing a project ships can shadow them.
+        if (LocateNamed(seed, Ir.Vocabulary.RegistryFolder) is { } registry && !roots.Contains(registry, StringComparer.OrdinalIgnoreCase))
+            roots.Add(registry);
         if (LocateNamed(seed, "bundles") is { } bundles && !roots.Contains(bundles, StringComparer.OrdinalIgnoreCase))
             roots.Add(bundles);
         foreach (string folder in OwnFolders(seed))

@@ -820,6 +820,9 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0417 / VS0418 | a `vein.order` line that orders nothing / a group outside 1–10, or on a `settled` hear |
 | VS0419 | a `vein.marks` line that marks nothing (malformed, or a shard its bundle does not have) |
 | VS0420 | `*you.Bank.Talk.#Frozen` names no shared mark — misspelt, or the bundle keeps it private (no `shared("…")`) |
+| VS0424 | note: your own copy of a registry word — remove it, the registry has it (D36) |
+| VS0425 | note: your word has the registry's name but other fields — it stays yours (D36) |
+| VS0426 | note: another bundle shares an event of this name with fields that do not fit yours — the two stay apart (D36) |
 | VS0421 | `near(…)` anywhere but `target … on near(who, r)`, or `on near` with other than two arguments (D35) |
 | VS0422 | `hear @E` of a shared event declared in a bundle this one does not `need`: it never runs — add the `need` |
 | VS0423 | an event field `source: Entity` or `origin: Entity`: the envelope's, so hosts drop it — name it `what`, `item`… |
@@ -1027,20 +1030,31 @@ target $Position #Guard as g {
 - A ground game (x and z) keeps its own exact check inside the loop and asks a little more, so a body mid-jump is
   still in: `on near(f, aggro + 3.0)` then `if distance(…) <= aggro`.
 
-### 17.10 Search the vocabulary before you make a word (D32 stage 3, 2026-11-11)
+### 17.10 The registry: words you never declare (D36, 2026-11-11; search and propose, D32 stage 3)
 
 ```
 veinc vocab movement        $Motion, $Speed, #Moving … with meaning, fields and who declares each
 veinc vocab propose '$Stamina' "Points a runner spends to sprint." "points: float = 100.0"
+veinc vocab gate kits/      before publishing: every shared word is the registry's or asked for
 ```
 
-- A shape's bare name is its identity across every bundle that links: a game that uses genesis.Core's `$Health` speaks
-  with every kit that does. **genesis.Core is the game vocabulary**; the stdlib holds the core one (`$Position`,
-  `$Name`, `$Owner`, the standard marks).
+- **The registry's words need no declaration and no `need`:** `$Health $Mana $Team $Speed $Item $Price $Purse $Level
+  $Motion $Position $Name $Owner`, `#Dead #Player #Enemy #Moving`, `@Died @Used @Sold @Refused @Earned @Arrived` … (all in
+  `vein-registry/Registry.vein`). Write `attach $Health to e { hp: 5.0 }` or `hear @Died as d` in any bundle. Every
+  bundle that names one reads the same data, marks the same state, hears the same event.
+- Declare only what is yours. Your own copy of a registry word fits and lands on it (note VS0424: remove it); one with
+  other fields stays yours (note VS0425).
+- **samples/three_devs/** is the picture: three developers, three bundles, each file only what its author made — the
+  registry's words undeclared, the others' shared words by one `need` each, ann's builder brought by cat (`bring
+  Sheep(…)`), ben's wolves hunting sheep ben never spawns.
 - `veinc vocab [words]` lists every shared shape, mark and event a project reaches; a search matches names, meanings and
   fields by stem. Search before you declare a shape.
 - `$MyHealth`, `$Health2`, `$HealthData` are VS0411: a copy of a vocabulary word that no kit reads.
-- A word nobody has: `veinc vocab propose` writes the ask (`vocabulary/proposals/<Name>.md` in VeinGenesis) with the
-  nearest words; say why none of them does. Do not invent a `contract` keyword or a registry: `shared("…")` IS the
-  contract.
+- A word nobody has: `veinc vocab propose` asks the Registry service when `VEIN_REGISTRY` names it (Desktop/VeinRegistry;
+  key in `VEIN_REGISTRY_KEY`), else writes `vein-registry/proposals/<Name>.md`, with the nearest words; say why none of
+  them does. A name already asked for counts as support. Do not invent a `contract` keyword.
+- Two bundles that each SHARE `@Healed` with fields that fit (same type and default where both have a field, a default
+  on a field only one has) are one event: each hears the other's. Fields that do not fit stay apart (note VS0426).
+- Publishing a library: `veinc vocab gate <dir>` blocks a shared word neither in the registry nor asked for
+  (`--propose` asks for each); other fields than the registry's word are a warning only.
 - A shape grows by fields at the END, each with a default; then a bundle built against the old one still links.

@@ -194,6 +194,16 @@ public sealed class Signatures
             if (local.Contains(parts[^1])) continue;
             if (Resolve(_primary, kind, parts[..^1], parts[^1]) is { } sig) list.Add(sig);
         }
+
+        // THE REGISTRY (D36): its words are in scope for every unit with no `need` — last, so a word declared or needed
+        // under that name answers first, as `Lower.UsedHits` resolves it.
+        var named = new HashSet<string>(list.Select(s => s.Name), StringComparer.Ordinal);
+        foreach (var key in keys.Where(k => k.StartsWith(Ir.Vocabulary.RegistryBundle + ".", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
+        {
+            var parts = key.Split('.');
+            if (parts.Length < 3 || !named.Add(parts[^1])) continue;
+            if (Resolve(_primary, kind, parts[..^1], parts[^1]) is { } sig) list.Add(sig);
+        }
         return list;
     }
 

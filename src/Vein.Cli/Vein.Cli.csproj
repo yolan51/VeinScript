@@ -28,6 +28,8 @@
        found first, by walking up from the program. -->
   <ItemGroup>
     <None Include="..\..\stdlib\**\*.vein" Link="stdlib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The registry (D36) beside it, found the same way: the words every bundle uses with no declaration. -->
+    <None Include="..\..\vein-registry\*.vein" Link="vein-registry\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- `veinc build` of a desktop program (one that needs Vein.Desktop) compiles THE Workbench's window drawer into
        the exe — carried as source, not referenced, so veinc itself never loads Avalonia, and the Workbench's ▶

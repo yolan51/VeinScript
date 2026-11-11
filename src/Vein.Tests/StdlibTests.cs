@@ -74,7 +74,8 @@ public class StdlibTests
         var diag = new DiagnosticBag();
         var model = ProjectLoader.Load(StdFile("Vein.app.vein"), diag);
         Assert.False(diag.HasErrors);
-        var byKind = model.Symbols.GroupBy(s => s.Kind).ToDictionary(g => g.Key, g => g.Count());
+        // The stdlib's own: the registry beside it (D36) is counted by itself.
+        var byKind = model.Symbols.Where(s => s.Bundle != "Registry").GroupBy(s => s.Kind).ToDictionary(g => g.Key, g => g.Count());
         // Sanity bounds, not exact counts: the point is that the shared API is non-trivial and that no
         // shard ever reaches it. Both ceilings have headroom on purpose. Vein.WebTheme is a whole domain
         // expressed AS builders — a palette or a component is one `css =` field — and Vein.Web's elements

@@ -34,26 +34,29 @@ internal static class StdlibCache
         string build = asm.ManifestModule.ModuleVersionId.ToString("N");
         string root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeinHosting", version, build);
-        string stdlib = Path.Combine(root, "stdlib");
-
-        foreach (string name in asm.GetManifestResourceNames().Where(n => n.StartsWith("stdlib/", StringComparison.Ordinal)))
+        // The stdlib, and the registry beside it (D36): both found by folder name from `root`.
+        foreach (string folder in new[] { "stdlib", Vein.Compiler.Ir.Vocabulary.RegistryFolder })
         {
-            // Written every time, not only when missing: a local build reuses its version number, and a
-            // stale copy of a stdlib file is exactly the bug this cache must never cause.
-            string target = Path.Combine(stdlib, name["stdlib/".Length..].Replace('\\', '/'));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            using var source = asm.GetManifestResourceStream(name)!;
-            using var reader = new StreamReader(source);
-            string text = reader.ReadToEnd();
-            if (!File.Exists(target) || File.ReadAllText(target) != text)
+            string dir = Path.Combine(root, folder);
+            foreach (string name in asm.GetManifestResourceNames().Where(n => n.StartsWith(folder + "/", StringComparison.Ordinal)))
             {
-                Vein.Compiler.Project.ProtectedSource.Unlock(target);   // the copy is read-only: this tool may refresh it
-                File.WriteAllText(target, text);
+                // Written every time, not only when missing: a local build reuses its version number, and a
+                // stale copy of a stdlib file is exactly the bug this cache must never cause.
+                string target = Path.Combine(dir, name[(folder.Length + 1)..].Replace('\\', '/'));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                using var source = asm.GetManifestResourceStream(name)!;
+                using var reader = new StreamReader(source);
+                string text = reader.ReadToEnd();
+                if (!File.Exists(target) || File.ReadAllText(target) != text)
+                {
+                    Vein.Compiler.Project.ProtectedSource.Unlock(target);   // the copy is read-only: this tool may refresh it
+                    File.WriteAllText(target, text);
+                }
             }
-        }
 
-        // Read-only on disk: a copy of the standard library is read, never edited (ProtectedSource).
-        Vein.Compiler.Project.ProtectedSource.Lock(stdlib);
+            // Read-only on disk: a copy of the standard library (or the registry) is read, never edited (ProtectedSource).
+            Vein.Compiler.Project.ProtectedSource.Lock(dir);
+        }
         return root;
     }
 }

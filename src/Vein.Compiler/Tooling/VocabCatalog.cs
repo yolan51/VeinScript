@@ -141,8 +141,8 @@ public static class VocabCatalog
         return parts.Length >= 2 ? parts[0] + "." + parts[1] : key;
     }
 
-    private static string FieldText(FieldDecl f) =>
-        f.Name + ": " + (f.Type?.Name ?? "?") + (f.Fold is { } fold ? " folds " + fold : "");
+    // With its default when it is a literal: a field only one bundle has needs one (D32 rule 3), so it is part of the word.
+    private static string FieldText(FieldDecl f) => RegistryClient.Field(f);
 
     /// Lower-case words of a name or a sentence: `MaxLevel` → max, level; "World units per second" → world, units…
     private static IEnumerable<string> Words(string text) =>
