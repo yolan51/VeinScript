@@ -41,6 +41,12 @@ public static class DiagnosticGuide
         new("VS0411", "The other half of VS0220: the same thing under another name. `$Position2d` is a new component nothing reads — hosts, collision and Coop look for `$Position` — so the identity silently does not draw, move or sync. Fires only for a standard name plus copy words (`My`, `Data`, `Component`, `2d`, `3D` …), so `$Player` and `$PoolSize` are left alone. A warning: rename it to say what is different if it truly is.",
             "docs/VOCABULARY.md — lookalike names"),
 
+        new("VS0422", "A bare `hear @E` resolves @E through the bundle's own declarations and its `need`s. When neither has it, the hear listens on the bare name — the runtime's own events (`@Ticked`) arrive that way — while a bundle that DECLARES @E emits it under its own name, so the two never meet and the hear never runs. A warning, because a capability bundle hears its principal's events by name and those meet at the link.",
+            "docs/ai/1-LANGUAGE.md §2, row 25"),
+
+        new("VS0423", "Every event carries an envelope: `source` and `origin` (who emitted it, and from where) and `from` (provenance). A field the event declares under one of those names, as an Entity, takes the envelope's place; the interpreter keeps it, but a host reading the event (VeinGame.EventsOf, VeinWagon's answers) takes it for the envelope and drops it — so the kit's own tests pass and the API loses the field.",
+            "docs/ai/3-DECISIONS.md §4"),
+
         new("VS0421", "`near` is a place, and only `on` takes one (D35): `target $Shape on near(who, r) as x` walks every identity within r of who, from a grid both runtimes keep. Anywhere else there is nothing to call — `near` is not a function that answers a list to count or keep, so a local or `fn` of that name stays the program's own.",
             "docs/ai/1-LANGUAGE.md §17.9 — who is near"),
 

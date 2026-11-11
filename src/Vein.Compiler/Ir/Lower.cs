@@ -2233,6 +2233,14 @@ public sealed partial class Lower
     {
         UseTypes(e.Members);
         foreach (var m in e.Members.OfType<FieldDecl>()) CheckMoneyFloat("@" + e.Name + "." + m.Name, m.Name, m.Type, m.Default, m.Span);
+        // VS0423: every event carries `origin` and `source` as its envelope (AddPayloadTail). A field the event declares
+        // under one of those names takes the envelope's place: the interpreter keeps it, but a host reading the event
+        // (VeinGame.EventsOf, VeinWagon's answers) takes it for the envelope and drops it — items.Loot's `source` did.
+        // Only an Entity: that is what the envelope's are (Interp.IsTail), so a `source: string` (a sound, a model) is the
+        // event's own and reaches a host whole.
+        foreach (var m in e.Members.OfType<FieldDecl>().Where(f => f.Name is "origin" or "source" && f.Type?.Name == "Entity"))
+            _diag.Warning("VS0423", $"`@{e.Name}.{m.Name}`: every event already carries `{m.Name}` (who emitted it, and from where), " +
+                $"so a host takes this field for that and drops it. Name it for what it is: `what`, `item`, `giver`…", m.Span);
         // A field's fold is written on the event's own field; an included shape's field takes its type's default.
         var declared = e.Members.OfType<FieldDecl>().Where(f => f.Fold is not null).GroupBy(f => f.Name).ToDictionary(g => g.Key, g => g.First());
         var fields = OneFieldPerName(e, ExpandMembers(e.Members))
@@ -2891,6 +2899,23 @@ public sealed partial class Lower
             _diag.Warning("VS0363", $"`@{hb.Event}` is declared in {privateKey[..privateKey.LastIndexOf('.')]} but not shared, so this " +
                 "`hear` never runs. In that bundle, put a `shared(\"…\")` line right above it — each one shares only the " +
                 "declaration after it.", hb.Span);
+        // The other silent case (VS0422): a SHARED event of that name exists, in a bundle this one does not `need`. The
+        // hear cannot resolve it, so it listens on the bare name while the declaring bundle emits its own owned one,
+        // and the two never meet — `hear @Blow` beside a linked `you.Blows` heard nothing. A warning: a capability
+        // bundle hears its principal's events by name, and those meet at the link.
+        else if (hb.EventPath.Count == 0 && !_events.ContainsKey(hb.Event) && !_importedEvents.ContainsKey(hb.Event)
+                 && EventKey(hb.EventPath, hb.Event) == hb.Event && !Interp.HostEvents.Contains(hb.Event)
+                 && !Interp.RuntimeEvents.Contains(hb.Event))
+        {
+            var owners = Index.Events.Keys
+                .Where(k => k.EndsWith("." + hb.Event, StringComparison.Ordinal) && !k.StartsWith("Vein.", StringComparison.Ordinal))
+                .Select(k => { var p = k.Split('.'); return p.Length >= 2 ? p[0] + "." + p[1] : k; })
+                .Distinct().OrderBy(o => o, StringComparer.Ordinal).ToList();
+            if (owners.Count > 0)
+                _diag.Warning("VS0422", $"`@{hb.Event}` is declared in {string.Join(" and ", owners)}, which this bundle does not " +
+                    $"`need`, so this `hear` never runs: it listens for a `@{hb.Event}` nobody sends. Add `need \"{owners[0]}\"`" +
+                    (owners.Count > 1 ? " (or the one you mean)" : "") + ".", hb.Span);
+        }
         // A TRANSPORT event is carried out by the runtime and never reaches a `hear` (VS0362): `@Print` is
         // written, `@Send` goes over the bus, `@Response` answers the request. Declaring and emitting one is how a
         // program uses them; hearing one does nothing, silently — a mailbox made of `event @Send` heard none of

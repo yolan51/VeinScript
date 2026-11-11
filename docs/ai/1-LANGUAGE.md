@@ -84,7 +84,7 @@ Added since (see §17 for the features behind them):
 | 22 | `return` inside an `SF` or a `hear` to stop early or hand back a value | an SF never returns (VS0105 on a return type) and the owner wants no `return` in an SF or `hear` at all: `emit @NextStep { … }` and handle the rest in its own `hear` |
 | 23 | `target $Bandit as b` where `#Bandit` is a mark | `target $Brain #Bandit as b` — a `$` must name a shape (VS0414 names the mark you meant) |
 | 24 | a plain `hear @Hit as h` reading the damage AFTER armor and buffs | `hear @Hit settled as h` reads the final payload (read-only). A plain hear reads its own round (§17.3) |
-| 25 | `hear @Blow` in a bundle that does not `need` the bundle declaring `@Blow` | `need "you.Blows"`: a bare hear of an event this bundle cannot see silently never runs (no diagnostic yet) |
+| 25 | `hear @Blow` in a bundle that does not `need` the bundle declaring `@Blow` | `need "you.Blows"`: a bare hear of an event this bundle cannot see never runs (VS0422 says which `need`) |
 | 26 | a field or param named `start`, `by`, `on`, `from`, `to`, `group`-as-keyword | `start by on from to` are keywords; `group N` and `order @E` are keywords only in place, so `var group = 2` is fine |
 | 27 | `shape $Bot { … }` in a `shards/` fragment | shapes go in the bundle's main file (VS0321); fragments hold shards, fns and SFs |
 | 28 | `mark #Ripe` in your bundle, then expecting a game that `need`s you to query `#Ripe` | a mark you do not `shared("…")` is yours alone (D32 stage 2, §17.7): share it in a publicator so other bundles mean the same one |
@@ -821,6 +821,8 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0419 | a `vein.marks` line that marks nothing (malformed, or a shard its bundle does not have) |
 | VS0420 | `*you.Bank.Talk.#Frozen` names no shared mark — misspelt, or the bundle keeps it private (no `shared("…")`) |
 | VS0421 | `near(…)` anywhere but `target … on near(who, r)`, or `on near` with other than two arguments (D35) |
+| VS0422 | `hear @E` of a shared event declared in a bundle this one does not `need`: it never runs — add the `need` |
+| VS0423 | an event field `source: Entity` or `origin: Entity`: the envelope's, so hosts drop it — name it `what`, `item`… |
 | VS0387 / VS0388 | `!S.x` where `x` is not a setting of `S` / a value of the wrong type for it |
 | VS0389 | a loom whose shapes share a field name (`$Position` + `$Rotation`): one value would overwrite the other — keep one, give the other its own loom |
 

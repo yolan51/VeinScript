@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D35); this file is the index and the reasons, as of 2026-11-10.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D35); this file is the index and the reasons, as of 2026-11-11.
 
 ---
 
@@ -113,7 +113,6 @@ These come from the owner, each after a concrete case. They override convenience
 
 ## 4. Open — real gaps the work has found
 
-- **A bare `hear @E` in a bundle that does not `need` @E's bundle silently never runs** — no diagnostic yet.
 - **A shared builder that carries its bundle's PRIVATE mark**, brought by another bundle that also names that mark:
   the bring's mark lands under the bringer's name (D32 stage 2 renames by bundle, and the bring is inlined in the
   bringer). Share a mark a shared builder puts on what it builds.
@@ -125,13 +124,10 @@ These come from the owner, each after a concrete case. They override convenience
 - **A stdlib shape no code uses is not in the running world** (D34): its declaration is inlined only where code
   references it, so a host cannot attach `$Scale` to a program that never mentions it. VeinRules says so; a kit's own
   shapes are always there. A host meeting this needs the program to name the shape somewhere, or the linker to keep it.
-- **An event field named `source` or `origin` of type Entity is taken for the envelope** (VeinGenesis NOTES N7): every
-  event carries a `source: Entity` and an `origin` tail, and a field the event DECLARES with that name and type looks
-  the same to a host (`VeinGame.EventsOf`), which drops it. The interpreter keeps it (`Owns`), so a kit's tests pass
-  and VeinWagon then refuses the field. No diagnostic yet: name the field otherwise (`what`), or warn at the declaration.
-- **Two kits may declare the same event or shape name with no word from the compiler until both are linked**
-  (VeinGenesis NOTES N8): `@TierChanged` in two kits, a kit's private `$Clock` against Vein.Time's. VS0220 warns only
-  for shapes, and only in a program that links both. A catalogue of kits wants a check across all of them.
+- **Said since 2026-11-11, by warnings, not fixed:** a bare `hear` of an event from a bundle not `need`ed (VS0422), an
+  event field `source`/`origin` of type Entity that hosts drop as the envelope (VS0423). Two kits declaring one event
+  name is a catalogue's rule, not the language's (events are owned): VeinGenesis `tests/names.sh` checks its kits together. Still silent: two bundles'
+  SHARED marks of one name merge with no word (brains' and farm's `#Idle`) — by design, as shared marks are one mark.
 - **One `target` loop runs on one thread**: data-parallel loops are the other half of scaling. (The first half,
   the spatial query, is D35.)
 - **`near` measures in 3D**; a ground game measures in x and z. A kit that keeps its own x/z check asks `near` a few
