@@ -46,14 +46,18 @@ public class LspTests
     };
 
     /// Runs a session: initialize, open `text`, then `requests`, shutdown, exit. Returns every message sent back.
-    private static (int Exit, List<JsonObject> Out) Session(string text, params JsonObject[] requests)
+    private static (int Exit, List<JsonObject> Out) Session(string text, params JsonObject[] requests) =>
+        SessionAt(Uri, text, requests);
+
+    /// The same, for a document VS Code would name by its file address.
+    private static (int Exit, List<JsonObject> Out) SessionAt(string uri, string text, params JsonObject[] requests)
     {
         var input = new StringBuilder();
         input.Append(Frame(Request(1, "initialize", new JsonObject { ["rootUri"] = null })));
         input.Append(Frame(Note("initialized")));
         input.Append(Frame(Note("textDocument/didOpen", new JsonObject
         {
-            ["textDocument"] = new JsonObject { ["uri"] = Uri, ["languageId"] = "vein", ["version"] = 1, ["text"] = text },
+            ["textDocument"] = new JsonObject { ["uri"] = uri, ["languageId"] = "vein", ["version"] = 1, ["text"] = text },
         })));
         foreach (var r in requests) input.Append(Frame(r));
         input.Append(Frame(Request(999, "shutdown")));
@@ -95,6 +99,41 @@ public class LspTests
         Assert.Contains("~", caps["completionProvider"]!["triggerCharacters"]!.AsArray().Select(t => t!.GetValue<string>()));
         Assert.True(caps["inlayHintProvider"]!.GetValue<bool>());
         Assert.NotNull(caps["semanticTokensProvider"]);
+    }
+
+    [Fact]
+    public void A_file_address_with_the_drive_colon_escaped_is_a_windows_path()
+    {
+        // What VS Code sends. It decoded to `/c:/Users/…` once, and no folder beside an open file was searched.
+        Assert.Equal(Path.Combine("c:" + Path.DirectorySeparatorChar, "Users", "x", "a.vein"),
+            LspServer.PathOf("file:///c%3A/Users/x/a.vein"));
+    }
+
+    [Fact]
+    public void A_need_of_a_bundle_beside_the_file_resolves_as_veinc_check_resolves_it()
+    {
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vein-lsp-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(System.IO.Path.Combine(dir, "bundles"));
+        try
+        {
+            File.WriteAllText(System.IO.Path.Combine(dir, "bundles", "A.vein"),
+                "bundle A by me {\n    publicator Flock {\n        shared(\"A sheep.\")\n        mark #Sheep\n    }\n}\n");
+            string main = System.IO.Path.Combine(dir, "main.vein");
+            string text = "bundle Main by me {\n    need \"me.A\"\n}\n";
+            File.WriteAllText(main, text);
+            // The address as VS Code writes it: lower-case drive, its colon escaped.
+            string full = System.IO.Path.GetFullPath(main).Replace('\\', '/');
+            string uri = "file:///" + char.ToLowerInvariant(full[0]) + "%3A" + full[2..];
+
+            var (_, outp) = SessionAt(uri, text);
+            var published = outp.Last(m => m["method"]?.GetValue<string>() == "textDocument/publishDiagnostics");
+            Assert.DoesNotContain(published["params"]!["diagnostics"]!.AsArray(), d => d!["code"]!.GetValue<string>() == "VS0340");
+        }
+        finally
+        {
+            // Only ever the temp directory this test just created.
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
     }
 
     [Fact]

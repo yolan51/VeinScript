@@ -508,9 +508,12 @@ public sealed class LspServer
     };
 
     /// A `file:` URI as a local path; null for anything else (an untitled buffer).
+    /// VS Code escapes the drive's colon — `file:///c%3A/Users/…` — and Uri leaves it escaped inside the path, so
+    /// LocalPath came back `/c:/Users/…`, no Windows path at all: an open file's own folder was never searched (its
+    /// `bundles/`, its project), and a `need` of a sibling bundle was VS0340 in VS Code while `veinc check` said ok.
     public static string? PathOf(string uri)
     {
-        try { var u = new Uri(uri); return u.IsFile ? u.LocalPath : null; }
+        try { var u = new Uri(uri.Replace("%3A", ":").Replace("%3a", ":")); return u.IsFile ? u.LocalPath : null; }
         catch { return null; }
     }
 
