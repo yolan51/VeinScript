@@ -140,7 +140,10 @@ public sealed record IrOrdered(IrBlock Collect) : IrStmt;
 /// loop, with that iteration's bindings — and `Body` is what runs later, in sorted position.
 public sealed record IrOrderedBring(IrExpr Key, IrBlock Body) : IrStmt;
 
-public sealed record IrBlock(IReadOnlyList<IrStmt> Statements, bool Transparent = false) : IrStmt;
+/// `Own`: its `let`s are its own in the interpreter too. A `bring` binds its builder's parameters as `let`s, and
+/// shared locals let `bring Subheading("…")` (a parameter named `text`) overwrite the `text` of the SF that brought
+/// it. The C# backend's braces already kept them apart.
+public sealed record IrBlock(IReadOnlyList<IrStmt> Statements, bool Transparent = false, bool Own = false) : IrStmt;
 
 /// `weave Loom(text) [as x]` (D23). The records are read at run time through `Format`; what each one DOES
 /// is lowered here, once, as the bring a person would write: `Record` is `bring Loom(__wv_p1, …) as

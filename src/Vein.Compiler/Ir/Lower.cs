@@ -4509,7 +4509,8 @@ public sealed partial class Lower
                new[] { (output.Name switch { "code" => "code", "css" => "css", "line" => "text", _ => "markup" }, LowerExpr(output.Default!)) });
         NoteEmit(ev, br.Span);
         stmts.Add(new IrExprStmt(new IrRuntimeCall("Emit", new IrExpr[] { new IrStructInit(ev, fields) })));
-        var body = new IrBlock(stmts);
+        // Own: the parameters bound above are the bring's, not the caller's (`text` of an SF bringing Subheading).
+        var body = new IrBlock(stmts, Own: true);
 
         return br.Count is null
             ? body

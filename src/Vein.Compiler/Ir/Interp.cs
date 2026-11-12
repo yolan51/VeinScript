@@ -2300,6 +2300,7 @@ public sealed class Interp
 
     private Flow Exec(IrBlock block, Instance self, Dictionary<string, object?> locals)
     {
+        if (block.Own) locals = new Dictionary<string, object?>(locals, locals.Comparer);
         var statements = block.Statements;
         for (int i = 0; i < statements.Count; i++)
         {
