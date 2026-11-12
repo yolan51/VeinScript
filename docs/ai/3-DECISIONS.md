@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D37); this file is the index and the reasons, as of 2026-11-11.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D38); this file is the index and the reasons, as of 2026-11-12.
 
 ---
 
@@ -92,6 +92,7 @@ These come from the owner, each after a concrete case. They override convenience
 | D37 | keyed marks | `keyed("…") mark #AcmeKey`: every bundle READS it (audience, carries, target); only its bundle GIVES it (VS0427, vein.marks included), only after `secret opens #AcmeKey` (VS0428) — the secret in vein.keys (or VEIN_KEYS), read at run time, never in IR/C#. `mark h.from #K` marks the sending shard. The owner chose "whoever shows the secret" (2026-11-11); network keys later |
 | D36 | the registry | `vein-registry/Registry.vein` (`by Vein`): words every bundle uses with NO declaration and NO `need` — one memory each: registry events are bare, registry marks one mark, a bundle's own copy that fits IS the registry's (2026-11-11). Notes VS0424/0425/0426, never warnings. genesis.Core's words moved there. Ask the Registry service (Desktop/VeinRegistry, `veinc vocab propose`, the editor quick-fix); a pending name asked again is support. Shared events of one name that fit merge (the owner: "Yes, merge"); publishing is the gate (`veinc vocab gate`), a different payload only warns. No `contract` keyword |
 | D35 | who is near | `target $S on near(who, r) as x` — `on` takes a place (2026-11-10): every identity within r of who, never who, spawn order, where things stood at the last commit; a grid both runtimes share (`Ir/PlaceGrid.cs`). `near` is a word only after `on`; elsewhere VS0421. Chosen over a kept `$Near` collection and an invisible rewrite |
+| D38 | a wallet in the browser | stdlib Vein.WebKeys: words that return browser statements (`walletScript`, `walletCarry`, `walletMake`, `walletRestore`, `walletSign`, `walletBackup`, `walletForget`) and `signable`/`unsignable`. Keys made and kept LOCKED in the browser, in Vein.Crypto's formats; the server prepares the exact text, the browser signs, the server `verify`s. The owner: "VeinScript for everything, no C#, no JS" (2026-11-12); a site's script comes from VeinScript words, as Vein.Web's `addNumber` |
 
 ---
 

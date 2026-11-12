@@ -1,0 +1,121 @@
+// stdlib/WebKeys.vein — VeinScript Standard Library : Vein.WebKeys
+// A wallet that lives in the visitor's BROWSER, for a site written in VeinScript: keys made there, locked with the
+// visitor's password, kept in that browser only as the locked text, and used there to sign. The server never sees a
+// key or a password; it prepares the exact text to sign, and checks the signature with Vein.Crypto's `verify`.
+//
+// The formats are Vein.Crypto's, byte for byte (ECDH + ECDSA on P-256, PBKDF2-SHA256 210,000 → AES-256-GCM), so a
+// key made in a browser is the same kind of key `newKeys()` makes, and a signature made there verifies anywhere.
+// Only the browser's own WebCrypto is used: nothing here is invented.
+//
+// Words, as Vein.Web's `addNumber`: each returns a browser statement, for an onclick or a `bring Js(…)`.
+//
+//   bring Js(walletScript())                                  once per page that uses the words below
+//   bring Js(walletCarry())                                   a wallet page: the address rides along as ?a=
+//   walletMake("pw", "pw2", "note", "/wallet")                make, lock, keep; then /wallet?a=<address>
+//   walletRestore("backup", "pw", "note", "/wallet")          a backup file's text back into this browser
+//   walletSign("form", "pw", "note")                          sign the form's `text` field into its `sig`, send it
+//   walletBackup()  ·  walletForget("/")                      download the locked text · forget it here
+//
+// Signing, the whole pattern: the server puts the text in a form as `signable(text)` (a hidden field named `text`,
+// with an empty one named `sig`), the visitor reads what they sign and types their password (an input with NO name,
+// so it is never sent), `walletSign` fills `sig`, and the server reads `unsignable(r.text)` and checks
+// `verify(text, r.sig, address)` before it acts. A server that also carries what it will send (a `send` field)
+// should seal it with its own secret, so a page cannot change it.
+//
+// What the browser keeps: `veinWallet` (the locked keys) and `veinAddress` (the public key) in localStorage. Cleared
+// site data loses them: the backup file and the password are the way back.
+
+bundle WebKeys by Vein {
+
+    publicator Wallet {
+        shared("The browser's wallet code, once per page: bring Js(walletScript()).")
+        fn walletScript() return string {
+            return "window.VK=(function(){" +
+                "var S=crypto.subtle,E=new TextEncoder(),C={namedCurve:'P-256'};" +
+                "function al(n){return Object.assign({name:n},C);}" +
+                "function b64(b){var s='',a=new Uint8Array(b);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}" +
+                "function unb(t){return Uint8Array.from(atob(t),function(c){return c.charCodeAt(0);});}" +
+                "function parts(t,v,n){var p=String(t||'').trim().split(':');if(p.length!==n+1||p[0]!==v)return null;" +
+                    "try{return p.slice(1).map(unb);}catch(e){return null;}}" +
+                "async function newKeys(){var d=await S.generateKey(al('ECDH'),true,['deriveBits']);" +
+                    "var g=await S.generateKey(al('ECDSA'),true,['sign','verify']);" +
+                    "return 'vk1:'+b64(await S.exportKey('pkcs8',d.privateKey))+':'+b64(await S.exportKey('pkcs8',g.privateKey));}" +
+                // WebCrypto cannot export a public key from a private one: through its JWK.
+                "async function pubOf(k,n){var priv=await S.importKey('pkcs8',k,al(n),true,n==='ECDSA'?['sign']:['deriveBits']);" +
+                    "var j=await S.exportKey('jwk',priv);" +
+                    "var pub=await S.importKey('jwk',{kty:j.kty,crv:j.crv,x:j.x,y:j.y},al(n),true,n==='ECDSA'?['verify']:[]);" +
+                    "return S.exportKey('spki',pub);}" +
+                "async function publicKey(keys){var k=parts(keys,'vk1',2);if(!k)return '';" +
+                    "return 'vp1:'+b64(await pubOf(k[0],'ECDH'))+':'+b64(await pubOf(k[1],'ECDSA'));}" +
+                "async function sign(text,keys){var k=parts(keys,'vk1',2);if(!k)return '';" +
+                    "var key=await S.importKey('pkcs8',k[1],al('ECDSA'),false,['sign']);" +
+                    "return 'vg1:'+b64(await S.sign({name:'ECDSA',hash:'SHA-256'},key,E.encode(text)));}" +
+                "async function pwKey(pw,salt){var base=await S.importKey('raw',E.encode(pw),'PBKDF2',false,['deriveKey']);" +
+                    "return S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:210000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}" +
+                // Vein.Crypto keeps the tag as its own part; WebCrypto appends it.
+                "async function lock(text,pw){var salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));" +
+                    "var s=new Uint8Array(await S.encrypt({name:'AES-GCM',iv:iv,tagLength:128},await pwKey(pw,salt),E.encode(text)));" +
+                    "return ['vl1',b64(salt),b64(iv),b64(s.slice(0,-16)),b64(s.slice(-16))].join(':');}" +
+                "async function unlock(t,pw){try{var p=parts(t,'vl1',4);if(!p)return '';" +
+                    "var j=new Uint8Array(p[2].length+16);j.set(p[2]);j.set(p[3],p[2].length);" +
+                    "return new TextDecoder().decode(await S.decrypt({name:'AES-GCM',iv:p[1],tagLength:128},await pwKey(pw,p[0]),j));}catch(e){return '';}}" +
+                "function el(id){return document.getElementById(id);}" +
+                "function say(id,t){var e=el(id);if(e)e.textContent=t;}" +
+                "function go(next,a){location.href=next+(next.indexOf('?')<0?'?':'&')+'a='+encodeURIComponent(a);}" +
+                "return {" +
+                "make:async function(pw,again,note,next){var p=el(pw).value;" +
+                    "if(p.length<10)return say(note,'At least 10 characters, please.');" +
+                    "if(p!==el(again).value)return say(note,'The two passwords are not the same.');" +
+                    "say(note,'Making your keys...');var k=await newKeys(),a=await publicKey(k);" +
+                    "localStorage.setItem('veinWallet',await lock(k,p));localStorage.setItem('veinAddress',a);go(next,a);}," +
+                "restore:async function(box,pw,note,next){var t=el(box).value.trim();say(note,'Opening...');var k=await unlock(t,el(pw).value);" +
+                    "if(!k)return say(note,'That backup does not open with this password.');var a=await publicKey(k);" +
+                    "localStorage.setItem('veinWallet',t);localStorage.setItem('veinAddress',a);go(next,a);}," +
+                "carry:function(){var a=localStorage.getItem('veinAddress');" +
+                    "if(a&&!new URLSearchParams(location.search).get('a'))go(location.pathname,a);}," +
+                "sign:async function(form,pw,note){var f=el(form);say(note,'Signing...');" +
+                    "var k=await unlock(localStorage.getItem('veinWallet'),el(pw).value);" +
+                    "if(!k)return say(note,'That is not the password of this wallet.');" +
+                    "var t=f.elements.text.value.replace(/%0A/g,String.fromCharCode(10)).replace(/%25/g,'%');" +
+                    "f.elements.sig.value=await sign(t,k);f.submit();}," +
+                "backup:function(){var a=document.createElement('a');" +
+                    "a.href=URL.createObjectURL(new Blob([localStorage.getItem('veinWallet')||''],{type:'text/plain'}));" +
+                    "a.download='vein-wallet.txt';a.click();}," +
+                "forget:function(next){if(confirm('Forget this wallet in this browser? Without your backup file and password, it is gone.'))" +
+                    "{localStorage.removeItem('veinWallet');localStorage.removeItem('veinAddress');location.href=next;}}" +
+                "};})();"
+        }
+
+        shared("On a wallet page: when this browser has a wallet and the address is not in the page's ?a=, add it and reload.")
+        fn walletCarry() return string { return "VK.carry();" }
+
+        // The password is typed twice (`againId`); `noteId` shows what went wrong; then `next`?a=<address>.
+        shared("Make keys in this browser, lock them with the password in `passwordId`, keep them, then go to `next`.")
+        fn walletMake(passwordId: string, againId: string, noteId: string, next: string) return string {
+            return "VK.make('" + passwordId + "','" + againId + "','" + noteId + "','" + next + "');"
+        }
+
+        shared("Put a backup (the locked text in `boxId`) back into this browser, if it opens with the password in `passwordId`; then go to `next`?a=<address>.")
+        fn walletRestore(boxId: string, passwordId: string, noteId: string, next: string) return string {
+            return "VK.restore('" + boxId + "','" + passwordId + "','" + noteId + "','" + next + "');"
+        }
+
+        // The `text` field is as `signable` wrote it; the wallet opens with the password in `passwordId`.
+        shared("Sign the form `formId`'s `text` field with this browser's wallet into its `sig` field, then send the form.")
+        fn walletSign(formId: string, passwordId: string, noteId: string) return string {
+            return "VK.sign('" + formId + "','" + passwordId + "','" + noteId + "');"
+        }
+
+        shared("Download this browser's locked wallet as vein-wallet.txt: useless without the password.")
+        fn walletBackup() return string { return "VK.backup();" }
+
+        shared("Forget the wallet in this browser (after asking), then go to `next`.")
+        fn walletForget(next: string) return string { return "VK.forget('" + next + "');" }
+
+        shared("A text as a form field carries it to the browser's signer: one line, `%` as %25 and a newline as %0A.")
+        fn signable(text: string) return string { return replace(replace(text, "%", "%25"), "\n", "%0A") }
+
+        shared("The text a `signable` field carried, as it was signed.")
+        fn unsignable(field: string) return string { return replace(replace(field, "%0A", "\n"), "%25", "%") }
+    }
+}

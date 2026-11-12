@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-11. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-12. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -871,7 +871,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 
 ---
 
-## 17. Added since the first edition (D24–D35, to 2026-11-11)
+## 17. Added since the first edition (D24–D38, to 2026-11-12)
 
 ### 17.1 Collections — `~` fields (D24, `samples/collections.vein`)
 
@@ -1088,3 +1088,30 @@ shard Hall { hear @AskReport as a audience #StatsKey { … } }                  
   lists keyed marks and which have a secret; one with none is VS0429. Revoke with a new secret.
 - A secret is never in code: the shop's are read from vein.keys when the program runs; a partner sends its own from
   `env("STATS_API_KEY")`. vein.settings is compiled in — not a place for a real secret.
+
+### 17.12 A wallet in the browser: stdlib Vein.WebKeys (D38, 2026-11-12)
+
+A site written in VeinScript can let its visitors hold keys and sign, while the server never sees a key or a
+password. Words, as Vein.Web's `addNumber`: each returns a browser statement.
+
+```vein
+need "Vein.WebKeys"
+bring Js(walletScript())       // once per page: the browser's wallet code (WebCrypto, Vein.Crypto's formats)
+bring Js(walletCarry())        // a wallet page: the address rides along as ?a=<address>, so the server renders it
+bring Raw("<button type='button' onclick=\"" + walletMake("pw", "pw2", "note", "/wallet") + "\">Make my wallet</button>")
+// to act: the server prepares the exact text, the browser signs it, the server checks it
+bring Raw("<form id='signing' method='post' action='/signed'><input type='hidden' name='text' value='" + html(signable(t)) + "'>" +
+          "<input type='hidden' name='sig' value=''></form>")
+bring Raw("<input id='pw' type='password'> <button type='button' onclick=\"" + walletSign("signing", "pw", "note") + "\">Sign</button>")
+hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.sig, r.a) { … } } }
+```
+
+- The keys are made in the browser and kept there only LOCKED (`veinWallet` in localStorage, PBKDF2 → AES-GCM), with
+  the public key (`veinAddress`). `walletBackup()` downloads the locked text; `walletRestore` brings it back.
+- The password input has NO `name`, so a form never sends it. `walletSign` unlocks, signs the form's `text` field
+  (`signable` keeps it on one line) into its `sig`, and sends the form.
+- Formats are Vein.Crypto's, byte for byte: a browser key is a `newKeys()` key, a browser signature passes `verify`.
+- A server that carries what it will send through the page should seal it with its own secret (the VeinChain Door:
+  `sha256(secret + "|" + sha256(…))`), so a page cannot change it on the way.
+- Missing request fields read as `""` (`r.a` with no `?a=`).
+- Built for the VeinChain Door (`door/shards/Wallet.vein`, `Signed.vein`); tested there by `tests/door.sh`.

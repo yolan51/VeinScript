@@ -1605,6 +1605,25 @@ service's shard, an admin key on a tool's shard, a vault key on a citizen). Sour
 `OpensExpr`, `Lower` (`KeyedIssuer`, `NotGivenHere`, `CheckKeyedSecrets`), `Project/KeysFile.cs`, `Interp`/`VeinWorld.Opens`,
 `Vein.Cli/KeysCommand.cs`; tests `KeyedMarkTests`.
 
+## D38 — A wallet in the browser: stdlib Vein.WebKeys {#webkeys}
+
+**ADOPTED (the owner, 2026-11-12).** The VeinChain Door had to let visitors make a wallet and sign without a terminal.
+A first version was a hand-written JavaScript file; the owner refused it: "Use VeinScript for everything, no C#, no JS
+… I want VeinScript to be fluent on every field", and asked for it "like samples/web_app". So the browser's part is
+VeinScript words in the stdlib, as Vein.Web's `addNumber` is: each returns the statement the browser runs.
+
+- `walletScript()` once per page (the wallet code: WebCrypto, Vein.Crypto's formats byte for byte); `walletCarry()`
+  on a wallet page; `walletMake`, `walletRestore`, `walletSign`, `walletBackup`, `walletForget` for buttons.
+- **The pattern:** the server prepares the exact text (a transaction, a profile), puts it in a form as
+  `signable(text)`; the visitor reads it and types the password into an input with NO name; `walletSign` signs into
+  the form's `sig` and sends it; the server reads `unsignable(r.text)` and checks `verify(text, r.sig, address)`.
+- Keys stay in the browser, locked (localStorage `veinWallet`); the address (`veinAddress`) rides along as `?a=`.
+- Not adopted: a server that holds keys for visitors (it would see every password), and JavaScript files a site
+  ships beside its `.vein`.
+
+Source: `stdlib/WebKeys.vein`. Used by VeinChain `door/` (Wallet, Send, Join, Me, Signed); `tests/door.sh` there runs a
+visitor's browser through it.
+
 ## Reserved-word disposition
 
 Every keyword currently in [Lexer.cs](../src/Vein.Compiler/Lexing/Lexer.cs) `Keywords`, classified.
