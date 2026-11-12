@@ -1,12 +1,18 @@
 //   A bundle of samples/key_marks/key_marks.vein — run that.
 //
-// Eve has no key. She knows the shop's events — they are shared, anyone may send an @Order — but her buyer carries
-// no key mark, so the shop prices nothing for her.
+// Eve has no key. The shop's events are shared, so she may say hello and order like anyone: she guesses a secret,
+// then orders anyway. Neither gets her a price.
+//
+// What she cannot write: `shard Buyer #AcmeKey { … }` or `mark e #AcmeKey` — #AcmeKey is keyed by shop.Shop, and only
+// that bundle gives it (VS0427). Reading it is free: `if x carries #AcmeKey` compiles anywhere.
 
 bundle Stranger by eve {
     need "shop.Shop"
 
     shard Buyer {
-        run once { emit @Order { buyer: "Eve", qty: 3 } }
+        run once {
+            emit @Hello { buyer: "Eve", secret: "vk_letmein" }
+            emit @Order { buyer: "Eve", qty: 3 }
+        }
     }
 }

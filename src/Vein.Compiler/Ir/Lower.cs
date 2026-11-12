@@ -244,6 +244,7 @@ public sealed partial class Lower
                 case MarkDecl md:
                     _declaredMarks.Add(md.Name);
                     if (md.Shared) _sharedMarks.Add(md.Name);
+                    if (md.Keyed) _keyedOwn[md.Name] = md;
                     break;
                 // `need "a.B"` widens bare names; `need "a.B" as C` does not — it binds the alias for
                 // `*C.…` paths instead. One or the other, never both.
@@ -333,6 +334,7 @@ public sealed partial class Lower
                     RefuseCarriedShapes("shard", sh.Name, sh.CarriedShapes, sh.Span);
                     _shardGroup = CheckGroup(sh.Group, sh.Span);
                     _shardGroups[sh.Name] = _shardGroup;
+                    foreach (var cm in sh.CarriedMarks) NotGivenHere(cm, "a shard of yours carry it", sh.Span);
                     shards.Add(LowerShardLike(sh.Name, sh.Members, "system", sh.Doc, Array.Empty<string>(), sh.CarriedMarks));
                     _shardGroup = null;
                     break;
@@ -438,6 +440,7 @@ public sealed partial class Lower
         CheckCallerVars(module);
         CheckOtherShardsVars(module);
         CheckProjectFiles();
+        CheckKeyedSecrets();
         // A registry mark is the app's one mark too (D36): a bundle's own `mark #Dead` lands on the registry's.
         var privateMarks = _declaredMarks.Where(m => !_sharedMarks.Contains(m) && !Vocabulary.StandardMarks.Contains(m) && RegistryWord(Index.Marks, m) is null).ToList();
         return HearRounds.ApplyOwn(module with { Orders = _orders, PrivateMarks = privateMarks }, _ownerKey, _diag,
@@ -1029,6 +1032,41 @@ public sealed partial class Lower
 
     /// The registry's word of that name and kind, from the index (`Vein.Registry.<Domain>.<Name>`); null inside the
     /// registry itself, or when it has none.
+    /// This bundle's own `keyed("…")` marks (D37).
+    private readonly Dictionary<string, MarkDecl> _keyedOwn = new(StringComparer.Ordinal);
+
+    /// The bundle (`author.Bundle`) that issues the keyed mark #name (D37), or null when #name is not keyed.
+    private string? KeyedIssuer(string name)
+    {
+        if (_keyedOwn.ContainsKey(name)) return _ownerKey;
+        foreach (var (key, mark) in Index.Marks)
+            if (mark.Keyed && mark.Name == name) return string.Join(".", key.Split('.').Take(2));
+        return null;
+    }
+
+    /// A keyed mark is given only by the bundle that declares it (D37): anywhere else, `mark`, `unmark` or a shard
+    /// carrying it is VS0427. False when it was refused here.
+    private bool NotGivenHere(string mark, string doing, SourceSpan at)
+    {
+        if (KeyedIssuer(mark) is not { } issuer || issuer == _ownerKey) return true;
+        _diag.Error("VS0427", $"#{mark} is keyed by {issuer} (D37): only that bundle gives it, to whoever shows its secret, so " +
+            $"you cannot {doing}. Read it freely (`audience #{mark}`, `carries #{mark}`, `target … #{mark}`); to hold it, send " +
+            $"{issuer} the secret it gave you and it marks you.", at);
+        return false;
+    }
+
+    /// VS0429: a keyed mark of this bundle with no secret — no line in the project's vein.keys and no VEIN_KEYS file —
+    /// is a door with no key: nobody can ever open it. A warning, since a deployment may supply VEIN_KEYS later.
+    private void CheckKeyedSecrets()
+    {
+        if (_keyedOwn.Count == 0 || Environment.GetEnvironmentVariable("VEIN_KEYS") is { Length: > 0 }) return;
+        var keys = _projectDir is null ? KeysFile.Empty : KeysFile.Load(_projectDir);
+        foreach (var (name, decl) in _keyedOwn)
+            if (!keys.Has(name))
+                _diag.Warning("VS0429", $"#{name} is keyed, but {KeysFile.FileName} (beside .veinproj) has no `#{name} = \"…\"` line " +
+                    $"and VEIN_KEYS names no file, so no secret can ever open it. `veinc keys new #{name}` writes one.", decl.Span);
+    }
+
     private (string Key, T Value)? RegistryWord<T>(IReadOnlyDictionary<string, T> index, string name)
     {
         if (IsRegistry) return null;
@@ -2757,7 +2795,8 @@ public sealed partial class Lower
     /// A shard's, view's or bridge's declared marks and the ones `vein.marks` gives it: it carries both, from the start.
     private IReadOnlyList<string> WithProjectMarks(string name, IReadOnlyList<string>? declared)
     {
-        var given = ProjectMarks.MarksFor(ShardKey(name));
+        // A keyed mark is never the project's to give (D37, VS0427 in CheckProjectFiles): only its secret gives it.
+        var given = ProjectMarks.MarksFor(ShardKey(name)).Where(m => KeyedIssuer(m) is null).ToList();
         return given.Count == 0 ? declared ?? Array.Empty<string>() : (declared ?? Array.Empty<string>()).Union(given).ToList();
     }
 
@@ -2769,6 +2808,11 @@ public sealed partial class Lower
         foreach (var (line, text) in ProjectMarks.Malformed)
             WarnOnce("VS0419", $"{MarksFile.FileName}: `{text.Trim()}` is neither `#Mark` nor a shard `Author.Bundle.Shard` (or " +
                 "`Author.Bundle.*`) under one, so it marks nothing.", ProjectMarks.At(line));
+        foreach (var e in ProjectMarks.Entries)
+            if (KeyedIssuer(e.Mark) is { } issuer && !_diag.Items.Any(d => d.Code == "VS0427" && d.Span == ProjectMarks.At(e.Line)))
+                _diag.Error("VS0427", $"#{e.Mark} is keyed by {issuer} (D37): {MarksFile.FileName} cannot give it — only its secret " +
+                    "does, when the bundle that declares it hears `secret opens #" + e.Mark + "`. Remove this line; the shard sends its secret instead.",
+                    ProjectMarks.At(e.Line));
         foreach (var e in ProjectMarks.Entries)
             if (e.Pattern.StartsWith(_ownerKey + ".", StringComparison.Ordinal) && e.Pattern[(_ownerKey.Length + 1)..] is var name
                 && name != "*" && !_shardKinds.ContainsKey(name))
@@ -3466,6 +3510,24 @@ public sealed partial class Lower
             case MarkStmt mk:
             {
                 UseMark(mk.Mark, mk.Span);
+                if (!NotGivenHere(mk.Mark, $"`{(mk.Remove ? "unmark" : "mark")}` it", mk.Span))
+                    return new IrExprStmt(new IrLiteral(null, IrLiteralKind.Int));
+                // `mark h.from #AcmeKey` (D37): the issuer gives its keyed mark to the SHARD that sent what it heard, by
+                // that shard's key — the one way a mark crosses to another bundle's shard, and only a keyed one.
+                if (mk.Target is MemberExpr { Name: "from" } sender)
+                {
+                    if (KeyedIssuer(mk.Mark) is null)
+                    {
+                        _diag.Error("VS0428", $"`{(mk.Remove ? "unmark" : "mark")} {"…"}.from #{mk.Mark}` gives a mark to the shard that sent " +
+                            $"an event, and only a KEYED mark crosses to another bundle's shard that way: declare it `keyed(\"…\") mark " +
+                            $"#{mk.Mark}` and give it after `secret opens #{mk.Mark}`. A plain mark goes on this bundle's own shards " +
+                            "(`mark !Shard #M`) or on an entity.", mk.Span);
+                        return new IrExprStmt(new IrLiteral(null, IrLiteralKind.Int));
+                    }
+                    _shardMarks.Add(mk.Mark);
+                    return new IrExprStmt(new IrRuntimeCall(mk.Remove ? "UnmarkShard" : "MarkShard", new IrExpr[]
+                        { LowerExpr(new MemberExpr(sender, "key", sender.Span)), new IrLiteral(mk.Mark, IrLiteralKind.String) }));
+                }
                 string fn = mk.Remove ? "RemoveTag" : "AddTag";
                 return new IrExprStmt(new IrRuntimeCall(fn,
                     new IrExpr[] { LowerExpr(mk.Target), new IrTypeNameExpr(mk.Mark) }));
@@ -4783,6 +4845,20 @@ public sealed partial class Lower
             // `x carries #M` (D20), or a list, `x carries $S #M not #N`: the subject once, then a pair per
             // entry — the name, and whether it is a shape, since a shape and a mark may share a name (RULES 14e).
             // An excluded mark's name is wrapped in `not`. Read back with CarriesTerms.
+            // `secret opens #AcmeKey` (D37): the runtime compares it with vein.keys' line for the mark, so no secret is
+            // ever in the IR, the generated C#, vein.lock or a log — only the mark's name is.
+            case OpensExpr oe:
+            {
+                UseMark(oe.Mark, oe.Span);
+                string? issuer = KeyedIssuer(oe.Mark);
+                if (issuer is null || issuer != _ownerKey)
+                    _diag.Error("VS0428", issuer is null
+                        ? $"#{oe.Mark} is not keyed, so no secret opens it. A key mark is declared `keyed(\"…\") mark #{oe.Mark}` in a " +
+                          "publicator, and its secret is a line of vein.keys."
+                        : $"#{oe.Mark} is keyed by {issuer}, and only that bundle asks whether a secret opens it — so no other code " +
+                          "can try secrets against it. Send the secret to it (an event it hears) and let it give the mark.", oe.Span);
+                return new IrRuntimeCall("Opens", new IrExpr[] { new IrLiteral(oe.Mark, IrLiteralKind.String), LowerExpr(oe.Secret) });
+            }
             case CarriesExpr ce:
             {
                 var args = new List<IrExpr> { LowerExpr(ce.Subject) };

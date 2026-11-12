@@ -1,0 +1,12 @@
+# The partners' secrets, as each partner's own project would hold them (SAMPLE ONLY — made up).
+[acme.Acme]
+Buyer.secret = "vk_sample_acme_0b6f2d9c41e7"
+Buyer.qty = 10
+
+[bolt.Bolt]
+Buyer.secret = "vk_sample_bolt_93a1c47e58d2"
+Buyer.qty = 5
+
+[cole.Cole]
+Buyer.secret = "vk_sample_cole_4a8b0c13"
+Buyer.qty = 4

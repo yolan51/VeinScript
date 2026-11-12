@@ -1,0 +1,6 @@
+# vein.keys — SAMPLE ONLY: these secrets are made up, and committed so the sample runs. A real project NEVER commits
+# this file: `veinc keys new #Mark` writes a strong secret here and adds vein.keys to .gitignore.
+#AcmeKey = "vk_sample_acme_0b6f2d9c41e7"
+#BoltKey = "vk_sample_bolt_93a1c47e58d2"
+# Cole's contract ended: the shop gave Cole's key a new secret, and Cole still sends the old one.
+#ColeKey = "vk_sample_cole_rotated_7e21"

@@ -1,0 +1,85 @@
+//   A bundle of samples/three_keys/three_keys.vein — run that.
+//
+// The city issues three KEYED marks (D37). Every bundle may read them; only the city gives them, and only to a
+// secret that opens one. The secrets are in vein.keys, never in code.
+
+bundle City by city {
+
+    publicator Keys {
+        keyed("A reporting service's API key: it may ask for the city's numbers.")
+        mark #StatsKey
+        keyed("An operator's key: it may ban a citizen.")
+        mark #AdminKey
+        keyed("A citizen's vault key: the vault lets its holder in.")
+        mark #VaultKey
+    }
+
+    publicator Talk {
+        shared("A service shows its API key.")
+        event @Connect { service: string, secret: string }
+        shared("The city let a service in; its key is on it now.")
+        event @Connected { service: string }
+        shared("A citizen types a code at the vault door.")
+        event @Unlock { who: Entity, code: string }
+        shared("A service asks for the city's numbers.")
+        event @AskReport { }
+        shared("The city's numbers.")
+        event @Report { citizens: int, inVault: int }
+        shared("An operator bans a citizen, by name.")
+        event @Ban { name: string }
+        shared("A citizen lost the vault key.")
+        event @Evicted { name: string }
+        shared("Something the city refused, and why.")
+        event @Denied { who: string, why: string }
+    }
+
+    // The only place keys are given. A service's key goes on its SHARD (`mark c.from`), so everything it sends after
+    // carries it; a citizen's goes on the citizen, an identity like any other.
+    shard Gate {
+        hear @Connect as c {
+            if c.secret opens #StatsKey {
+                mark c.from #StatsKey
+                emit @Connected { service: c.service }
+            } else if c.secret opens #AdminKey {
+                mark c.from #AdminKey
+                emit @Connected { service: c.service }
+            } else {
+                emit @Denied { who: c.service, why: "that API key opens nothing" }
+            }
+        }
+
+        hear @Unlock as u {
+            if u.code opens #VaultKey {
+                mark u.who #VaultKey
+            } else {
+                target $Name on u.who as n { emit @Denied { who: n.Name.text, why: "wrong vault code" } }
+            }
+        }
+    }
+
+    // The keys at work: who may ask, who may ban, who is let in.
+    shard Hall {
+        hear @AskReport as a audience #StatsKey {
+            var citizens = 0
+            var inVault = 0
+            target $Name #Player as p { citizens += 1 }
+            target $Name #Player #VaultKey as p { inVault += 1 }
+            emit @Report { citizens: citizens, inVault: inVault }
+        }
+        hear @AskReport as a {
+            if not (a.from carries #StatsKey) { emit @Denied { who: "a service", why: "no API key for the numbers" } }
+        }
+
+        hear @Ban as b audience #AdminKey {
+            target $Name #Player #VaultKey as p {
+                if p.Name.text == b.name {
+                    unmark p #VaultKey
+                    emit @Evicted { name: b.name }
+                }
+            }
+        }
+        hear @Ban as b {
+            if not (b.from carries #AdminKey) { emit @Denied { who: "a service", why: "no admin key to ban " + b.name } }
+        }
+    }
+}

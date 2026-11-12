@@ -949,6 +949,13 @@ public sealed class VeinWorld
             Defer(() => { if (add) system.Marks.Add(mark); else system.Marks.Remove(mark); _muteVersion++; });
     }
 
+    /// `secret opens #M` (D37), Interp's twin: vein.keys beside the project (or VEIN_KEYS), read on the first ask and
+    /// compared in constant time. The secret is never in the generated program — only the mark's name is.
+    public bool Opens(string mark, string? secret) =>
+        (_keys ??= Vein.Compiler.Project.KeysFile.Load(BaseDirectory is { Length: > 0 } b ? b : Directory.GetCurrentDirectory()))
+            .Opens(mark, secret);
+    private Vein.Compiler.Project.KeysFile? _keys;
+
     /// `!S.name` (D28): a setting of a system, read as it stands.
     public T ShardSetting<T>(string key, string name) =>
         _byKey.TryGetValue(key, out var system) && system.GetSetting(name) is T value ? value : default!;

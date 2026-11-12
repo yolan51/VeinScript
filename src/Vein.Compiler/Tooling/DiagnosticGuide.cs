@@ -50,6 +50,18 @@ public static class DiagnosticGuide
         new("VS0426", "A note (D36, converging). Two bundles that each SHARE an event of one name, with fields that fit (the same type and default where both have a field, a default on a field only one has), are one event — the bare key, so each hears the other's emits. Yours and another bundle's do not fit, so they stay two events that share a word (samples/bundle_collisions). If they mean the same thing, make the fields fit; if many bundles need it, propose it to the registry.",
             "docs/SYNTAX-DECISIONS.md — D36, the registry"),
 
+        new("VS0427", "A keyed mark (D37, `keyed(\"…\") mark #AcmeKey`) is given only by the bundle that declares it, and only to a sender whose secret opens it. So no other bundle may `mark`/`unmark` it, carry it on a shard declaration, or have the project's vein.marks hand it out — that would let anyone who knows the NAME hold the key. Reading it is free everywhere: `audience #AcmeKey`, `carries #AcmeKey`, `target … #AcmeKey`. To hold it, send the issuer the secret it gave you.",
+            "docs/SYNTAX-DECISIONS.md — D37, keyed marks"),
+
+        new("VS0428", "`secret opens #M` compares a string with the secret vein.keys binds to a keyed mark. Only the bundle that declares #M may ask it, so no other code can try secrets against it; and #M must be keyed. `mark h.from #M` (give the mark to the shard that sent what was heard) is for a keyed mark only — a plain mark goes on this bundle's own shards (`mark !Shard #M`) or on an entity.",
+            "docs/SYNTAX-DECISIONS.md — D37, keyed marks"),
+
+        new("VS0429", "A keyed mark with no secret: the project's vein.keys has no `#M = \"…\"` line and VEIN_KEYS names no file, so nothing can ever open it. A warning, because a deployment may supply VEIN_KEYS. `veinc keys new #M` writes a strong secret and keeps vein.keys out of git.",
+            "docs/SYNTAX-DECISIONS.md — D37, keyed marks"),
+
+        new("VS0430", "`keyed(\"…\")` goes on a MARK: it makes the mark a key only its secret gives. A shape, an event or a builder is shared with `shared(\"…\")`.",
+            "docs/SYNTAX-DECISIONS.md — D37, keyed marks"),
+
         new("VS0422", "A bare `hear @E` resolves @E through the bundle's own declarations and its `need`s. When neither has it, the hear listens on the bare name — the runtime's own events (`@Ticked`) arrive that way — while a bundle that DECLARES @E emits it under its own name, so the two never meet and the hear never runs. A warning, because a capability bundle hears its principal's events by name and those meet at the link.",
             "docs/ai/1-LANGUAGE.md §2, row 25"),
 

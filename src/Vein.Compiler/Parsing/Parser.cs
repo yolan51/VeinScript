@@ -270,11 +270,19 @@ public sealed class Parser
             {
                 var docStart = Here;
                 string? doc = TryParseDoc();   // non-null ⟺ a `shared("…")` annotation ⇒ cross-bundle public
+                bool keyed = _docKeyed;        // `keyed("…")` instead (D37): shared to READ, given only by its secret
                 // `shared` is only meaningful inside a publicator (a bundle's public grouping); reject it
                 // elsewhere so "what's shared across bundles" is always chosen there.
                 if (doc is not null && !exported)
-                    _diag.Error("VS0107", "`shared(\"…\")` is only valid inside a `publicator`.", docStart);
+                    _diag.Error("VS0107", $"`{(keyed ? "keyed" : "shared")}(\"…\")` is only valid inside a `publicator`.", docStart);
                 var d = ParseDecl(exported);
+                if (keyed && d is not null and not MarkDecl)
+                {
+                    _diag.Error("VS0430", "`keyed(\"…\")` makes a MARK that only its secret gives (D37) — it goes on a " +
+                        "`mark`. A shape, an event or a builder is shared with `shared(\"…\")`.", docStart);
+                    keyed = false;
+                }
+                if (d is not null && keyed) d = d with { Keyed = true };
                 if (d is not null)
                 {
                     // A `shard` is bundle BEHAVIOUR — it comes with the bundle and runs when the bundle is
@@ -309,9 +317,16 @@ public sealed class Parser
     /// </remarks>
     private const int MaxDocLength = 160;
 
+    /// Whether the doc TryParseDoc just read was `keyed("…")` rather than `shared("…")`.
+    private bool _docKeyed;
+
     private string? TryParseDoc()
     {
-        if (!Check(TokenKind.KwShared)) return null;
+        // `keyed` is not a keyword: a word only when `(` and a string follow, so a program may still name a
+        // variable `keyed`.
+        _docKeyed = Cur.Kind == TokenKind.Ident && Cur.Text == "keyed"
+                    && Peek(1).Kind == TokenKind.LParen && Peek(2).Kind == TokenKind.String;
+        if (!Check(TokenKind.KwShared) && !_docKeyed) return null;
         Advance();
         Expect(TokenKind.LParen, "'('");
         var token = Expect(TokenKind.String, "doc string");
@@ -1961,6 +1976,18 @@ public sealed class Parser
                 var hs = Here;
                 Advance();
                 e = new HasExpr(e, ParseAdd(), hs);
+                continue;
+            }
+            // `h.secret opens #AcmeKey` (D37) — contextual like `carries`: a word only when a `#` follows.
+            if (op is null && Cur.Kind == TokenKind.Ident && Cur.Text == "opens" && AtMark(1))
+            {
+                var os = Here;
+                if (e is UnaryExpr { Op: UnOp.Not })
+                    _diag.Warning("VS0008",
+                        "`not x opens #M` asks whether `not x` opens #M — `not` binds tighter than `opens`. " +
+                        "Write `not (x opens #M)` to negate the test.", os);
+                Advance();
+                e = new OpensExpr(e, MarkName().Text, os);
                 continue;
             }
             if (op is null && Cur.Kind == TokenKind.Ident && Cur.Text == "carries"

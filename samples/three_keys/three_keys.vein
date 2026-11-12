@@ -1,0 +1,67 @@
+// samples/three_keys/three_keys.vein — three keys, three uses (D37 keyed marks).
+//
+//   veinc run samples/three_keys/three_keys.vein --ticks 3
+//
+// The city (bundles/City.vein) issues three KEYED marks. Each is a key used a different way:
+//
+//   #StatsKey   an API KEY on a SERVICE'S SHARD    the reporting service connects with it; from then on everything its
+//                                                  shard sends carries the key, and `hear @AskReport audience #StatsKey`
+//                                                  answers it alone
+//   #AdminKey   an ADMIN KEY on a TOOL'S SHARD     the operators' console, the same way; `hear @Ban audience #AdminKey`
+//   #VaultKey   a KEY ON AN IDENTITY               a citizen types the vault code; the city marks the CITIZEN, and the
+//                                                  vault finds its holders with `target $Name #Player #VaultKey`
+//
+// One rule gives all three: the city alone hands out its keys, after `secret opens #Key` — the secret compared with
+// vein.keys, which no code can read. And one rule reads them: any bundle may test `carries #StatsKey`, hear with
+// `audience #AdminKey`, or `target … #VaultKey`. Eve's scraper knows every key's NAME and still holds none.
+//
+// The run:
+//
+//   denied  Bob: wrong vault code                  a guess at the vault door
+//   in      stats                                  the reporting service's key opened #StatsKey
+//   in      ops                                    the console's opened #AdminKey…
+//   denied  scraper: that API key opens nothing    Eve's made-up key
+//   evicted Mallory                                …and its ban took the vault key Mallory had (a stolen code)
+//   report  3 citizens, 1 in the vault             asked with #StatsKey: Ann alone holds #VaultKey now
+//   denied  a service: no API key for the numbers  Eve asks too
+//   denied  a service: no admin key to ban Ann     and bans Ann — heard by nobody with the power to
+//
+// Secrets: vein.keys holds the city's; each service reads its own when it runs (env("STATS_API_KEY")), falling back
+// to vein.settings only so this sample runs — vein.settings is compiled in, so a real secret never goes there. Both
+// files are committed here with made-up values; a real project never commits vein.keys (`veinc keys new` ignores it).
+
+bundle ThreeKeys by you {
+    need "city.City"
+    need "stats.Stats"
+    need "ops.Ops"
+    need "eve.Snoop"
+    need "Vein.Console"
+
+    // Three citizens at the vault door: Ann knows the code, Mallory stole it, Bob guesses.
+    shard Door {
+        tune("Ann's vault code.")
+        var annCode: string = ""
+        tune("The code Mallory got hold of.")
+        var malloryCode: string = ""
+        tune("Bob's guess.")
+        var bobCode: string = ""
+
+        run once {
+            bring Citizen("Ann") as ann
+            bring Citizen("Mallory") as mallory
+            bring Citizen("Bob") as bob
+            emit @Unlock { who: ann, code: annCode }
+            emit @Unlock { who: mallory, code: malloryCode }
+            emit @Unlock { who: bob, code: bobCode }
+        }
+    }
+
+    builder Citizen { $Name   mark #Player }
+
+    shard Log {
+        hear @Connected as c { do print("in      " + c.service) }
+        hear @Evicted as e { do print("evicted " + e.name) }
+        hear @Report as r { do print("report  " + r.citizens + " citizens, " + r.inVault + " in the vault") }
+        hear @Denied as d { do print("denied  " + d.who + ": " + d.why) }
+    }
+}

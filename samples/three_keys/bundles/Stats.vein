@@ -1,0 +1,25 @@
+//   A bundle of samples/three_keys/three_keys.vein — run that.
+//
+// A reporting service. It connects with its API key (read when it runs — STATS_API_KEY — or, in this sample, from
+// vein.settings), then asks for the city's numbers on tick 3.
+
+bundle Stats by stats {
+    need "city.City"
+
+    shard Collector {
+        tune("The API key, when STATS_API_KEY is not set (this sample).")
+        var apiKey: string = ""
+        var ticks: int = 0
+
+        run once {
+            var shown = env("STATS_API_KEY")
+            if shown == "" { shown = apiKey }
+            emit @Connect { service: "stats", secret: shown }
+        }
+
+        each tick {
+            ticks += 1
+            if ticks == 3 { emit @AskReport { } }
+        }
+    }
+}

@@ -88,6 +88,7 @@ public static class SymbolIndex
                 case BinaryExpr b: Expr(b.Left); Expr(b.Right); break;
                 case UnaryExpr u: Expr(u.Operand); break;
                 case CarriesExpr c: marks.UnionWith(c.Terms.Where(t => !t.IsShape).Select(t => t.Name)); Expr(c.Subject); break;
+                case OpensExpr o: marks.Add(o.Mark); Expr(o.Secret); break;
                 case StructLitExpr sl: foreach (var f in sl.Fields) Expr(f.Value); break;
                 case ListLitExpr li: foreach (var it in li.Items) Expr(it); break;
             }

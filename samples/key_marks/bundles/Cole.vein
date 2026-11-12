@@ -1,11 +1,25 @@
 //   A bundle of samples/key_marks/key_marks.vein — run that.
 //
-// Cole, a partner of the shop. The shop gave Cole the key #KeyCole4b7e0d2a91: its buyer carries it, and that is all Cole writes.
+// Cole, a partner of the shop. Its buyer shows the secret the shop gave it — read when it runs, from the
+// COLE_SECRET environment variable, so it is never compiled in; here, with none set, from the project's vein.settings.
 
 bundle Cole by cole {
     need "shop.Shop"
 
-    shard Buyer #KeyCole4b7e0d2a91 {
-        run once { emit @Order { buyer: "Cole", qty: 4 } }
+    shard Buyer {
+        tune("Where the secret comes from when COLE_SECRET is not set (this sample).")
+        var secret: string = ""
+        tune("How much wool Cole orders.")
+        var qty: int = 1
+
+        run once {
+            var shown = env("COLE_SECRET")
+            if shown == "" { shown = secret }
+            emit @Hello { buyer: "Cole", secret: shown }
+        }
+
+        hear @Welcome as w {
+            if w.buyer == "Cole" { emit @Order { buyer: "Cole", qty: qty } }
+        }
     }
 }

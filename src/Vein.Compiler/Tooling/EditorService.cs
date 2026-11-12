@@ -388,11 +388,31 @@ public static class EditorService
 
         string Shape(string n) => $"shape ${n} {{ " + string.Join(", ", model.Shapes[n].Select(f => $"{f.Name}: {f.Type}")) + " }";
         string Event(string n) => $"event @{n} {{ " + string.Join(", ", model.Events[n].Select(f => $"{f.Name}: {f.Type}")) + " }";
-        // A mark carries no fields, so the useful extra fact is whether a shape shares its name.
-        string Mark(string n) => IsMark(s.Ast!, n)
-            ? model.Shapes.ContainsKey(n) ? $"mark #{n}   (a shape ${n} shares this name)" : $"mark #{n}"
-            : $"mark #{n}   (not declared in this file)";
+        // A mark carries no fields, so the useful extra fact is whether a shape shares its name — or, for one another
+        // bundle shares (the registry's #Player, a kit's #Sheep), whose it is and what its author said it means.
+        string Mark(string n)
+        {
+            string head = IsMark(s.Ast!, n)
+                ? model.Shapes.ContainsKey(n) ? $"mark #{n}   (a shape ${n} shares this name)" : $"mark #{n}"
+                : Safe(() => ScopeIndex.For(s.Ast!, SymbolKind.Mark, s.ProjectDir).FirstOrDefault(e => e.Name == n && !e.Local)) is { } shared
+                    ? shared.Describe("mark")
+                    : $"mark #{n}   (not declared in this file)";
+            return KeyedIssuer(s, n) is { } issuer ? head + $"\nkeyed by {issuer} — given only to whoever shows its secret (vein.keys)" : head;
+        }
     }
+
+    /// The bundle that issues the keyed mark #name (D37) — this file's, or one on the search path — or null.
+    private static string? KeyedIssuer(EditorSnapshot s, string name)
+    {
+        foreach (var b in s.Ast?.Bundles ?? Array.Empty<BundleDecl>())
+            if (b.Members.OfType<PublicatorDecl>().SelectMany(p => p.Members).OfType<MarkDecl>().Any(m => m.Keyed && m.Name == name))
+                return "this bundle";
+        var index = Safe(() => BundleIndex.For(s.ProjectDir));
+        var hit = index?.Marks.FirstOrDefault(kv => kv.Value.Keyed && kv.Value.Name == name);
+        return hit is { Key: { } key } ? string.Join(".", key.Split('.').Take(2)) : null;
+    }
+
+    private static T? Safe<T>(Func<T> f) where T : class { try { return f(); } catch { return null; } }
 
     /// `loom<MeshList>` / `format X from MeshList`: the format named, as code — this file's own, a needed
     /// bundle's (the index), or a built-in's one-line description. Null anywhere else.

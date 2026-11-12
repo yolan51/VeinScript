@@ -1,0 +1,23 @@
+//   A bundle of samples/three_keys/three_keys.vein — run that.
+//
+// The operators' console. It connects with the admin key (OPS_ADMIN_KEY, or vein.settings here) and, once in,
+// bans Mallory, who got hold of the vault code.
+
+bundle Ops by ops {
+    need "city.City"
+
+    shard Desk {
+        tune("The admin key, when OPS_ADMIN_KEY is not set (this sample).")
+        var adminKey: string = ""
+
+        run once {
+            var shown = env("OPS_ADMIN_KEY")
+            if shown == "" { shown = adminKey }
+            emit @Connect { service: "ops", secret: shown }
+        }
+
+        hear @Connected as c {
+            if c.service == "ops" { emit @Ban { name: "Mallory" } }
+        }
+    }
+}

@@ -27,6 +27,9 @@ public abstract record Decl(SourceSpan Span) : Node(Span)
     /// True when marked `shared("…")` — visible across ALL bundles (the cross-bundle public API; only
     /// these are listed by `veinc symbols` and reachable via a `*Author.Bundle.@…` qualified reference).
     public bool Shared { get; init; }
+    /// True when marked `keyed("…")` (D37): a shared mark every bundle may READ, but that only its own bundle gives,
+    /// and only to whoever shows the secret vein.keys binds to it (`x opens #M`).
+    public bool Keyed { get; init; }
     /// True for a shard `var`/`let` under `tune("…")` (D21): a SETTING. Its doc is in `Doc`, its starting
     /// value is a literal, and a project may override that value in `vein.settings`.
     public bool Tune { get; init; }
@@ -506,6 +509,9 @@ public sealed record CarriesExpr(Expr Subject, bool IsShape, string Name, Source
 }
 /// One entry of a `carries` list: `$S`, `#M`, or `not #M` (Excluded).
 public sealed record CarriesTerm(bool IsShape, string Name, bool Excluded, SourceSpan Span);
+/// `secret opens #M` (D37): is this string the secret vein.keys binds to the keyed mark #M? Asked only by the bundle
+/// that declares #M. Contextual, like `carries`: a word only before a `#`.
+public sealed record OpensExpr(Expr Secret, string Mark, SourceSpan Span) : Expr(Span);
 
 public sealed record StructLitExpr(string TypeName, IReadOnlyList<FieldInit> Fields, SourceSpan Span) : Expr(Span);
 public sealed record ListLitExpr(IReadOnlyList<Expr> Items, SourceSpan Span) : Expr(Span);

@@ -1566,6 +1566,45 @@ reused names: runtime identity is the bare name and hosts read names by string, 
 `ProtectedSource.cs`, `AppResolver.cs`, `Signatures.InScope`, `ScopeIndex`, `StdlibCache`, `samples/registry.vein`,
 `src/Vein.Tests/RegistryTests.cs`.
 
+## D37 — Keyed marks: a mark only its secret gives {#keyed}
+
+**ADOPTED (the owner, 2026-11-11).** The owner wanted marks that act as keys handed to partner software — "safe to use,
+yet usable". A plain mark cannot be one: its name is source, so any bundle may carry it (samples/key_marks showed a key
+mark named `#KeyAcme7f3a91c2e4` that anyone with the shop's bundle could write onto a shard), and discovery lists every
+name on purpose. Asked who may GIVE such a mark, the owner chose — after seeing each answer as code — **whoever shows
+the secret**; the spelling `keyed("…")`; keys that cross a network (veinc serve, Godot clients) later.
+
+```vein
+publicator Keys {
+    keyed("Acme's key: wholesale prices.")      // shared to READ: audience, carries, target
+    mark #AcmeKey
+}
+shard Gate {
+    hear @Hello as h { if h.secret opens #AcmeKey { mark h.from #AcmeKey } }
+}
+```
+
+- **Reading is free.** A keyed mark is shared: `audience #AcmeKey`, `x carries #AcmeKey`, `target … #AcmeKey` anywhere.
+- **Giving is the issuer's alone (VS0427).** Another bundle's `mark`/`unmark`, a shard declaration carrying it, and a
+  vein.marks line naming it are errors — the project cannot hand a key out either; only its secret does.
+- **`x opens #M`** — a contextual word like `carries` — compares a string with the secret `vein.keys` binds to #M, in
+  constant time. Only the issuer may ask it (VS0428), so no code can try secrets; nothing can READ a secret.
+- **`mark h.from #M`** gives a keyed mark to the SHARD that sent what was heard (`MarkShard` with `h.from.key`) — the one
+  way a mark crosses to another bundle's shard, and only a keyed one (VS0428 for a plain mark). An entity is marked as
+  any entity is: `mark u.who #VaultKey`.
+- **`vein.keys`** beside `.veinproj` (or the file `VEIN_KEYS` names, which wins): `#Mark = "secret"` lines, read by the
+  RUNTIMES when the program starts (Interp, VeinWorld.Opens). No secret is in the IR, the generated C#, vein.lock or
+  a log. Never committed: `veinc keys new '#M'` writes a strong secret, prints it once and ignores the file in git;
+  `veinc keys` lists keyed marks and which have a secret. A keyed mark with none is VS0429 (a warning).
+- **Revoking:** a new secret (`veinc keys new` again) — the old one opens nothing; the issuer may `unmark` a holder.
+- A partner holds ITS secret as any credential: `env("ACME_SECRET")` when it runs, never in its published bundle and
+  never in vein.settings (whose values are compiled in).
+
+Samples: `samples/key_marks` (a shop's partner keys, a rotated one, a guess), `samples/three_keys` (an API key on a
+service's shard, an admin key on a tool's shard, a vault key on a citizen). Source: `Parser.TryParseDoc` (`keyed`),
+`OpensExpr`, `Lower` (`KeyedIssuer`, `NotGivenHere`, `CheckKeyedSecrets`), `Project/KeysFile.cs`, `Interp`/`VeinWorld.Opens`,
+`Vein.Cli/KeysCommand.cs`; tests `KeyedMarkTests`.
+
 ## Reserved-word disposition
 
 Every keyword currently in [Lexer.cs](../src/Vein.Compiler/Lexing/Lexer.cs) `Keywords`, classified.

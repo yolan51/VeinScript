@@ -1,0 +1,12 @@
+# Each service's key and the citizens' codes, as their own projects would hold them (SAMPLE ONLY — made up). In a
+# real deployment they come from the environment when the program runs: env("STATS_API_KEY") is never compiled in.
+[stats.Stats]
+Collector.apiKey = "vk_sample_stats_5d0e91aa"
+
+[ops.Ops]
+Desk.adminKey = "vk_sample_admin_c2f7340b"
+
+[you.ThreeKeys]
+Door.annCode = "vk_sample_vault_81be6f09"
+Door.malloryCode = "vk_sample_vault_81be6f09"
+Door.bobCode = "1234"

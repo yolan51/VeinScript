@@ -259,6 +259,7 @@ public sealed class UsageMap
                 case BinaryExpr b: Expr(b.Left); Expr(b.Right); return;
                 case UnaryExpr u: Expr(u.Operand); return;
                 case CarriesExpr c: foreach (var t in c.Terms) Ref(t.IsShape ? SymbolKind.Shape : SymbolKind.Mark, t.Name); Expr(c.Subject); return;
+                case OpensExpr o: Ref(SymbolKind.Mark, o.Mark); Expr(o.Secret); return;
                 case StructLitExpr sl: foreach (var f in sl.Fields) Expr(f.Value); return;
                 case ListLitExpr li: foreach (var it in li.Items) Expr(it); return;
             }

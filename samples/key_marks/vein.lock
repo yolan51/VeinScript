@@ -12,3 +12,5 @@
 
 event shop.Shop.Orders.Billed { buyer: string, total: int }
 event shop.Shop.Orders.Turned { buyer: string, why: string }
+event shop.Shop.Talk.Billed { buyer: string, total: int }
+event shop.Shop.Talk.Turned { buyer: string, why: string }

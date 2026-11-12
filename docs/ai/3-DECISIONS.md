@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D35); this file is the index and the reasons, as of 2026-11-11.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D37); this file is the index and the reasons, as of 2026-11-11.
 
 ---
 
@@ -89,6 +89,7 @@ These come from the owner, each after a concrete case. They override convenience
 | D32 | a shared vocabulary | standard shapes/marks hosts and kits agree on; lookalikes are VS0411; `*you.Bank.Talk.#Frozen` names whose mark at a use site (2026-11-07, VS0420). **Stage 2 built (2026-11-07):** a mark not shared or standard is private to its bundle. **Stage 3 (2026-11-11):** genesis.Core IS the game vocabulary; `veinc vocab` searches it, `veinc vocab propose` asks for a word; shapes grow additively (fields at the end, with defaults); no `contract` keyword — `shared` is the contract |
 | D33 | hear order | rounds; group 1–10 (5 unless said); a bundle after what it `need`s; `order @E { … }`; `vein.order` |
 | D34 | kits answer requests | stdlib Vein.Rules (`@AskRules` → `@RulesAnswered`/`@RulesFailed`, `@ListKits`); Vein.Hosting's `VeinRules` runs the world, only RULE bundles; `@Request`/`@Response` `headers`; `veinc serve` runs requests at once. A service (VeinWagon) is `.vein`, never a C# server (2026-11-08). `@ListKits { kit }` describes one kit; an answer carries the kits' SHARED events only, as it carries shared shapes only (2026-11-09) |
+| D37 | keyed marks | `keyed("…") mark #AcmeKey`: every bundle READS it (audience, carries, target); only its bundle GIVES it (VS0427, vein.marks included), only after `secret opens #AcmeKey` (VS0428) — the secret in vein.keys (or VEIN_KEYS), read at run time, never in IR/C#. `mark h.from #K` marks the sending shard. The owner chose "whoever shows the secret" (2026-11-11); network keys later |
 | D36 | the registry | `vein-registry/Registry.vein` (`by Vein`): words every bundle uses with NO declaration and NO `need` — one memory each: registry events are bare, registry marks one mark, a bundle's own copy that fits IS the registry's (2026-11-11). Notes VS0424/0425/0426, never warnings. genesis.Core's words moved there. Ask the Registry service (Desktop/VeinRegistry, `veinc vocab propose`, the editor quick-fix); a pending name asked again is support. Shared events of one name that fit merge (the owner: "Yes, merge"); publishing is the gate (`veinc vocab gate`), a different payload only warns. No `contract` keyword |
 | D35 | who is near | `target $S on near(who, r) as x` — `on` takes a place (2026-11-10): every identity within r of who, never who, spawn order, where things stood at the last commit; a grid both runtimes share (`Ir/PlaceGrid.cs`). `near` is a word only after `on`; elsewhere VS0421. Chosen over a kept `$Near` collection and an invisible rewrite |
 

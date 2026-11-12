@@ -88,6 +88,7 @@ Added since (see §17 for the features behind them):
 | 26 | a field or param named `start`, `by`, `on`, `from`, `to`, `group`-as-keyword | `start by on from to` are keywords; `group N` and `order @E` are keywords only in place, so `var group = 2` is fine |
 | 27 | `shape $Bot { … }` in a `shards/` fragment | shapes go in the bundle's main file (VS0321); fragments hold shards, fns and SFs |
 | 28 | `mark #Ripe` in your bundle, then expecting a game that `need`s you to query `#Ripe` | a mark you do not `shared("…")` is yours alone (D32 stage 2, §17.7): share it in a publicator so other bundles mean the same one |
+| 30 | a key as a mark NAME (`#KeyAcme7f3a91c2e4`) handed to a partner, or a secret in a `.vein` file or vein.settings | a name is source, never a secret: `keyed("…") mark #AcmeKey` (only its bundle gives it, after `h.secret opens #AcmeKey`), the secret in vein.keys (`veinc keys new`), a partner's own from `env("…")` when it runs (§17.11) |
 | 29 | `event @Loot { who: Entity, source: Entity }` | `source` and `origin` (Entity) are the envelope's own tail on every event: a host drops a declared one, though the interpreter keeps it (3-DECISIONS §4). Name it `what`, `chest`… |
 
 ---
@@ -186,7 +187,7 @@ continue match ShardView Entity app Index base do tune`
 - Reserved with **no meaning** (never use): `count`, `map`, `on`, `sync`, `transform`.
 - Retired: `use` (VS0338) → `need`.
 - **Contextual words** (not keywords; meaning only in position): `run once`, `every`, `frame`, `carries`,
-  `ordered`, `load`, and the built-in `spawn`.
+  `opens`, `keyed`, `ordered`, `load`, and the built-in `spawn`.
 - Keywords may be used as **field / member names** (`d.from`, `shape $S { base: string }`), but not as
   variables or parameters. `Entity`, `Index`, `app` cannot be field names.
 
@@ -389,9 +390,7 @@ hear @Chat as c audience not !Spammer { … }        // !Name = a SHARD; `not` e
 hear @Damage as d audience #Session #Trusted { … } // sender must carry these (marks: a shard carries no shapes)
 ```
 
-A mark can be a KEY a bundle hands a partner (`#KeyAcme7f3a91c2e4`): the partner's shard carries it, the hear's
-`audience` prices by it, the project revokes it in vein.marks — samples/key_marks. It is an agreement anyone with the
-source can read, never a secret: a real secret is a value checked where it arrives, and a mark is what passing grants.
+A mark that is a KEY is a keyed mark (§17.11): read anywhere, given only by its bundle to a secret that opens it.
 
 **`carries`**: `if d.from carries #Trusted { … }`, `if e carries $Shield { … }`; negate as
 `not (e carries #M)`. It takes a target's list: `if e carries $Health #Enemy not #Dead { … }` (`not` before
@@ -826,6 +825,10 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0420 | `*you.Bank.Talk.#Frozen` names no shared mark — misspelt, or the bundle keeps it private (no `shared("…")`) |
 | VS0424 | note: your own copy of a registry word — remove it, the registry has it (D36) |
 | VS0425 | note: your word has the registry's name but other fields — it stays yours (D36) |
+| VS0427 | another bundle gives a keyed mark (mark/unmark, a shard carrying it, vein.marks) — only its issuer does, after its secret (D37) |
+| VS0428 | `opens` outside the keyed mark's bundle or on a plain mark; `mark h.from #M` with a plain mark (D37) |
+| VS0429 | warning: a keyed mark with no secret in vein.keys / VEIN_KEYS — nothing can open it (D37) |
+| VS0430 | `keyed("…")` on something other than a mark (D37) |
 | VS0426 | note: another bundle shares an event of this name with fields that do not fit yours — the two stay apart (D36) |
 | VS0421 | `near(…)` anywhere but `target … on near(who, r)`, or `on near` with other than two arguments (D35) |
 | VS0422 | `hear @E` of a shared event declared in a bundle this one does not `need`: it never runs — add the `need` |
@@ -1062,3 +1065,26 @@ veinc vocab gate kits/      before publishing: every shared word is the registry
 - Publishing a library: `veinc vocab gate <dir>` blocks a shared word neither in the registry nor asked for
   (`--propose` asks for each); other fields than the registry's word are a warning only.
 - A shape grows by fields at the END, each with a default; then a bundle built against the old one still links.
+
+### 17.11 Keyed marks: a mark only its secret gives (D37, 2026-11-11; samples/key_marks, samples/three_keys)
+
+```vein
+publicator Keys {
+    keyed("A reporting service's API key.")    // shared to READ
+    mark #StatsKey
+}
+shard Gate {
+    hear @Connect as c { if c.secret opens #StatsKey { mark c.from #StatsKey } }   // the only way to GIVE it
+    hear @Unlock as u { if u.code opens #VaultKey { mark u.who #VaultKey } }       // on an identity
+}
+shard Hall { hear @AskReport as a audience #StatsKey { … } }                      // reading: anywhere
+```
+
+- Any bundle may READ a keyed mark (`audience`, `carries`, `target`); only its own bundle GIVES it — anywhere else
+  `mark`, `unmark`, `shard S #Key` and a vein.marks line are VS0427 — and only after `x opens #Key` (VS0428 outside it).
+- `mark h.from #Key` gives it to the SHARD that sent the event: everything that shard sends after carries it.
+- Secrets live in `vein.keys` beside .veinproj (or the file VEIN_KEYS names): `#StatsKey = "…"`. Never commit it:
+  `veinc keys new '#StatsKey'` writes a strong secret, prints it once and adds vein.keys to .gitignore. `veinc keys`
+  lists keyed marks and which have a secret; one with none is VS0429. Revoke with a new secret.
+- A secret is never in code: the shop's are read from vein.keys when the program runs; a partner sends its own from
+  `env("STATS_API_KEY")`. vein.settings is compiled in — not a place for a real secret.

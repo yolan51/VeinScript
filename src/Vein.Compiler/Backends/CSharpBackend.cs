@@ -2041,6 +2041,10 @@ public sealed partial class CSharpBackend : IVeinBackend
         }
         if (name == "args") return $"new {ListCs}(World.Args)";
         if (name == "now") return "World.Now()";
+        // `env("NAME")`, as Interp answers it: the variable, or "" when it is not set. How a program reads a credential
+        // when it runs (D37), so no secret is ever compiled in.
+        if (name == "env" && call.Args.Count == 1)
+            return $"(System.Environment.GetEnvironmentVariable(__VeinText.S({Expr(call.Args[0])})) ?? \"\")";
 
         _notes.Add($"built-in {name}() has no C# emission — it stays on the interpreter, so this file " +
                    "will not compile. Move that work into a shard the backend covers, or keep the " +
@@ -2204,6 +2208,8 @@ public sealed partial class CSharpBackend : IVeinBackend
             // D20: a standing rule over a mark, and a shard's own marks — both deferred inside VeinWorld.
             case "MuteMark" or "UnmuteMark":
                 return $"World.MuteMark({Expr(c.Args[0])}, {(c.Name == "MuteMark" ? "true" : "false")})";
+            case "Opens":
+                return $"World.Opens({Expr(c.Args[0])}, {Expr(c.Args[1])})";
             case "MarkShard" or "UnmarkShard":
                 return $"World.MarkShard({Expr(c.Args[0])}, {Expr(c.Args[1])}, {(c.Name == "MarkShard" ? "true" : "false")})";
             // `!Boards.hideDone` (D28): the setting's type rides as the last argument, for the read's cast.

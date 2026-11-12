@@ -1,31 +1,39 @@
-// samples/key_marks/key_marks.vein — marks that are keys.
+// samples/key_marks/key_marks.vein — keyed marks: a mark only its secret gives (D37).
 //
 //   veinc run samples/key_marks/key_marks.vein --ticks 1
 //
-// The shop (bundles/Shop.vein) issues a KEY MARK to each partner, a mark named for that partner alone:
-// #KeyAcme7f3a91c2e4, #KeyBolt19c2d8805b, #KeyCole4b7e0d2a91. Each partner's bundle is three lines of its own: its
-// buyer shard CARRIES the key it was given (`shard Buyer #KeyAcme7f3a91c2e4`). Every order that shard sends arrives
-// carrying the key, so the shop answers by key, with no key ever passed in a payload:
+// The shop (bundles/Shop.vein) declares its partners' keys as KEYED marks:
 //
-//   hear @Order as o audience #KeyAcme7f3a91c2e4 not #Revoked     Acme's state: wholesale, 70%
-//   hear @Order as o audience #KeyBolt19c2d8805b not #Revoked     Bolt's: partner, 90%
-//   if not (o.from carries …)                                     no key: turned down
+//   keyed("Acme's key: wholesale prices.")
+//   mark #AcmeKey
 //
-// REVOKING is the project's, in vein.marks: `#Revoked` on cole.Cole.Buyer. Cole's code still says its key, and the
-// shop's still honours that key; the project ended the contract without editing either.
+// Every bundle may READ a keyed mark — `audience #AcmeKey`, `carries #AcmeKey`, `target … #AcmeKey` — but only the
+// shop gives it, and only to a sender whose secret opens it:
+//
+//   hear @Hello as h { if h.secret opens #AcmeKey { mark h.from #AcmeKey } }
+//
+// After that, every order Acme's buyer sends carries the key, and the till prices by key with `audience`.
+//
+// THE SECRETS ARE NOT IN CODE. vein.keys (beside .veinproj, or the file VEIN_KEYS names) binds each keyed mark to its
+// secret; the runtimes read it when the program starts. No secret is in the IR, the generated C#, vein.lock or a log.
+// A partner holds ITS secret as it holds any credential: read when it runs, `env("ACME_SECRET")`, never written in
+// its bundle (which is published) and never compiled in. With no variable set, this sample's partners fall back to
+// vein.settings — whose values ARE compiled into the program, so that fallback is for samples and tests only.
+// Both files are committed here with made-up secrets so the sample runs; a real project never commits vein.keys.
+//
+// WHAT CANNOT BE WRITTEN. Another bundle may not give a keyed mark: `shard Buyer #AcmeKey`, `mark e #AcmeKey` and a
+// vein.marks line naming it are VS0427; only the shop may ask `x opens #AcmeKey` (VS0428), so no code can try secrets.
 //
 // The run (wool at 10 a unit):
 //
-//   billed  Acme 70        10 wool at wholesale
-//   billed  Bolt 45        5 wool at the partner price
-//   turned  Cole: key revoked
-//   turned  Eve: no key
+//   turned  Cole: that secret opens no key            the shop rotated Cole's secret in vein.keys
+//   turned  Eve: that secret opens no key             a guess
+//   turned  Eve: no key                               and an order without one
+//   billed  Acme 70                                   its secret opened #AcmeKey: wholesale
+//   billed  Bolt 45                                   #BoltKey: the partner price
 //
-// WHAT A KEY MARK IS, AND IS NOT. It is an agreement: a state the shop gives one partner, that behaviour hangs on,
-// and that the project can take back. Every party can see it, in the source, in `veinc vocab`, in the editor's
-// completion. A key mark is not a secret: whoever has the shop's bundle can write `shard Buyer #KeyAcme…`. A real
-// secret (a password, an API key, a payment token) stays a VALUE checked where it arrives (keys.json, as VeinWagon and
-// the Registry service do), and the mark is what passing that check grants.
+// The two bills come last: a key lands at the commit, so the shop lets a buyer in (@Welcome) and the buyer orders
+// on hearing it — by then its shard carries the key.
 
 bundle KeyMarks by you {
     need "shop.Shop"

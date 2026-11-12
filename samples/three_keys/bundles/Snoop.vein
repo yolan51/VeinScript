@@ -1,0 +1,23 @@
+//   A bundle of samples/three_keys/three_keys.vein — run that.
+//
+// Eve's scraper. It knows the city's events — they are shared — and every key's NAME: `veinc vocab` lists them. It
+// tries a made-up API key, then asks for the numbers and bans Ann anyway. A name is not a key: nothing it sends
+// carries one, and it cannot give itself one — `shard Scraper #StatsKey` or `mark … #AdminKey` here is VS0427.
+
+bundle Snoop by eve {
+    need "city.City"
+
+    shard Scraper {
+        var ticks: int = 0
+
+        run once { emit @Connect { service: "scraper", secret: "vk_admin" } }
+
+        each tick {
+            ticks += 1
+            if ticks == 3 {
+                emit @AskReport { }
+                emit @Ban { name: "Ann" }
+            }
+        }
+    }
+}

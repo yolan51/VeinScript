@@ -1,11 +1,25 @@
 //   A bundle of samples/key_marks/key_marks.vein — run that.
 //
-// Bolt, a partner of the shop. The shop gave Bolt the key #KeyBolt19c2d8805b: its buyer carries it, and that is all Bolt writes.
+// Bolt, a partner of the shop. Its buyer shows the secret the shop gave it — read when it runs, from the
+// BOLT_SECRET environment variable, so it is never compiled in; here, with none set, from the project's vein.settings.
 
 bundle Bolt by bolt {
     need "shop.Shop"
 
-    shard Buyer #KeyBolt19c2d8805b {
-        run once { emit @Order { buyer: "Bolt", qty: 5 } }
+    shard Buyer {
+        tune("Where the secret comes from when BOLT_SECRET is not set (this sample).")
+        var secret: string = ""
+        tune("How much wool Bolt orders.")
+        var qty: int = 1
+
+        run once {
+            var shown = env("BOLT_SECRET")
+            if shown == "" { shown = secret }
+            emit @Hello { buyer: "Bolt", secret: shown }
+        }
+
+        hear @Welcome as w {
+            if w.buyer == "Bolt" { emit @Order { buyer: "Bolt", qty: qty } }
+        }
     }
 }

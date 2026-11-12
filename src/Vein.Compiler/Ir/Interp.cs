@@ -879,6 +879,9 @@ public sealed class Interp
     /// identical and mean different folders.
     public string? BaseDirectory { get; set; }
 
+    /// The secrets keyed marks open with (D37): read on the first `opens`, from beside the project's .veinproj.
+    private Project.KeysFile? _keys;
+
     /// Every file this program reads, writes or lists must be INSIDE `BaseDirectory`; anything else is refused
     /// with @FileMissing and a @DiagnosticRaised, and never touched.
     ///
@@ -3346,6 +3349,10 @@ public sealed class Interp
             // carries what its shard carried when it emitted; a console's `from` is its address, which
             // it carries as a mark (the audience rule); an entity id asks the store, which answers for
             // the COMMITTED world like every other read. Anything else carries nothing.
+            // `secret opens #M` (D37): the project's vein.keys (or VEIN_KEYS), read once, compared in constant time.
+            case "Opens":
+                return (_keys ??= Project.KeysFile.Load(BaseDirectory is { Length: > 0 } b ? b : Directory.GetCurrentDirectory()))
+                    .Opens(Str(Eval(rc.Args[0], self, locals)), Eval(rc.Args[1], self, locals) as string);
             // A list (`x carries $S #M not #N`) holds when every entry does, an excluded mark by being absent.
             case "Carries":
             {

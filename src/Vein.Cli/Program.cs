@@ -12,6 +12,7 @@ if (args.Length > 0 && args[0] is "add" or "remove" or "restore" or "packages") 
 
 // `veinc vocab [words…]` — the shared vocabulary, searched; `veinc vocab propose …` asks for a new word (D32).
 if (args.Length > 0 && args[0] == "vocab") return VocabCommand.Run(args);
+if (args.Length > 0 && args[0] == "keys") return KeysCommand.Run(args);
 
 // `veinc lsp` — the editor protocol over stdio, what the VS Code extension starts (docs/EDITORS.md). Its
 // stdout IS the protocol, so nothing else may print there; `--log <file>` records the traffic.

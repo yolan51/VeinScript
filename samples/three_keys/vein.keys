@@ -1,0 +1,5 @@
+# vein.keys — SAMPLE ONLY: made-up secrets, committed so the sample runs. A real project NEVER commits this file:
+# `veinc keys new '#StatsKey'` writes a strong secret here and adds vein.keys to .gitignore.
+#StatsKey = "vk_sample_stats_5d0e91aa"
+#AdminKey = "vk_sample_admin_c2f7340b"
+#VaultKey = "vk_sample_vault_81be6f09"
