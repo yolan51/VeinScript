@@ -540,7 +540,7 @@ manifest and the game is the principal. The standard library is the one exceptio
 shards, so a `need` on it resolves names and links nothing, and its every shape stays out of the app's
 shared table (where a game's own `$Counter` beside `Vein.Core.Quantity.$Counter` would be VS0332).
 
-**Without a manifest too.** A single bundle run on its own (`veinc run game.vein`, a game in an engine)
+**Without a manifest too.** A single bundle run on its own (`veinc run game.vein`, `veinc serve site.vein`, a game in an engine)
 links the same way when it needs a bundle INSTALLED beside it — the project's `bundles/`, or a library
 package (below): it runs as the principal of an implicit `app Game { load "game.vein" }`, so
 `need "game.Cameras"` brings the camera library's shards, not only its shapes. (Before 2026-10-14 it only

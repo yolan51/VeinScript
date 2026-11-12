@@ -52,14 +52,33 @@ internal static class ServeCommand
         // Lower ONCE, outside the request loop. Lowering is pure and the module is read-only at run time,
         // so re-lowering per request would only buy latency; the per-request freshness that matters is
         // the interpreter's world, which Render already gives us.
-        var lower = new Lower(diagnostics, projectDir);
-        var module = lower.LowerBundle(bundle);
-        if (diagnostics.HasErrors)
+        //
+        // RULES 18, a need links: a bundle that needs one installed in its project's bundles/ is linked with
+        // it, as `veinc render` and `run` do, so the needed bundle's shards answer here too. Lowered alone,
+        // its events were declared and nobody heard them (the VeinChain Door's @AskProfile).
+        var linkDiagnostics = new DiagnosticBag();
+        var linked = AppLinker.LinkNeeds(path, source, linkDiagnostics);
+        foreach (var d in linkDiagnostics.Items) Console.Error.WriteLine(d);
+        if (linkDiagnostics.HasErrors) return 1;
+
+        IrModule module;
+        if (linked is not null)
         {
-            foreach (var d in diagnostics.Items) Console.Error.WriteLine(d);
-            return 1;
+            module = linked.Module;
+            Console.Error.WriteLine($"linked {linked.Bundles.Count} bundle(s) [{string.Join(", ", linked.Bundles)}]");
+            LockCommand.Record(projectDir, linked.OutsideUses);
         }
-        LockCommand.Record(projectDir, lower.OutsideUses);
+        else
+        {
+            var lower = new Lower(diagnostics, projectDir);
+            module = lower.LowerBundle(bundle);
+            if (diagnostics.HasErrors)
+            {
+                foreach (var d in diagnostics.Items) Console.Error.WriteLine(d);
+                return 1;
+            }
+            LockCommand.Record(projectDir, lower.OutsideUses);
+        }
 
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://{host}:{port}/");
