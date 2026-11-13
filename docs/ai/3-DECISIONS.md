@@ -116,6 +116,13 @@ These come from the owner, each after a concrete case. They override convenience
 
 ## 4. Open — real gaps the work has found
 
+- **A field written in a handler is not read back in the same handler** (found 2026-11-12, VeinChain chain.Players):
+  §1 of 1-LANGUAGE says field writes are immediate, but `SF bump(e) { target $Count on e as c { c.Count.n = c.Count.n + 1 } }`
+  called twice in one `each tick` adds 1, not 2, and a read after both still shows the old value — the writes land
+  at the commit, last writer winning. So two `record`s for one identity in one handler kept one, and the history's
+  hash chain only the last. The owner decides: make same-handler writes visible (as documented), or document it
+  as the rule (counters fold, one write per field per handler). Until then: one write per field per handler.
+
 - **A shared builder that carries its bundle's PRIVATE mark**, brought by another bundle that also names that mark:
   the bring's mark lands under the bringer's name (D32 stage 2 renames by bundle, and the bring is inlined in the
   bringer). Share a mark a shared builder puts on what it builds.
