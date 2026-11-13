@@ -264,6 +264,11 @@ bundle Desktop by Vein {
 
         shared("From the host: the dialog was closed without a choice — or there is no window to show one in (`veinc run`).")
         event @PickCancelled { tag: string = "", reason: string = "" }
+
+        // The host brings the window forward: restored if minimized, on top for a moment. The program shows `title` and
+        // `text` itself, in a widget. With no window (`veinc run`, a test) the line is printed, so it is never dropped.
+        shared("Ask the user to look now: the host brings the window forward.")
+        event @Attention { title: string = "", text: string = "" }
     }
 
     // ---- a document app's shell, as TEMPLATES (D27) ------------------------------------------------------------

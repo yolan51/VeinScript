@@ -115,6 +115,7 @@ internal sealed class DesktopRunner
 
     private bool OnHostRequest(string name, IReadOnlyDictionary<string, object?> request)
     {
+        if (name == "Attention") { Dispatcher.UIThread.Post(BringForward); return true; }
         if (name is not ("PickOpenFile" or "PickSaveFile")) return false;
         string S(string field) => request.TryGetValue(field, out var v) ? v?.ToString() ?? "" : "";
         bool save = name == "PickSaveFile";
@@ -135,6 +136,17 @@ internal sealed class DesktopRunner
                 Render();
         });
         return true;
+    }
+
+    /// `@Attention`: the first window, restored if it was minimized and on top for a moment, so a warning is seen
+    /// even when the app sat behind others or in the taskbar.
+    private void BringForward()
+    {
+        if (_done || _windows.Values.FirstOrDefault() is not { } top) return;
+        if (top.WindowState == WindowState.Minimized) top.WindowState = WindowState.Normal;
+        top.Activate();
+        top.Topmost = true;
+        DispatcherTimer.RunOnce(() => top.Topmost = false, TimeSpan.FromSeconds(3));
     }
 
     private async Task<string?> SystemPicker(bool save, string title, string extension, string suggested)
@@ -200,9 +212,12 @@ internal sealed class DesktopRunner
     private void Frame()
     {
         var now = DateTime.Now;
-        double delta = Math.Min((now - _last).TotalSeconds, 0.25);
+        double elapsed = (now - _last).TotalSeconds;
+        double delta = Math.Min(elapsed, 0.25);
         _last = now;
-        if (Guard(() => { _interp.FireTicked(_interp.Tick + 1, delta); _interp.Frame(); })) Render();
+        // `every N` on the window's clock (the real elapsed time: a minimized window is framed less often, and its
+        // timers must not slow down with it). Without this an app's `every` blocks never ran.
+        if (Guard(() => { _interp.FireTicked(_interp.Tick + 1, delta); _interp.Frame(); _interp.AdvanceEvery(elapsed); })) Render();
     }
 
     /// A program fault ends the run with what it said, not the Workbench.

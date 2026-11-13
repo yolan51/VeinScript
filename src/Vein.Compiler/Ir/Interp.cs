@@ -1155,6 +1155,14 @@ public sealed class Interp
         });
     }
 
+    /// `@Attention` (stdlib Vein.Desktop): the user should look now. A window host brings its window forward; with no
+    /// window (`veinc run`, a test) the line is printed, so a warning is never dropped.
+    private void DoAttention(Dictionary<string, object?> payload)
+    {
+        if (HostRequest is { } host && host("Attention", payload)) return;
+        _out?.WriteLine("⚠ " + Str(payload.GetValueOrDefault("title")) + ": " + Str(payload.GetValueOrDefault("text")));
+    }
+
     /// `@AskRules` / `@ListKits` (stdlib Vein.Rules): kits run for a request, by a host that holds them — `veinc serve`
     /// answers through <see cref="HostRequest"/>, with @RulesAnswered, @KitsListed or @RulesFailed. With no host
     /// (`veinc run`, a test) the answer is @RulesFailed 503 at once: a program waiting on rules must never wait forever.
@@ -2039,6 +2047,7 @@ public sealed class Interp
             if (name == "ListFolder") { DoListFolder(payload); continue; }
             if (name is "PickOpenFile" or "PickSaveFile") { DoPick(name, payload); continue; }
             if (name is "AskRules" or "ListKits") { DoRules(name, payload); continue; }
+            if (name == "Attention") { DoAttention(payload); continue; }
 
             // A DIAGNOSTIC IS NEVER DROPPED. Every other unheard event vanishing is the design — an
             // emit is not addressed to anyone. This one is different: a diagnostics library that loses
@@ -2876,7 +2885,7 @@ public sealed class Interp
     public static readonly IReadOnlySet<string> HostEvents =
         new HashSet<string>(StringComparer.Ordinal)
         { "Response", "Print", "Console", "Send", "Listen", "Link", "Fetch", "ReadFile", "WriteFile", "ListFolder",
-          "PickOpenFile", "PickSaveFile", "PlaySound", "Quit", "PrintError", "PrintInline", "AskRules", "ListKits" };
+          "PickOpenFile", "PickSaveFile", "PlaySound", "Quit", "PrintError", "PrintInline", "AskRules", "ListKits", "Attention" };
 
     /// <summary>The readable half of an event key: `me.T.Go` → `Go`.</summary>
     /// <remarks>

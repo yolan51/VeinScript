@@ -43,7 +43,7 @@ public class ScopeIndexTests : IDisposable
             "    shared(\"it moves\") mark #Moving\n" +
             "  }\n" +
             "  shape $Internals { n: int }\n" +          // NOT shared
-            "  mark #Secret\n" +                         // NOT shared
+            "  mark #Hushed\n" +                         // NOT shared
             "}");
     }
 
@@ -136,7 +136,7 @@ public class ScopeIndexTests : IDisposable
     public void Another_bundles_private_mark_is_never_offered()
     {
         Kit();
-        Assert.Null(Named(Scope("bundle Game by you {\n  need \"kit.Movement\"\n}", SymbolKind.Mark), "Secret"));
+        Assert.Null(Named(Scope("bundle Game by you {\n  need \"kit.Movement\"\n}", SymbolKind.Mark), "Hushed"));
     }
 
     // ---- the local half, which is any visibility --------------------------------------------------

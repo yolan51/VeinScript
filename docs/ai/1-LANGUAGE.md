@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-12. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-13. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -1122,3 +1122,15 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - A desktop password box: Vein.Desktop `bring Password(parent, "", "Password")` (an Input marked `#Secret`: its
   `$Field.value` is what was typed, the window shows dots). VeinChain `app/VeinWallet.vein` is a desktop wallet built on it.
 - Built for the VeinChain Door (`door/shards/Wallet.vein`, `Signed.vein`); tested there by `tests/door.sh`.
+
+### 17.13 A desktop app that watches: `every N` and `@Attention` (2026-11-13)
+
+- `every N { }` now runs in a desktop app (the Workbench's ▶, a `veinc build` exe): the window host steps the wall
+  clock each frame (`AdvanceEvery`, with the real elapsed time, so a minimized window's timers keep pace). Before,
+  a desktop app's `every` blocks never ran.
+- `emit *Vein.Desktop.Events.@Attention { title: "…", text: "…" }` asks the user to look: the host brings the
+  window forward (restored if minimized, on top for a moment). Show the words yourself, in a widget; the host only
+  brings the window. With no window (`veinc run`, a test) it prints `⚠ title: text`, so it is never dropped.
+- Emit it once per new thing, not on every check: keep what you last warned about and compare.
+- Built for VeinChain's VeinWallet: every minute it asks the node `watch` (a recovery or handover under way on a
+  handle the wallet owns or guards), even while locked, and shows a red warning with a Stop button.
