@@ -94,8 +94,10 @@ bundle WebKeys by Vein {
                 "restore:async function(box,pw,note,next){var t=el(box).value.trim();say(note,'Opening...');var k=await unlock(t,el(pw).value);" +
                     "if(!k)return say(note,'That backup does not open with this password.');var a=await publicKey(k);" +
                     "localStorage.setItem('veinWallet',t);localStorage.setItem('veinAddress',a);go(next,a);}," +
-                "carry:function(){var a=localStorage.getItem('veinAddress');" +
-                    "if(a&&!new URLSearchParams(location.search).get('a'))go(location.pathname,a);}," +
+                "carry:function(shown){var a=localStorage.getItem('veinAddress');" +
+                    "if(!a||new URLSearchParams(location.search).get('a'))return;" +
+                    "if(shown){if(shown===a)history.replaceState(null,'',location.pathname+'?a='+encodeURIComponent(a));return;}" +
+                    "go(location.pathname,a);}," +
                 "sign:async function(form,pw,note){var f=el(form);say(note,'Signing...');" +
                     "var k=await unlock(localStorage.getItem('veinWallet'),el(pw).value);" +
                     "if(!k)return say(note,'That is not the password of this wallet.');" +
@@ -111,6 +113,12 @@ bundle WebKeys by Vein {
 
         shared("On a wallet page: when this browser has a wallet and the address is not in the page's ?a=, add it and reload.")
         fn walletCarry() return string { return "VK.carry();" }
+
+        // A page answering a form (a POST) has no ?a= in its URL, though the server rendered it for the address the
+        // form carried: reloading it would throw away what it shows (a balance, "Sent."). Told the address it was
+        // rendered for, the page only puts it in the URL bar. "" is walletCarry().
+        shared("walletCarry for a page the server rendered for `shown` (\"\" if none): that page is kept, its URL gains ?a=.")
+        fn walletCarryFor(shown: string) return string { return "VK.carry(" + jsonText(shown) + ");" }
 
         // The password is typed twice (`againId`); `noteId` shows what went wrong. The 12 words appear in `wordsId`, and
         // the hidden form `formId` (fields a, locked, when, sig) is filled and shown: its button sends the recovery copy.
