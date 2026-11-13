@@ -1119,4 +1119,6 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
   wordsId, formId)` also shows 12 words and fills the form `formId` (a, locked, when, sig: a signature over
   `recoveryText(address, locked, at)`), so a server can keep a copy it cannot open; `walletRecover(copyId, wordsId, pw,
   pw2, note, next)` opens it with the words under a new password.
+- A desktop password box: Vein.Desktop `bring Password(parent, "", "Password")` (an Input marked `#Secret`: its
+  `$Field.value` is what was typed, the window shows dots). VeinChain `app/VeinWallet.vein` is a desktop wallet built on it.
 - Built for the VeinChain Door (`door/shards/Wallet.vein`, `Signed.vein`); tested there by `tests/door.sh`.

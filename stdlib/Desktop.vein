@@ -100,6 +100,9 @@ bundle Desktop by Vein {
         shared("A text box for several lines: Enter is a new line, Ctrl+Enter submits.")
         mark #Multiline
 
+        shared("A text box whose letters are not shown: a password.")
+        mark #Secret
+
         shared("The menu bar along a window's top edge; it holds Menus.")
         mark #MenuBar
 
@@ -177,6 +180,10 @@ bundle Desktop by Vein {
 
         shared("A text box for several lines: bring TextArea(w, \"\", \"Notes…\"). Ctrl+Enter submits.")
         builder TextArea { *Vein.Core.Relations.$Parent  *Vein.UI.Widgets.$Field   mark #Widget #Multiline }
+
+        // Its $Field.value is what was typed, as an Input's is; only the screen hides it.
+        shared("A password box: bring Password(w, \"\", \"Password\"). Enter submits.")
+        builder Password { *Vein.Core.Relations.$Parent  *Vein.UI.Widgets.$Field   mark #Widget #Secret }
 
         shared("An image file beside the program, drawn height pixels tall: bring Picture(w, \"logo.png\", 32.0).")
         builder Picture { *Vein.Core.Relations.$Parent  *Vein.UI.Widgets.$Image  $Picture   mark #Widget }

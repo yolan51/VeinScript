@@ -717,6 +717,7 @@ internal sealed class DesktopRunner
                 box.AcceptsReturn = n.Multiline;
                 box.TextWrapping = n.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap;
                 box.MinHeight = n.Multiline ? 90 : 0;
+                box.PasswordChar = n.Secret ? '•' : default;   // #Secret: a password, shown as dots
                 box.Watermark = n.Placeholder;
                 if ((box.Text ?? "") != n.Value)
                 {
@@ -833,6 +834,7 @@ internal sealed class DesktopRunner
         public double Number { get; init; }
         public double IconSize { get; init; }
         public bool Multiline { get; init; }
+        public bool Secret { get; init; }
         public string Tip { get; init; } = "";
         public string Shortcut { get; init; } = "";
         public double First { get; init; }
@@ -885,6 +887,7 @@ internal sealed class DesktopRunner
             Kind.Input => new Node(e.Entity, kind, kids)
             {
                 Value = Text(e, "Field", "value"), Placeholder = Text(e, "Field", "placeholder"), Multiline = e.Marks.Contains("Multiline"),
+                Secret = e.Marks.Contains("Secret"),
             },
             Kind.Check or Kind.Switch => new Node(e.Entity, kind, kids) { Text = Text(e, "Toggle", "label"), Checked = Field(e, "Toggle", "checked") is true },
             Kind.Slider => new Node(e.Entity, kind, kids)
