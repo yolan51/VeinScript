@@ -1114,4 +1114,9 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - A server that carries what it will send through the page should seal it with its own secret (the VeinChain Door:
   `sha256(secret + "|" + sha256(…))`), so a page cannot change it on the way.
 - Missing request fields read as `""` (`r.a` with no `?a=`).
+- **Recovery words** (2026-11-12): Vein.Crypto's `newPhrase()` (12 words of the 256 in `phraseWords()`, from `token`),
+  `isPhrase`, `phraseNormal`; `lock(keys, phrase)` is a copy the words open. In the browser, `walletMake(pw, pw2, note,
+  wordsId, formId)` also shows 12 words and fills the form `formId` (a, locked, when, sig: a signature over
+  `recoveryText(address, locked, at)`), so a server can keep a copy it cannot open; `walletRecover(copyId, wordsId, pw,
+  pw2, note, next)` opens it with the words under a new password.
 - Built for the VeinChain Door (`door/shards/Wallet.vein`, `Signed.vein`); tested there by `tests/door.sh`.

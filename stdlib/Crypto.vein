@@ -57,4 +57,69 @@ bundle Crypto by Vein {
         shared("A random, unguessable token of `bytes` bytes (1 to 1024), in URL-safe base64.")
         fn token(bytes: int) return string { return cryptoToken(bytes) }
     }
+
+    // A recovery phrase: 12 words a person writes on paper, from a list of 256 (one byte each, 96 random bits), so a
+    // copy of their keys locked with the phrase (lock(keys, phrase)) opens again when the password is lost. The words
+    // are VeinScript's own list, not a standard one; what makes them unguessable is token(), the runtime's randomness,
+    // and lock()'s slow key stretching on top of the 96 bits.
+    publicator Phrases {
+        shared("The 256 words a recovery phrase is made of, separated by single spaces.")
+        fn phraseWords() return string {
+            return "acid acorn actor adult agent alarm album alley amber angle apple apron arena arrow atlas attic " +
+            "autumn award bacon badge baker banjo barn basin beach beard bench berry bison blade blank blaze " +
+            "bloom board bonus boot bottle brain brass bread brick bride brook brush bucket bugle butter cabin " +
+            "cable cactus camel candle canoe canyon carpet carrot castle cave cedar chalk chair cheese cherry " +
+            "chess chief chorus cider cinema circle clam clock cloud clover coach cobra comet coral cotton cousin " +
+            "cradle crane crayon cricket crown cup daisy dancer delta desert diamond dinner doctor dolphin donkey " +
+            "dragon drum eagle earth echo elbow ember engine falcon farmer feather fence ferry fiddle field flag " +
+            "flame flute forest fossil fox frog garden garlic gate gecko giant ginger glacier globe glove goat " +
+            "grape gravel guitar hammer harbor harp hawk helmet hero hippo honey horse hotel igloo island ivory " +
+            "jacket jaguar jelly jewel jungle kayak kettle kitten koala ladder lagoon lantern lemon leopard lily " +
+            "lion lobster magnet mango maple marble meadow melon mirror monkey moon muffin napkin nectar needle " +
+            "nest ocean olive onion orange orbit otter owl oyster paddle palace panda parrot peach pencil pepper " +
+            "piano pigeon pillow pilot pirate planet plum pony potato pumpkin puzzle rabbit radio raven ribbon " +
+            "river robot rocket ruby saddle salmon sandal saturn scarf shadow shark shell silver singer skate " +
+            "sloth snail spider spoon squid stable statue sugar summer sunset swan table tiger timber tomato " +
+            "torch tower tractor tulip tunnel turtle valley velvet violin volcano wagon walnut walrus water whale " +
+            "wheat window winter wizard wolf yacht yogurt zebra"
+        }
+
+        shared("A new recovery phrase: 12 random words, lower case, separated by single spaces.")
+        fn newPhrase() return string {
+            let words = split(phraseWords(), " ")
+            let hex = sha256(token(32))
+            let digits = "0123456789abcdef"
+            var phrase = ""
+            var i = 0
+            while i < 12 {
+                let b = indexOf(digits, substring(hex, i * 2, 1)) * 16 + indexOf(digits, substring(hex, i * 2 + 1, 1))
+                if i > 0 { phrase += " " }
+                phrase += words[b]
+                i += 1
+            }
+            return phrase
+        }
+
+        shared("A phrase as it was made: lower case, single spaces, no spaces around it. Lock and unlock with this.")
+        fn phraseNormal(text: string) return string {
+            var out = ""
+            target words(lower(text)) as w {
+                if not (out == "") { out += " " }
+                out += w
+            }
+            return out
+        }
+
+        shared("Whether text is 12 words of the phrase list.")
+        fn isPhrase(text: string) return bool {
+            let known = " " + phraseWords() + " "
+            var total = 0
+            var ok = true
+            target words(lower(text)) as w {
+                total += 1
+                if not contains(known, " " + w + " ") { ok = false }
+            }
+            return ok and total == 12
+        }
+    }
 }

@@ -1618,6 +1618,11 @@ VeinScript words in the stdlib, as Vein.Web's `addNumber` is: each returns the s
   `signable(text)`; the visitor reads it and types the password into an input with NO name; `walletSign` signs into
   the form's `sig` and sends it; the server reads `unsignable(r.text)` and checks `verify(text, r.sig, address)`.
 - Keys stay in the browser, locked (localStorage `veinWallet`); the address (`veinAddress`) rides along as `?a=`.
+- **Recovery words** (the owner, 2026-11-12: "it annoys me that most crypto don't have password recovery"): a wallet
+  made in the browser also gets 12 words (Vein.Crypto `newPhrase`, 96 random bits under lock()'s slow stretching) and
+  a second copy of its keys locked with them; a server may keep that copy, signed for by the address's key
+  (`recoveryText`), and cannot open it. `walletRecover` opens it with the words: a lost password or browser is not a
+  lost wallet.
 - Not adopted: a server that holds keys for visitors (it would see every password), and JavaScript files a site
   ships beside its `.vein`.
 

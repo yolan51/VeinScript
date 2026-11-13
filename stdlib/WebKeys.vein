@@ -11,8 +11,9 @@
 //
 //   bring Js(walletScript())                                  once per page that uses the words below
 //   bring Js(walletCarry())                                   a wallet page: the address rides along as ?a=
-//   walletMake("pw", "pw2", "note", "/wallet")                make, lock, keep; then /wallet?a=<address>
+//   walletMake("pw", "pw2", "note", "words", "keeping")       make, lock, keep; show 12 recovery words, fill a form
 //   walletRestore("backup", "pw", "note", "/wallet")          a backup file's text back into this browser
+//   walletRecover("copy", "words", "pw", "pw2", "note", "/wallet")   the 12 words open the recovery copy: a new password
 //   walletSign("form", "pw", "note")                          sign the form's `text` field into its `sig`, send it
 //   walletBackup()  ·  walletForget("/")                      download the locked text · forget it here
 //
@@ -23,9 +24,15 @@
 // should seal it with its own secret, so a page cannot change it.
 //
 // What the browser keeps: `veinWallet` (the locked keys) and `veinAddress` (the public key) in localStorage. Cleared
-// site data loses them: the backup file and the password are the way back.
+// site data loses them: the backup file and the password are a way back, and so are the 12 recovery words.
+//
+// RECOVERY WORDS. walletMake also makes a recovery phrase (Vein.Crypto's newPhrase list: 12 words, 96 random bits),
+// shows it once, and locks a second copy of the keys with it. The form `formId` gets that copy and a signature over
+// `recoveryText` (the address, the copy's SHA-256, when), so a server can keep the copy for the address — a copy it
+// cannot open — and refuse one the address's key did not sign. walletRecover opens it with the words.
 
 bundle WebKeys by Vein {
+    need "Vein.Crypto"
 
     publicator Wallet {
         shared("The browser's wallet code, once per page: bring Js(walletScript()).")
@@ -62,11 +69,27 @@ bundle WebKeys by Vein {
                 "function el(id){return document.getElementById(id);}" +
                 "function say(id,t){var e=el(id);if(e)e.textContent=t;}" +
                 "function go(next,a){location.href=next+(next.indexOf('?')<0?'?':'&')+'a='+encodeURIComponent(a);}" +
+                "var WORDS='" + phraseWords() + "'.split(' ');" +
+                "function phrase(){var r=crypto.getRandomValues(new Uint8Array(12)),w=[];for(var i=0;i<12;i++)w.push(WORDS[r[i]]);return w.join(' ');}" +
+                "function norm(t){return String(t||'').toLowerCase().trim().split(/\\s+/).join(' ');}" +
+                "async function sha(t){var h=new Uint8Array(await S.digest('SHA-256',E.encode(t))),s='';" +
+                    "for(var i=0;i<h.length;i++)s+=(h[i]<16?'0':'')+h[i].toString(16);return s;}" +
+                "function line(n,v){v=String(v);return n+'='+v.length+':'+v+String.fromCharCode(10);}" +
+                // Seconds as VeinScript's secondsOf(now()) counts them: the local wall clock.
+                "function secs(){return Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60;}" +
+                "function rtext(a,h,at){return 'vein-recovery-v1'+String.fromCharCode(10)+line('address',a)+line('copy',h)+line('at',at);}" +
+                "function pwOk(pw,again,note){var p=el(pw).value;" +
+                    "if(p.length<10){say(note,'At least 10 characters, please.');return '';}" +
+                    "if(p!==el(again).value){say(note,'The two passwords are not the same.');return '';}return p;}" +
                 "return {" +
-                "make:async function(pw,again,note,next){var p=el(pw).value;" +
-                    "if(p.length<10)return say(note,'At least 10 characters, please.');" +
-                    "if(p!==el(again).value)return say(note,'The two passwords are not the same.');" +
-                    "say(note,'Making your keys...');var k=await newKeys(),a=await publicKey(k);" +
+                "make:async function(pw,again,note,words,form){var p=pwOk(pw,again,note);if(!p)return;" +
+                    "say(note,'Making your keys...');var k=await newKeys(),a=await publicKey(k),w=phrase(),copy=await lock(k,w),at=secs();" +
+                    "localStorage.setItem('veinWallet',await lock(k,p));localStorage.setItem('veinAddress',a);" +
+                    "var f=el(form);f.elements.a.value=a;f.elements.locked.value=copy;f.elements.when.value=at;" +
+                    "f.elements.sig.value=await sign(rtext(a,await sha(copy),at),k);el(words).textContent=w;f.style.display='block';say(note,'');}," +
+                "recover:async function(copy,words,pw,again,note,next){var p=pwOk(pw,again,note);if(!p)return;say(note,'Opening...');" +
+                    "var k=await unlock(el(copy).value,norm(el(words).value));" +
+                    "if(!k)return say(note,'These words do not open it: check each word, in order.');var a=await publicKey(k);" +
                     "localStorage.setItem('veinWallet',await lock(k,p));localStorage.setItem('veinAddress',a);go(next,a);}," +
                 "restore:async function(box,pw,note,next){var t=el(box).value.trim();say(note,'Opening...');var k=await unlock(t,el(pw).value);" +
                     "if(!k)return say(note,'That backup does not open with this password.');var a=await publicKey(k);" +
@@ -89,10 +112,23 @@ bundle WebKeys by Vein {
         shared("On a wallet page: when this browser has a wallet and the address is not in the page's ?a=, add it and reload.")
         fn walletCarry() return string { return "VK.carry();" }
 
-        // The password is typed twice (`againId`); `noteId` shows what went wrong; then `next`?a=<address>.
-        shared("Make keys in this browser, lock them with the password in `passwordId`, keep them, then go to `next`.")
-        fn walletMake(passwordId: string, againId: string, noteId: string, next: string) return string {
-            return "VK.make('" + passwordId + "','" + againId + "','" + noteId + "','" + next + "');"
+        // The password is typed twice (`againId`); `noteId` shows what went wrong. The 12 words appear in `wordsId`, and
+        // the hidden form `formId` (fields a, locked, when, sig) is filled and shown: its button sends the recovery copy.
+        shared("Make keys in this browser, lock them with the password, keep them; show 12 recovery words and fill `formId`.")
+        fn walletMake(passwordId: string, againId: string, noteId: string, wordsId: string, formId: string) return string {
+            return "VK.make('" + passwordId + "','" + againId + "','" + noteId + "','" + wordsId + "','" + formId + "');"
+        }
+
+        // `copyId` holds the recovery copy (a field the server filled), `wordsId` what the visitor typed.
+        shared("Open a recovery copy with the 12 words, keep the keys under a new password, then go to `next`?a=<address>.")
+        fn walletRecover(copyId: string, wordsId: string, passwordId: string, againId: string, noteId: string, next: string) return string {
+            return "VK.recover('" + copyId + "','" + wordsId + "','" + passwordId + "','" + againId + "','" + noteId + "','" + next + "');"
+        }
+
+        shared("What an address's key signs to leave a recovery copy with a server: vein-recovery-v1.")
+        fn recoveryText(address: string, copy: string, at: int) return string {
+            return "vein-recovery-v1\n" + "address=" + string(len(address)) + ":" + address + "\n" +
+                   "copy=64:" + sha256(copy) + "\n" + "at=" + string(len(string(at))) + ":" + string(at) + "\n"
         }
 
         shared("Put a backup (the locked text in `boxId`) back into this browser, if it opens with the password in `passwordId`; then go to `next`?a=<address>.")
