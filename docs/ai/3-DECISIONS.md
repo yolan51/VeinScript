@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D38); this file is the index and the reasons, as of 2026-11-12.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D38); this file is the index and the reasons, as of 2026-11-13.
 
 ---
 
@@ -122,6 +122,13 @@ These come from the owner, each after a concrete case. They override convenience
   at the commit, last writer winning. So two `record`s for one identity in one handler kept one, and the history's
   hash chain only the last. The owner decides: make same-handler writes visible (as documented), or document it
   as the rule (counters fold, one write per field per handler). Until then: one write per field per handler.
+
+- **A timer-only service cannot run headless** (found 2026-11-13, VeinChain watcher/watcher.vein): a root `veinc run`
+  ends when its input ends unless it listens on the network (`Interp.Run`, "someone to hear from"). VeinWatcher's
+  loop only has `every 5 { }` and HTTP fetches, so under systemd (no stdin) it stops at once, silently. Today it runs
+  in a window (its input is the console) and its test feeds it an input that stays open. Keeping every program with
+  an `every` block alive would hang `veinc run < file` for the samples that have one. The owner decides how a
+  program says "I am a service: run on" (an opt-in event, a project setting, a `veinc run --service` flag…).
 
 - **A shared builder that carries its bundle's PRIVATE mark**, brought by another bundle that also names that mark:
   the bring's mark lands under the bringer's name (D32 stage 2 renames by bundle, and the bring is inlined in the
