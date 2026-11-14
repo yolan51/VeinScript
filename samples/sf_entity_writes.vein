@@ -1,0 +1,49 @@
+// sf_entity_writes.vein — an SF writes the fields of an identity it was handed as a plain `Entity`, not bound by a
+// `target`: a worker home from a trip is told where it is and how long it rests. Compiled code used to emit the
+// guarded READ of such a field on the left of `=` and not compile at all (VeinForge, 2026-11-14); now both runtimes
+// write it the same way, as a contribution.
+//
+//   veinc run samples/sf_entity_writes.vein --ticks 2
+
+bundle SfEntityWrites by samples {
+    need "Vein.Console"
+
+    shape $Worker { name: string, place: string = "", rest: float = 0.0, trips: int = 0 }
+    mark #Away
+    mark #Home
+
+    shard Start {
+        run once {
+            let a = spawn()
+            attach $Worker to a { name: "Bran", place: "Iron Hills" }
+            mark a #Away
+            let b = spawn()
+            attach $Worker to b { name: "Kara", place: "The Swamp" }
+            mark b #Away
+        }
+    }
+
+    // Home: written through the parameter, not through a binding.
+    SF comeHome(w: Entity, hurt: bool) {
+        w.Worker.place = ""
+        w.Worker.trips = w.Worker.trips + 1
+        if hurt { w.Worker.rest = 24.0 } else { w.Worker.rest = 0.0 }
+        unmark w #Away
+        mark w #Home
+    }
+
+    shard Trips {
+        var frame: int = 0
+        each tick {
+            frame += 1
+            if frame == 1 {
+                target $Worker #Away as w { do comeHome(w, w.Worker.name == "Kara") }
+            }
+            if frame == 2 {
+                target $Worker #Home as w {
+                    emit *Vein.Console.Io.@Print { text: "\(w.Worker.name) at '\(w.Worker.place)' rests \(w.Worker.rest) after \(w.Worker.trips) trip(s)" }
+                }
+            }
+        }
+    }
+}

@@ -1332,6 +1332,15 @@ public sealed partial class CSharpBackend : IVeinBackend
                 }
                 else if (a.Target is IrLocalRef or IrSelfRef)
                     sb.AppendLine($"{pad}{Expr(a.Target)} = {Convert(Expr(a.Value), CsOf(a.Value), CsOf(a.Target))};");
+                // `w.Worker.place = ""` with `w` an identity held in a parameter (an SF's `w: Entity`): its read is a
+                // guarded expression, no place to write to — written as a `target` binding writes, a copy borrowed
+                // from the world and settled back, a contribution like any other (VeinForge's trips found it).
+                else if (a.Target is IrFieldAccess held && HeldField(held) is { } h)
+                {
+                    string id = Ent(h.Held), c = Ident(h.Comp), copy = "__held" + _loopDepth++;
+                    sb.AppendLine($"{pad}if (World.Has<{c}>({id})) {{ var {copy}_was = World.Bind<{c}>({id}); var {copy} = {copy}_was; " +
+                                  $"{copy}.{Ident(held.Field)} = {FieldValue(a.Target, a.Value)}; World.Settle({id}, {copy}_was, {copy}); }}");
+                }
                 else
                     sb.AppendLine($"{pad}{Expr(a.Target)} = {FieldValue(a.Target, a.Value)};");
                 break;
@@ -1993,6 +2002,14 @@ public sealed partial class CSharpBackend : IVeinBackend
         return $"default /* {e.GetType().Name} */";
     }
 
+    /// `e.Hit.action` with `e` an identity HELD — a parameter, a field, a list element — rather than a `target`
+    /// binding: the identity, the shape and the field, or null when `f` is not that.
+    private (IrExpr Held, string Comp, IrField Read)? HeldField(IrFieldAccess f) =>
+        f.Receiver is IrFieldAccess { Receiver: var held, Field: var comp } && (held is not IrSelfRef || held is IrSelfRef { Bind: var eb } && _identityElems.Contains(eb))
+        && _componentTypes.TryGetValue(comp, out var shape)
+        && CsOf(held) is "int" or "long" or "object" && shape.Fields.FirstOrDefault(x => x.Name == f.Field) is { } read
+            ? (held, comp, read) : null;
+
     /// `self.Health.hp` arrives as FieldAccess(FieldAccess(Self, "Health"), "hp"). The component hop is
     /// the local the activation is working on, so it collapses to `self_Health.hp`.
     private string FieldAccess(IrFieldAccess f)
@@ -2003,12 +2020,10 @@ public sealed partial class CSharpBackend : IVeinBackend
 
         // `e.Hit.action` with `e` an identity held anywhere — a parameter, a field, a list element — not a
         // `target` binding: the shape is read off the world, and a missing shape reads as its field's zero.
-        if (f.Receiver is IrFieldAccess { Receiver: var held, Field: var comp } && (held is not IrSelfRef || held is IrSelfRef { Bind: var eb } && _identityElems.Contains(eb))
-            && _componentTypes.TryGetValue(comp, out var shape)
-            && CsOf(held) is "int" or "long" or "object" && shape.Fields.FirstOrDefault(x => x.Name == f.Field) is { } read)
+        if (HeldField(f) is { } h)
         {
-            string id = Ent(held);
-            return $"(World.Has<{Ident(comp)}>({id}) ? World.Get<{Ident(comp)}>({id}).{Ident(f.Field)} : {ZeroOf(read.Type)})";
+            string id = Ent(h.Held);
+            return $"(World.Has<{Ident(h.Comp)}>({id}) ? World.Get<{Ident(h.Comp)}>({id}).{Ident(f.Field)} : {ZeroOf(h.Read.Type)})";
         }
 
         // `d.Deck` — the component named off a binding. Which BINDING is what decides the local now, so
