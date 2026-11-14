@@ -22,6 +22,9 @@ using Vein.Hosting;
 /// A served program can ask KITS to answer (stdlib Vein.Rules, D34): `@AskRules` runs the kits under the
 /// project's `.veinproj` "Bundles" folders in a fresh world of their own, through Vein.Hosting's rules runner,
 /// and the answer is heard in the same request. That is how VeinWagon's API is a VeinScript program.
+///
+/// Files in the project's `public/` folder are sent as they are (PublicFile): a program answers in text, so a
+/// download or an image comes from there.
 internal static class ServeCommand
 {
     /// Requests answered at once. More wait for a worker, rather than starting a thread each.
@@ -130,6 +133,14 @@ internal static class ServeCommand
         string requestPath = ctx.Request.Url?.AbsolutePath ?? "/";
         try
         {
+            // A file in the project's public/ folder goes out as it is — a download, an image: a program answers in
+            // text, so bytes come from here. GET and HEAD only; every other path is the program's, as before.
+            if (ctx.Request.HttpMethod is "GET" or "HEAD" && PublicFile(baseDir, requestPath) is { } file)
+            {
+                SendFile(ctx, file);
+                return;
+            }
+
             // Query string arrives as boot payload fields, so `?name=x` reads as `r.name` — the same
             // shape `veinc render --set name=x` already produces. One surface, two drivers.
             var inputs = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -169,6 +180,43 @@ internal static class ServeCommand
             Console.Error.WriteLine($"  ! {requestPath}: {ex.Message}");
             try { Write(ctx, 500, "internal error"); } catch { }
         }
+    }
+
+    /// The file under `<project>/public/` a request path names, or null: confined to that folder (no `..`, no hidden
+    /// `.name` part), and only a file that exists.
+    internal static string? PublicFile(string projectDir, string requestPath)
+    {
+        string relative = Uri.UnescapeDataString(requestPath).Replace('\\', '/').Trim('/');
+        if (relative.Length == 0 || relative.Split('/').Any(part => part.Length == 0 || part.StartsWith('.'))) return null;
+        string root = Path.GetFullPath(Path.Combine(projectDir, "public")) + Path.DirectorySeparatorChar;
+        string full = Path.GetFullPath(Path.Combine(root, relative));
+        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full) ? full : null;
+    }
+
+    private static void SendFile(HttpListenerContext ctx, string file)
+    {
+        ctx.Response.StatusCode = 200;
+        ctx.Response.ContentType = Path.GetExtension(file).ToLowerInvariant() switch
+        {
+            ".html" or ".htm" => "text/html; charset=utf-8",
+            ".txt" or ".md" or ".sh" or ".ps1" or ".cmd" or ".vein" => "text/plain; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".js" or ".mjs" => "text/javascript; charset=utf-8",
+            ".json" => "application/json",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".gif" => "image/gif",
+            ".ico" => "image/x-icon",
+            ".pdf" => "application/pdf",
+            ".zip" => "application/zip",
+            ".gz" or ".tgz" => "application/gzip",
+            _ => "application/octet-stream",
+        };
+        using var input = File.OpenRead(file);
+        ctx.Response.ContentLength64 = input.Length;
+        using var output = ctx.Response.OutputStream;
+        if (ctx.Request.HttpMethod != "HEAD") input.CopyTo(output);
     }
 
     /// The request body as text, or "" when there is none. Capped: a body is read fully into memory to

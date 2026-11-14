@@ -636,7 +636,8 @@ bundle Page by you {
 ```
 
 `veinc render page.vein /about` prints `HTTP 200` and the body; `veinc serve page.vein --port 8080` serves
-it (a fresh interpreter per request, so `run once` re-runs per request). Routing is `if req.path == …`.
+it (a fresh interpreter per request, so `run once` re-runs per request). Routing is `if req.path == …`. Files in
+a `public/` folder beside it are sent as they are (§17.14).
 
 ---
 
@@ -1134,3 +1135,12 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - Emit it once per new thing, not on every check: keep what you last warned about and compare.
 - Built for VeinChain's VeinWallet: every minute it asks the node `watch` (a recovery or handover under way on a
   handle the wallet owns or guards), even while locked, and shows a red warning with a Stop button.
+
+### 17.14 Files a site hands out: `public/` (2026-11-13)
+
+- `veinc serve` sends a file from the `public/` folder beside the served program as it is: `public/downloads/x.zip`
+  answers `GET /downloads/x.zip`, bytes untouched, with its type (zip, gz, png, svg, css, js, txt, …). A program
+  answers in text (`@Response.body`), so a download or an image comes from there, never through a handler.
+- GET and HEAD only, a file that exists, inside `public/` (no `..`, no `.hidden` part). Every other path is the
+  program's, as before: a page never needs to know the folder exists.
+- Built for the VeinChain Door's "run a node" page: its host package (the node, a wallet and a setup) is a download.
