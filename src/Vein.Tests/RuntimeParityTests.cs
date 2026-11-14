@@ -386,6 +386,52 @@ public class RuntimeParityTests : IDisposable
     }
 
     [Fact]
+    public void A_still_forest_is_redrawn_when_its_island_finally_moves()
+    {
+        // The interpreter composes `$World`, and the host reads models, only for what changed (EntityStore.Version):
+        // a forest still for three frames must still follow its island when it rises, and a look given to one
+        // tree must still be drawn (The Horizon, 2026-11-14).
+        string path = Write("grove.vein", """
+            bundle Grove by me {
+                need "Vein.Transform"
+                need "Vein.Graphics"
+                mark #Isle
+                mark #Tree
+                shard Start { run once {
+                    let isle = spawn()
+                    attach $Position to isle { x: 100.0, y: 0.0, z: 0.0 }
+                    attach $Model to isle { source: "isle" }
+                    mark isle #Isle
+                    repeat 3 as i {
+                        let t = spawn()
+                        attach $Parent to t { of: isle }
+                        attach $Position to t { x: float(i), y: 1.0, z: 0.0 }
+                        attach $Model to t { source: "tree" }
+                        mark t #Tree
+                    }
+                } }
+                shard Rise {
+                    var frame: int = 0
+                    each tick {
+                        frame += 1
+                        if frame == 4 { target $Position #Isle as s { s.Position.y = 10.0 } }
+                        if frame == 6 { target $Model $Position #Tree as t { if t.Position.x == 2.0 { t.Model.source = "pine" } } }
+                    }
+                }
+            }
+            """);
+
+        Same(path, 8, (g, i) =>
+        {
+            var trees = g.Models.Where(m => m.Source is "tree" or "pine").ToList();
+            Assert.Equal(3, trees.Count);
+            if (i == 2) Assert.Equal(new[] { (100.0, 1.0), (101.0, 1.0), (102.0, 1.0) }, trees.Select(t => (t.X, t.Y)));
+            if (i == 6) Assert.All(trees, t => Assert.Equal(11.0, t.Y));
+            if (i == 7) Assert.Equal(new[] { "tree", "tree", "pine" }, trees.Select(t => t.Source));
+        });
+    }
+
+    [Fact]
     public void Actions_gamepads_and_the_window_size_agree()
     {
         string path = Write("pad.vein", """

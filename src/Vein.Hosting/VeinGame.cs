@@ -626,17 +626,16 @@ public sealed partial class VeinGame
         bool hasWorld = r.Declared("World"), hasRotation = r.Declared("Rotation"), hasScale = r.Declared("Scale");
         bool hasAnimation = r.Declared("Animation"), hasTint = r.Declared("Tint");
 
-        var list = new List<VeinModel>();
-        foreach (long id in r.Ids("Model"))
+        VeinModel? Read(long id)
         {
-            if (!r.Has(id, "Position")) continue;
+            if (!r.Has(id, "Model") || !r.Has(id, "Position")) return null;
             string source = r.Read(id, "Model", "source")?.ToString() ?? "";
             string place = hasWorld && r.Has(id, "World") ? "World" : "Position";
             bool turned = hasRotation && r.Has(id, "Rotation");
             bool scaled = hasScale && r.Has(id, "Scale");
             bool animated = hasAnimation && r.Has(id, "Animation");
             bool tinted = hasTint && r.Has(id, "Tint");
-            list.Add(new VeinModel(
+            return new VeinModel(
                 id, source,
                 Num(r, id, place, "x", 0), Num(r, id, place, "y", 0), Num(r, id, place, "z", 0),
                 turned ? Num(r, id, "Rotation", "x", 0) : 0,
@@ -652,9 +651,48 @@ public sealed partial class VeinGame
                 tinted ? Num(r, id, "Tint", "r", 1) : 1,
                 tinted ? Num(r, id, "Tint", "g", 1) : 1,
                 tinted ? Num(r, id, "Tint", "b", 1) : 1,
-                tinted ? Num(r, id, "Tint", "a", 1) : 1));
+                tinted ? Num(r, id, "Tint", "a", 1) : 1);
         }
-        return list;
+        return Keep(_keptModels, r, "Model", Read);
+    }
+
+    /// What a host draws, kept from frame to frame and re-read only for the identities that changed since the
+    /// last read, when the runtime can say which (IGameRuntime.Version) — else all of them. 3,500 trees that
+    /// never move cost 9 ms a frame to re-read (The Horizon, 2026-11-14).
+    private sealed class Kept<T> where T : struct
+    {
+        public readonly SortedDictionary<long, T> ById = new();
+        public IGameRuntime? Of;
+        public long At = -1;
+        public IReadOnlyList<T>? List;
+    }
+
+    private readonly Kept<VeinModel> _keptModels = new();
+    private readonly Kept<VeinDrawable> _keptDrawables = new();
+
+    /// `seed`: the shape every kept identity carries, to read them all from.
+    private static IReadOnlyList<T> Keep<T>(Kept<T> kept, IGameRuntime r, string seed, Func<long, T?> read) where T : struct
+    {
+        long? now = r.Version;
+        if (now is null || !ReferenceEquals(kept.Of, r) || now < kept.At)
+        {
+            kept.ById.Clear();
+            foreach (long id in r.Ids(seed))
+                if (read(id) is { } v) kept.ById[id] = v;
+            kept.List = null;
+        }
+        else if (now > kept.At)
+        {
+            foreach (long id in r.ChangedSince(kept.At))
+            {
+                if (read(id) is { } v) kept.ById[id] = v;
+                else kept.ById.Remove(id);
+            }
+            kept.List = null;
+        }
+        kept.Of = r;
+        kept.At = now ?? -1;
+        return kept.List ??= kept.ById.Values.ToList();
     }
 
     /// Every identity with a place and a `*Vein.Game.Collision.$Collider` — what a host with physics turns
@@ -701,19 +739,19 @@ public sealed partial class VeinGame
         bool hasRotation = r.Declared("Rotation"), hasScale = r.Declared("Scale");
         bool hasTint = r.Declared("Tint"), hasFlip = r.Declared("Flip"), hasAnimation = r.Declared("Animation");
 
-        var list = new List<VeinDrawable>();
-        foreach (long id in r.Ids("Position"))
+        VeinDrawable? Read(long id)
         {
+            if (!r.Has(id, "Position")) return null;
             string? image = hasImage && r.Has(id, "Image") ? r.Read(id, "Image", "source")?.ToString() : null;
             string? caption = hasText && r.Has(id, "Text") ? r.Read(id, "Text", "content")?.ToString() : null;
-            if (image is null && caption is null) continue;
+            if (image is null && caption is null) return null;
 
             string place = hasWorld && r.Has(id, "World") ? "World" : "Position";
             bool scaled = hasScale && r.Has(id, "Scale");
             bool tinted = hasTint && r.Has(id, "Tint");
             bool flipped = hasFlip && r.Has(id, "Flip");
             bool animated = hasAnimation && r.Has(id, "Animation");
-            list.Add(new VeinDrawable(
+            return new VeinDrawable(
                 id,
                 Num(r, id, place, "x", 0), Num(r, id, place, "y", 0), Num(r, id, place, "z", 0),
                 hasRotation && r.Has(id, "Rotation") ? Num(r, id, "Rotation", "z", 0) : 0,
@@ -729,9 +767,9 @@ public sealed partial class VeinGame
                 r.Carries(id, "Hidden"),
                 animated ? r.Read(id, "Animation", "name")?.ToString() : null,
                 animated ? Num(r, id, "Animation", "speed", 1) : 1,
-                animated ? (long)Num(r, id, "Animation", "play", 0) : 0));
+                animated ? (long)Num(r, id, "Animation", "play", 0) : 0);
         }
-        return list;
+        return Keep(_keptDrawables, r, "Position", Read);
     }
 
     private static double Num(IGameRuntime r, long id, string shape, string field, double fallback) =>

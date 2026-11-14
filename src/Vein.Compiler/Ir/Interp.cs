@@ -1829,7 +1829,30 @@ public sealed class Interp
     {
         if (!_store.Declared("Position") || !_store.Declared("World")) return;
 
-        var positioned = _store.Query(PositionOnly, NoTags, null, null);
+        // ONLY WHAT MOVED: the identities whose `$Position` or `$Parent` changed since the last pass, and everything
+        // hanging below them. A forest that never moves is composed once, not every frame (EntityStore.Version).
+        var (placed, parentsChanged) = _store.TakePlaceChanges();
+        if (placed.Count == 0) return;
+        if (parentsChanged || _children is null)
+        {
+            _children = new Dictionary<long, List<long>>();
+            foreach (var (child, of) in _store.Column("Parent", "of"))
+            {
+                long parent = of switch { long l => l, int i => i, double d => (long)d, _ => 0 };
+                if (parent == 0) continue;
+                if (!_children.TryGetValue(parent, out var list)) _children[parent] = list = new List<long>();
+                list.Add(child);
+            }
+        }
+        var redo = new HashSet<long>();
+        var below = new Stack<long>(placed);
+        while (below.Count > 0)
+        {
+            long e = below.Pop();
+            if (!redo.Add(e)) continue;
+            if (_children.TryGetValue(e, out var kids)) foreach (long k in kids) below.Push(k);
+        }
+        var positioned = redo.Where(e => _store.IsAlive(e) && _store.Has(e, "Position")).OrderBy(e => e).ToArray();
         if (positioned.Length == 0) return;
 
         // Depth-first with memo, so a chain is composed once however many children hang off it. The
@@ -1850,6 +1873,9 @@ public sealed class Interp
         (double X, double Y, double Z) Resolve(long e)
         {
             if (world.TryGetValue(e, out var done)) return done;
+            // An ancestor that did not move is where the last pass put it.
+            if (!redo.Contains(e) && _store.Has(e, "World"))
+                return world[e] = (Num(_store.Read(e, "World", "x")), Num(_store.Read(e, "World", "y")), Num(_store.Read(e, "World", "z")));
 
             if (state.TryGetValue(e, out int s) && s == 1)
             {
@@ -1909,8 +1935,8 @@ public sealed class Interp
         }
     }
 
-    private static readonly string[] PositionOnly = { "Position" };
-    private static readonly string[] NoTags = Array.Empty<string>();
+    /// Parent → its children, by `$Parent.of`: rebuilt only when some `$Parent` changed.
+    private Dictionary<long, List<long>>? _children;
 
     /// Cycles already reported, so a loop is named once rather than once per frame for the life of the run.
     private readonly HashSet<long> _cycleReported = new();

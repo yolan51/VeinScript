@@ -93,6 +93,8 @@ internal sealed class InterpRuntime : IGameRuntime
     public bool Has(long id, string shape) => _interp.World.Has(id, shape);
     public bool Carries(long id, string mark) => _interp.World.HasTag(id, mark);
     public object? Read(long id, string shape, string field) => _interp.World.Read(id, shape, field);
+    public long? Version => _interp.World.Version;
+    public IEnumerable<long> ChangedSince(long version) => _interp.World.ChangedSince(version);
 
     public IReadOnlyList<VeinEntity> Snapshot() =>
         _interp.World.Snapshot().Select(s => new VeinEntity(s.Entity, s.Marks, s.Components)).ToList();

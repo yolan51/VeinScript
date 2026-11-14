@@ -60,7 +60,11 @@ public sealed class EntityStore
             s._components.TryGetValue(shape, out var table) && table.TryGetValue(owner, out var row) && row.TryGetValue(field, out var v) ? v : null;
         public void Set(long owner, string shape, string field, object? value)
         {
-            if (s._components.TryGetValue(shape, out var table) && table.TryGetValue(owner, out var row)) row[field] = value;
+            if (s._components.TryGetValue(shape, out var table) && table.TryGetValue(owner, out var row))
+            {
+                row[field] = value;
+                s.Moved(owner, shape);
+            }
         }
     }
 
@@ -88,9 +92,51 @@ public sealed class EntityStore
         }
     }
 
-    private void Moved(string shape)
+    private void Moved(long entity, string? shape)
     {
         if (shape is "Position" or "World") _places?.Moved();
+        _changedAt[entity] = ++_version;
+        if (shape is "Position" or "Parent" or null) _placeChanged.Add(entity);
+        if (shape is "Parent" or null) _parentsChanged = true;
+    }
+
+    // ---- what changed: a host redraws, and composition re-places, only that ------------------------------------
+    //
+    // A world of 3,500 trees that never move cost 17 ms a frame (The Horizon, 2026-11-14): every frame composed
+    // every `$World` and a host re-read every model, though nothing had moved. Each change now stamps its
+    // identity; a reader keeps the stamp it read at and asks for what changed since.
+
+    private long _version;
+    private readonly Dictionary<long, long> _changedAt = new();
+    private HashSet<long> _placeChanged = new();
+    private bool _parentsChanged = true;
+
+    /// Goes up with every change to any identity: a component attached, removed or set to a new value, a mark
+    /// given or taken, a destroy.
+    public long Version => _version;
+
+    /// Every identity changed after `version` (a stamp read from Version), destroyed ones included.
+    public IEnumerable<long> ChangedSince(long version)
+    {
+        foreach (var (id, at) in _changedAt)
+            if (at > version) yield return id;
+    }
+
+    /// The identities whose `$Position` or `$Parent` changed (or that were destroyed) since the last call, and
+    /// whether any `$Parent` did — what composition must redo. Taking them clears them.
+    public (HashSet<long> Placed, bool Parents) TakePlaceChanges()
+    {
+        var taken = (_placeChanged, _parentsChanged);
+        _placeChanged = new HashSet<long>();
+        _parentsChanged = false;
+        return taken;
+    }
+
+    /// Each identity carrying `shape`, with the value of its `field` — the parent of every `$Parent`, say.
+    public IEnumerable<(long Id, object? Value)> Column(string shape, string field)
+    {
+        if (!_components.TryGetValue(shape, out var table)) yield break;
+        foreach (var (id, row) in table) yield return (id, row.GetValueOrDefault(field));
     }
 
     /// One identity as it stands: its components with their field values, and its marks.
@@ -163,7 +209,7 @@ public sealed class EntityStore
     public void Destroy(long entity)
     {
         bool wasAlive = _alive.Remove(entity);
-        _places?.Moved();
+        Moved(entity, null);
         // What it OWNS ends with it (D24) — read before its rows go. A dead identity owns nothing, which is
         // also what stops a cycle of owners.
         var owned = wasAlive ? Rules.Owned(H, entity, shape: null) : new List<long>();
@@ -190,7 +236,7 @@ public sealed class EntityStore
                 row[f.Name] = f.Default is IrLiteral lit ? lit.Value : Zero(f.Type.Name);
 
         if (init is not null) foreach (var (k, v) in init) row[k] = v;
-        Moved(shape);
+        Moved(entity, shape);
 
         // A `~` collection keeps its kind's promise from the first value on: `bring Guild("g", [a, a])`
         // into a set holds `a` once (D24).
@@ -210,13 +256,14 @@ public sealed class EntityStore
         if (!_alive.Contains(entity)) return;
         var table = Table(shape);
         if (!table.TryGetValue(entity, out var row)) table[entity] = row = new Dictionary<string, object?>(StringComparer.Ordinal);
+        else if (row.TryGetValue(field, out var was) && was is ValueType or string && Equals(was, value)) return;   // the same fact again changes nothing
         row[field] = value;
-        Moved(shape);
+        Moved(entity, shape);
     }
 
     public void RemoveComponent(long entity, string shape)
     {
-        Moved(shape);
+        if (Has(entity, shape)) Moved(entity, shape);
         var owned = Rules.Owned(H, entity, shape);   // `unattach` of the shape that holds an owned collection ends what it owns
         Table(shape).Remove(entity);
         foreach (var id in owned) if (_alive.Contains(id)) Destroy(id);
@@ -228,9 +275,15 @@ public sealed class EntityStore
     /// work: a program with no `$Position` has no hierarchy to compose, and should pay nothing for one.
     public bool Declared(string shape) => _types.ContainsKey(shape);
 
-    public void AddTag(long entity, string mark) { if (_alive.Contains(entity)) Tag(mark).Add(entity); }
+    public void AddTag(long entity, string mark)
+    {
+        if (_alive.Contains(entity) && Tag(mark).Add(entity)) _changedAt[entity] = ++_version;
+    }
 
-    public void RemoveTag(long entity, string mark) => Tag(mark).Remove(entity);
+    public void RemoveTag(long entity, string mark)
+    {
+        if (Tag(mark).Remove(entity)) _changedAt[entity] = ++_version;
+    }
 
     public bool HasTag(long entity, string mark) => _tags.TryGetValue(mark, out var s) && s.Contains(entity);
 
@@ -415,8 +468,9 @@ public sealed class EntityStore
 
             var table = Table(cell.Shape);
             if (!table.TryGetValue(cell.Entity, out var row)) table[cell.Entity] = row = new Dictionary<string, object?>(StringComparer.Ordinal);
+            else if (row.TryGetValue(cell.Field, out var was) && was is ValueType or string && Equals(was, result)) continue;   // unchanged: no stamp (a list may have changed inside, so it is always stamped)
             row[cell.Field] = result;
-            Moved(cell.Shape);
+            Moved(cell.Entity, cell.Shape);
         }
         _contributions.Clear();
         _order = 0;

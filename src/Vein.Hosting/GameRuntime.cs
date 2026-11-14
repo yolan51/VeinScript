@@ -108,6 +108,12 @@ internal interface IGameRuntime
     /// The id the next spawn returns, and making it at least `next`; null/false where not supported.
     long? NextId { get; }
     bool ReserveIds(long next);
+
+    /// Goes up with every change to the world; null where the runtime cannot say what changed, and a host
+    /// then re-reads every identity each frame.
+    long? Version => null;
+    /// The identities changed after `version` (one Version read earlier), destroyed ones included.
+    IEnumerable<long> ChangedSince(long version) => Array.Empty<long>();
 }
 
 /// Where a runtime reports to — VeinGame's events.
