@@ -53,18 +53,27 @@ public static class LibraryPackage
         string mvid = md.GetGuid(md.GetModuleDefinition().Mvid).ToString("N");
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                    "VeinHosting", "libs", assemblyName, mvid);
-        foreach (var (path, bytes) in resources)
+        // One process at a time: two games starting together on a new package wrote the same file at once.
+        using var gate = new Mutex(false, "VeinHosting-lib-" + mvid);
+        bool held = false;
+        try { held = gate.WaitOne(TimeSpan.FromSeconds(60)); }
+        catch (AbandonedMutexException) { held = true; }
+        try
         {
-            string target = Path.Combine(root, path);
-            if (File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(bytes)) continue;
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            ProtectedSource.Unlock(target);   // the copy is read-only: only this unpack may refresh it
-            File.WriteAllBytes(target, bytes);
+            foreach (var (path, bytes) in resources)
+            {
+                string target = Path.Combine(root, path);
+                if (File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(bytes)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                ProtectedSource.Unlock(target);   // the copy is read-only: only this unpack may refresh it
+                File.WriteAllBytes(target, bytes);
+            }
+            string marker = Path.Combine(root, BundleIndex.LibraryMarker);
+            if (!File.Exists(marker))
+                File.WriteAllText(marker, $"{assemblyName} {assembly.Version} — unpacked from its package; a copy, rewritten when the package changes.\n");
+            ProtectedSource.Lock(root);   // a package's bundles are read, never edited in place (ProtectedSource)
         }
-        string marker = Path.Combine(root, BundleIndex.LibraryMarker);
-        if (!File.Exists(marker))
-            File.WriteAllText(marker, $"{assemblyName} {assembly.Version} — unpacked from its package; a copy, rewritten when the package changes.\n");
-        ProtectedSource.Lock(root);   // a package's bundles are read, never edited in place (ProtectedSource)
+        finally { if (held) gate.ReleaseMutex(); }
         return new Unpacked(assemblyName, assembly.Version.ToString(), root, resources.Select(r => r.Path).ToList());
     }
 

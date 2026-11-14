@@ -34,6 +34,19 @@ internal static class StdlibCache
         string build = asm.ManifestModule.ModuleVersionId.ToString("N");
         string root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeinHosting", version, build);
+        // One process at a time: two games starting together on a new build (The Horizon's party test, two
+        // Horizons) wrote the same file at once, and one died on "being used by another process".
+        using var gate = new Mutex(false, "VeinHosting-stdlib-" + build);
+        bool held = false;
+        try { held = gate.WaitOne(TimeSpan.FromSeconds(60)); }
+        catch (AbandonedMutexException) { held = true; }   // a process died unpacking: this one finishes the job
+        try { Write(asm, root); }
+        finally { if (held) gate.ReleaseMutex(); }
+        return root;
+    }
+
+    private static void Write(Assembly asm, string root)
+    {
         // The stdlib, and the registry beside it (D36): both found by folder name from `root`.
         foreach (string folder in new[] { "stdlib", Vein.Compiler.Ir.Vocabulary.RegistryFolder })
         {
@@ -57,6 +70,5 @@ internal static class StdlibCache
             // Read-only on disk: a copy of the standard library (or the registry) is read, never edited (ProtectedSource).
             Vein.Compiler.Project.ProtectedSource.Lock(dir);
         }
-        return root;
     }
 }
