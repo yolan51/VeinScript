@@ -52,6 +52,9 @@ internal interface IGameRuntime
     /// Whether the program listens on the network right now (`@Listen` opened a port).
     bool Listening { get; }
 
+    /// The port this program listened on (`@Listen`), 0 when it never did. Each game has its own network.
+    int ListenPort { get; }
+
     /// A device event the runtime raises — KeyDown, MouseMove, SoundEnded, … — with its fields.
     void Device(string name, IReadOnlyDictionary<string, object?> fields);
 

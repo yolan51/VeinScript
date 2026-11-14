@@ -133,6 +133,9 @@ public sealed partial class VeinGame
     /// Whether the program is on the network — it `@Listen`ed, and the port is open.
     public bool Listening => _runtime?.Listening ?? false;
 
+    /// The port the rules listened on (`@Listen`), 0 when they never did. Each game has its own network.
+    public int ListenPort => _runtime?.ListenPort ?? 0;
+
     /// Let go of what the program opened outside itself — its listening port — when the host closes the
     /// game. The port is free for the next run at once rather than when the process ends. The program
     /// stays loaded; nothing more is read from the network.

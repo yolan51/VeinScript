@@ -8,8 +8,8 @@ namespace Vein.Tests;
 // over the pipe on its own, and — because every frame is signed — `from` is a PROVEN identity, which is
 // what turns `audience` from advice into a barrier.
 //
-// The routing table is process-global (a route is a property of the process, not of one listener), so
-// these share the console collection's serialisation and reset routes around every test.
+// These use the SHARED network (NetBus.Scope.Shared; each game in a process has its own), so
+// they share the console collection's serialisation and reset routes around every test.
 [Collection(ConsoleRuntime.Name)]
 public class NetPeerTests : IDisposable
 {
@@ -158,6 +158,49 @@ public class NetPeerTests : IDisposable
         Assert.True(NetBus.Send("Spoke", "Hub", "pong"));
         Assert.True(done.Wait(TimeSpan.FromSeconds(10)), "no reply arrived");
         Assert.Contains("Hub:pong", atSpoke);
+    }
+
+    [Fact]
+    public void Two_games_in_one_process_keep_their_own_networks()
+    {
+        // The Horizon: the lobby chats while a world visited through a gate hosts its co-op, in one process. The
+        // world closing (F10) used to drop every socket and the listener the lobby's replies came back through.
+        var serverScope = new NetBus.Scope();
+        var lobbyScope = new NetBus.Scope();
+        var worldScope = new NetBus.Scope();
+        var atLobby = new List<string>();
+        var atWorld = new List<string>();
+        using var heard = new ManualResetEventSlim(false);
+
+        using var server = serverScope.Start("Chat", 0, "chat-key", (from, text) => serverScope.Send(from, "Chat", "echo " + text));
+        using var lobby = lobbyScope.Start("Lobby", 0, "chat-key", (from, text) => { lock (atLobby) atLobby.Add(text); heard.Set(); });
+        var world = worldScope.Start("World", 0, "coop-key", (from, text) => { lock (atWorld) atWorld.Add(text); });
+        world.Stop();
+
+        Assert.True(lobbyScope.Link("Chat", "127.0.0.1:" + serverScope.SelfPort, "chat-key"));
+        Assert.True(lobbyScope.Send("Chat", "Lobby", "hello"));
+        Assert.True(heard.Wait(TimeSpan.FromSeconds(10)), "the lobby never heard the reply");
+        Assert.Contains("echo hello", atLobby);
+        Assert.Empty(atWorld);
+        Assert.False(worldScope.IsRemote("Chat"));
+        Assert.False(NetBus.IsRemote("Chat"));   // nor the shared network
+    }
+
+    [Fact]
+    public void A_server_knows_where_a_sender_is()
+    {
+        // @Message's `address`: a party server tells the members where their leader hosts (The Horizon).
+        var serverScope = new NetBus.Scope();
+        var clientScope = new NetBus.Scope();
+        using var heard = new ManualResetEventSlim(false);
+        using var server = serverScope.Start("Srv", 0, "k", (from, text) => heard.Set());
+        using var client = clientScope.Start("Cli", 0, "k", (_, _) => { });
+        Assert.True(clientScope.Link("Srv", "127.0.0.1:" + serverScope.SelfPort, "k"));
+        Assert.True(clientScope.Send("Srv", "Cli", "hi"));
+        Assert.True(heard.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Equal("127.0.0.1", serverScope.AddressOf("Cli"));
+        Assert.Equal("127.0.0.1", clientScope.AddressOf("Srv"));
+        Assert.Equal("", serverScope.AddressOf("Nobody"));
     }
 
     // ---- a listening program is a server, and servers have no stdin ------------------------------
@@ -410,12 +453,13 @@ public class NetPeerTests : IDisposable
             Assert.NotNull(linked);
 
             var sw = new StringWriter();
-            new Interp().Run(linked!.Module, new StringReader(""), sw);
+            var interp = new Interp();
+            interp.Run(linked!.Module, new StringReader(""), sw);
 
             Assert.Contains("listening", sw.ToString());
 
             // The claim that matters: a real socket is bound, and it was a non-principal that bound it.
-            Assert.NotEqual(0, NetBus.SelfPort);
+            Assert.NotEqual(0, interp.ListenPort);
         }
         finally
         {

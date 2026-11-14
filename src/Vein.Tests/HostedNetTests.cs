@@ -165,7 +165,7 @@ public class HostedNetTests : IDisposable
     {
         using var hub = NetBus.Start("Hub", 0, "shared", (_, _) => { });
         var (game, _) = Spoke(mode, NetBus.SelfPort);
-        int port = NetBus.SelfPort;   // the spoke listened last
+        int port = game.ListenPort;   // the spoke's own network
 
         game.Close();
         Assert.False(game.Listening);

@@ -16,6 +16,7 @@ internal sealed class HostedNet
     private readonly VeinWorld _world;
     private readonly ConcurrentQueue<Action> _inbox = new();
     private NetBus? _net;
+    private readonly NetBus.Scope _scope = new();   // this world's own network (see NetBus.Scope)
     private string _self = Interp.RootConsole;
 
     public HostedNet(VeinWorld world)
@@ -27,6 +28,7 @@ internal sealed class HostedNet
     }
 
     public bool Listening => _net is not null;
+    public int ListenPort => _scope.SelfPort;
 
     private void Fail(string what, string why) => _world.Print($"(@{what} failed: {why})");
 
@@ -38,8 +40,8 @@ internal sealed class HostedNet
         if (self.Length > 0) _self = self;
         try
         {
-            _net = NetBus.Start(_self, (int)port, key, (from, text) =>
-                _inbox.Enqueue(() => _world.Message?.Invoke(from, text)));
+            _net = _scope.Start(_self, (int)port, key, (from, text) =>
+                _inbox.Enqueue(() => _world.Message?.Invoke(from, text, _scope.AddressOf(from))));
         }
         catch (Exception ex) { Fail("Listen", ex.Message); }
     }
@@ -48,17 +50,17 @@ internal sealed class HostedNet
     private void Link(string name, string at, string key)
     {
         if (key.Length == 0) { Fail("Link", "@Link needs a key — the peer will refuse an unsigned frame"); return; }
-        if (!NetBus.Link(name, at, key)) Fail("Link", $"cannot parse address \"{at}\" for {name}");
+        if (!_scope.Link(name, at, key)) Fail("Link", $"cannot parse address \"{at}\" for {name}");
     }
 
     /// Interp.Drain's `Send`: fast when asked and possible, else reliable and never blocking; a console on
     /// this machine over the pipe.
     private void Send(string to, string text, bool fast)
     {
-        if (fast && NetBus.IsRemote(to) && NetBus.SendFast(to, _self, text)) return;
-        if (NetBus.IsRemote(to))
+        if (fast && _scope.IsRemote(to) && _scope.SendFast(to, _self, text)) return;
+        if (_scope.IsRemote(to))
         {
-            NetBus.SendQueued(to, _self, text, () => _inbox.Enqueue(() => _world.Undelivered?.Invoke(to, text)));
+            _scope.SendQueued(to, _self, text, () => _inbox.Enqueue(() => _world.Undelivered?.Invoke(to, text)));
             return;
         }
         if (!ConsoleBus.Send(to, _self, text)) _world.Undelivered?.Invoke(to, text);

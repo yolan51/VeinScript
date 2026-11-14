@@ -42,7 +42,8 @@ bundle Net by Vein {
         event @Send { to: Mark, text: string, fast: bool = false }
 
         shared("A line that arrived — `from` is the sender's proven identity, safe to use in `audience`.")
-        event @Message { from: Mark, text: string }
+        // `address`: where the sender is, as this side sees it — its IP over the network, "" over a pipe.
+        event @Message { from: Mark, text: string, address: string = "" }
 
         shared("A line that could not be delivered — the peer is unreachable, unlinked, or refused it.")
         event @Undelivered { to: Mark, text: string }

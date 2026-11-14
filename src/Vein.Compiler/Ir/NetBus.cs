@@ -65,14 +65,108 @@ public sealed class NetBus : IDisposable
 
     /// A route to a peer: where to DIAL it, and the secret that talks to it. A route is only needed to
     /// open the first connection — after that the socket is the route.
-    private sealed record Route(string Host, int Port, string Key);
+    internal sealed record Route(string Host, int Port, string Key);
 
-    private static readonly Dictionary<string, Route> Routes = new(StringComparer.Ordinal);
-    private static readonly object RouteLock = new();
+    /// ONE NETWORK: its routes, its live sockets, its fast routes, its outboxes, and the listener that serves
+    /// what comes back down a socket it dialled. Each game keeps its own (Interp, HostedNet), so two games in one
+    /// process never share a socket: The Horizon's lobby keeps its chat while a world visited through a gate
+    /// hosts its co-op, and the world closing (F10) drops only the world's connections. It was all static, one
+    /// network per process; `Shared` is that network still, for the static calls below and the tests.
+    public sealed class Scope
+    {
+        public static readonly Scope Shared = new();
+
+        internal readonly Dictionary<string, Route> Routes = new(StringComparer.Ordinal);
+        internal readonly object RouteLock = new();
+        /// peer name → the live socket to it. Preferred over dialling, always: it is the only route that
+        /// works when the peer is behind NAT, and it is cheaper when it is not.
+        internal readonly Dictionary<string, Conn> Live = new(StringComparer.Ordinal);
+        internal readonly object LiveLock = new();
+        /// peer name → where its fast frames come from, learned from its first datagram that verified. A
+        /// reply goes back to exactly that address, which is the one a NAT in front of the peer will let in.
+        internal readonly Dictionary<string, IPEndPoint> FastRoutes = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, Outbox> Outboxes = new(StringComparer.Ordinal);
+        /// This network's listen port, or 0 when it never called @Listen. Advertised in every frame so a peer
+        /// on a dialable network can reach us later without being configured. A NAT'd peer simply never has
+        /// this used against it, because its live socket is preferred.
+        internal int SelfPortValue;
+        /// The bus serving this network, so a connection opened by `Send` can deliver what comes back down it.
+        internal NetBus? Current;
+
+        public int SelfPort => SelfPortValue;
+
+        /// Register how to reach <paramref name="name"/>. `at` is "host" or "host:port".
+        public bool Link(string name, string at, string key)
+        {
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(at)) return false;
+            string host = at.Trim();
+            int port = DefaultPort;
+
+            // Split on the LAST colon so an IPv6 literal is not shredded by its own separators; a bracketed
+            // [::1]:9700 keeps the split correct because the bracket closes before the port colon.
+            int colon = host.LastIndexOf(':');
+            if (colon > 0 && colon < host.Length - 1 && host.IndexOf(']') < colon &&
+                int.TryParse(host[(colon + 1)..], out var p))
+            {
+                host = host[..colon];
+                port = p;
+            }
+            host = host.Trim().Trim('[', ']');
+            if (host.Length == 0 || port is <= 0 or > 65535) return false;
+            lock (RouteLock) Routes[name] = new Route(host, port, key);
+            return true;
+        }
+
+        /// True when `name` can be reached over the network — either a socket is open to it, or we know
+        /// where to dial it. This is what makes @Send prefer the wire over the pipe.
+        public bool IsRemote(string name)
+        {
+            lock (LiveLock) if (Live.TryGetValue(name, out var l) && l.Alive) return true;
+            lock (RouteLock) return Routes.ContainsKey(name);
+        }
+
+        /// Where `name` is, as this side sees it: the IP its live socket comes from, else the host it was linked at
+        /// ("" when neither). A server tells a party where its leader is from this (@Message's `address`).
+        public string AddressOf(string name)
+        {
+            lock (LiveLock)
+                if (Live.TryGetValue(name, out var l) && l.Alive && l.Client.Client.RemoteEndPoint is IPEndPoint ep)
+                    return (ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address).ToString();
+            lock (RouteLock) return Routes.TryGetValue(name, out var r) ? r.Host : "";
+        }
+
+        /// Forget where peers can be DIALLED while keeping every open socket. This is the NAT situation
+        /// expressed exactly: a peer we cannot dial, connected by a socket it opened. A reply that still
+        /// arrives afterwards can only have travelled back down that socket.
+        public void ForgetRoutes()
+        {
+            lock (RouteLock) Routes.Clear();
+        }
+
+        /// Forget every route and drop every socket.
+        public void ResetRoutes()
+        {
+            lock (RouteLock) Routes.Clear();
+            lock (LiveLock)
+            {
+                foreach (var l in Live.Values) l.Dispose();
+                Live.Clear();
+            }
+            lock (Outboxes) Outboxes.Clear();
+            lock (FastRoutes) FastRoutes.Clear();
+            SelfPortValue = 0;
+            Current = null;
+        }
+
+        public NetBus Start(string self, int port, string key, Action<string, string> onMessage) => NetBus.StartIn(this, self, port, key, onMessage);
+        public bool Send(string to, string from, string text) => NetBus.SendIn(this, to, from, text);
+        public void SendQueued(string to, string from, string text, Action failed) => NetBus.SendQueuedIn(this, to, from, text, failed);
+        public bool SendFast(string to, string from, string text) => NetBus.SendFastIn(this, to, from, text);
+    }
 
     /// One open socket to a peer, in either direction: a connection we dialled, or one that dialled us.
     /// Both are the same thing once the first authenticated frame names who is on the other end.
-    private sealed class Conn : IDisposable
+    internal sealed class Conn : IDisposable
     {
         public required TcpClient Client;
         public required NetworkStream Stream;
@@ -87,11 +181,7 @@ public sealed class NetBus : IDisposable
         }
     }
 
-    /// peer name → the live socket to it. Preferred over dialling, always: it is the only route that
-    /// works when the peer is behind NAT, and it is cheaper when it is not.
-    private static readonly Dictionary<string, Conn> Live = new(StringComparer.Ordinal);
-    private static readonly object LiveLock = new();
-
+    private readonly Scope _scope;
     private readonly string _self;
     private readonly string _key;
     private readonly Action<string, string> _onMessage;
@@ -99,87 +189,31 @@ public sealed class NetBus : IDisposable
     private UdpClient? _udp;
     private volatile bool _running;
 
-    /// peer name → where its fast frames come from, learned from its first datagram that verified. A
-    /// reply goes back to exactly that address, which is the one a NAT in front of the peer will let in.
-    private static readonly Dictionary<string, IPEndPoint> FastRoutes = new(StringComparer.Ordinal);
-
     /// Recently accepted nonces, bounded and FIFO-evicted: only one Skew window ever needs remembering,
     /// and an unbounded set reachable by anyone holding the key would itself be the denial-of-service.
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Queue<string> _seenOrder = new();
     private const int SeenCap = 4096;
 
-    private NetBus(string self, string key, Action<string, string> onMessage)
+    private NetBus(Scope scope, string self, string key, Action<string, string> onMessage)
     {
-        _self = self; _key = key; _onMessage = onMessage;
+        _scope = scope; _self = self; _key = key; _onMessage = onMessage;
     }
 
     /// Test/host seam: when set, receives (to, from, text) instead of touching a socket.
     public static Func<string, string, string, bool>? Hook;
 
-    /// This process's listen port, or 0 when it never called @Listen. Advertised in every frame so a peer
-    /// on a dialable network can reach us later without being configured. A NAT'd peer simply never has
-    /// this used against it, because its live socket is preferred.
-    private static int _selfPort;
-
-    /// The bus currently serving this process, so a connection opened by `Send` can deliver what comes
-    /// back down it. There is one per run; a second `@Listen` is refused by the interpreter.
-    private static NetBus? _current;
-
-    public static int SelfPort => _selfPort;
-
-    /// Register how to reach <paramref name="name"/>. `at` is "host" or "host:port".
-    public static bool Link(string name, string at, string key)
-    {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(at)) return false;
-        string host = at.Trim();
-        int port = DefaultPort;
-
-        // Split on the LAST colon so an IPv6 literal is not shredded by its own separators; a bracketed
-        // [::1]:9700 keeps the split correct because the bracket closes before the port colon.
-        int colon = host.LastIndexOf(':');
-        if (colon > 0 && colon < host.Length - 1 && host.IndexOf(']') < colon &&
-            int.TryParse(host[(colon + 1)..], out var p))
-        {
-            host = host[..colon];
-            port = p;
-        }
-        host = host.Trim().Trim('[', ']');
-        if (host.Length == 0 || port is <= 0 or > 65535) return false;
-        lock (RouteLock) Routes[name] = new Route(host, port, key);
-        return true;
-    }
-
-    /// True when `name` can be reached over the network — either a socket is open to it, or we know
-    /// where to dial it. This is what makes @Send prefer the wire over the pipe.
-    public static bool IsRemote(string name)
-    {
-        lock (LiveLock) if (Live.TryGetValue(name, out var l) && l.Alive) return true;
-        lock (RouteLock) return Routes.ContainsKey(name);
-    }
-
-    /// Forget where peers can be DIALLED while keeping every open socket. This is the NAT situation
-    /// expressed exactly: a peer we cannot dial, connected by a socket it opened. A reply that still
-    /// arrives afterwards can only have travelled back down that socket.
-    public static void ForgetRoutes()
-    {
-        lock (RouteLock) Routes.Clear();
-    }
-
-    /// Forget every route and drop every socket. Tests share one process.
-    public static void ResetRoutes()
-    {
-        lock (RouteLock) Routes.Clear();
-        lock (LiveLock)
-        {
-            foreach (var l in Live.Values) l.Dispose();
-            Live.Clear();
-        }
-        lock (Outboxes) Outboxes.Clear();
-        lock (FastRoutes) FastRoutes.Clear();
-        _selfPort = 0;
-        _current = null;
-    }
+    // The process's shared network (Scope.Shared), as these were before each game had its own.
+    public static int SelfPort => Scope.Shared.SelfPort;
+    public static bool Link(string name, string at, string key) => Scope.Shared.Link(name, at, key);
+    public static bool IsRemote(string name) => Scope.Shared.IsRemote(name);
+    public static void ForgetRoutes() => Scope.Shared.ForgetRoutes();
+    /// Forget every route and drop every socket of the shared network. Tests share one process.
+    public static void ResetRoutes() => Scope.Shared.ResetRoutes();
+    public static NetBus Start(string self, int port, string key, Action<string, string> onMessage) => StartIn(Scope.Shared, self, port, key, onMessage);
+    public static bool SendFast(string to, string from, string text) => SendFastIn(Scope.Shared, to, from, text);
+    public static bool Send(string to, string from, string text) => SendIn(Scope.Shared, to, from, text);
+    public static void SendQueued(string to, string from, string text, Action failed) => SendQueuedIn(Scope.Shared, to, from, text, failed);
 
     /// Remember where an authenticated peer can be DIALLED, when it says it listens somewhere. Only ever
     /// called for a frame whose MAC verified, so a stranger cannot rewrite someone else's route.
@@ -189,25 +223,25 @@ public sealed class NetBus : IDisposable
     private void LearnRoute(string from, IPAddress remote, int advertisedPort)
     {
         if (advertisedPort is <= 0 or > 65535) return;   // the peer does not listen; it can only send
-        lock (RouteLock)
+        lock (_scope.RouteLock)
         {
-            if (Routes.TryGetValue(from, out var existing) &&
+            if (_scope.Routes.TryGetValue(from, out var existing) &&
                 existing.Port == advertisedPort &&
                 string.Equals(existing.Host, remote.ToString(), StringComparison.Ordinal)) return;
-            Routes[from] = new Route(remote.ToString(), advertisedPort, _key);
+            _scope.Routes[from] = new Route(remote.ToString(), advertisedPort, _key);
         }
     }
 
-    /// Begin accepting peers on <paramref name="port"/>. Each authenticated message invokes
-    /// <paramref name="onMessage"/>(from, text) on that connection's reader thread.
-    public static NetBus Start(string self, int port, string key, Action<string, string> onMessage)
+    /// Begin accepting peers on <paramref name="port"/>, for the network <paramref name="scope"/>. Each
+    /// authenticated message invokes <paramref name="onMessage"/>(from, text) on that connection's reader thread.
+    internal static NetBus StartIn(Scope scope, string self, int port, string key, Action<string, string> onMessage)
     {
-        var bus = new NetBus(self, key, onMessage) { _running = true };
+        var bus = new NetBus(scope, self, key, onMessage) { _running = true };
         bus._listener = new TcpListener(IPAddress.Any, port);
         bus._listener.Start();
         // Port 0 lets the OS choose; report what it actually bound.
-        _selfPort = (bus._listener.LocalEndpoint as IPEndPoint)?.Port ?? port;
-        _current = bus;
+        scope.SelfPortValue = (bus._listener.LocalEndpoint as IPEndPoint)?.Port ?? port;
+        scope.Current = bus;
         new Thread(bus.AcceptLoop) { IsBackground = true, Name = "vein-net-" + self }.Start();
 
         // Fast frames arrive on the SAME port number, over UDP (a separate port space, so it is normally
@@ -215,7 +249,7 @@ public sealed class NetBus : IDisposable
         // TCP at the sender, which cannot tell the difference.
         try
         {
-            bus._udp = new UdpClient(new IPEndPoint(IPAddress.Any, _selfPort));
+            bus._udp = new UdpClient(new IPEndPoint(IPAddress.Any, scope.SelfPortValue));
             // Windows reports an earlier datagram's "port unreachable" as an exception on the NEXT receive;
             // a peer that went away must not stop this listener hearing everyone else.
             if (OperatingSystem.IsWindows()) bus._udp.Client.IOControl(-1744830452 /* SIO_UDP_CONNRESET */, new byte[] { 0 }, null);
@@ -238,7 +272,7 @@ public sealed class NetBus : IDisposable
                 var data = udp.Receive(ref remote);
                 if (Open(data, _key) is not { } frame) continue;
                 if (!Verify(frame.Parts, frame.Nonce, remote.Address, FastMagic, out string from, out string body)) continue;
-                lock (FastRoutes) FastRoutes[from] = remote;
+                lock (_scope.FastRoutes) _scope.FastRoutes[from] = remote;
                 if (_running) _onMessage(from, body.TrimEnd('\r', '\n'));
             }
             catch when (_running) { /* one bad datagram is not the end of the channel */ }
@@ -253,17 +287,17 @@ public sealed class NetBus : IDisposable
     /// The address is the one the peer's own fast frames came from, else the route it was linked at. So
     /// the side that dialled (a client) speaks first and the side that listens (a host) answers to where
     /// that came from, which is the shape NAT allows — the TCP story again.
-    public static bool SendFast(string to, string from, string text)
+    internal static bool SendFastIn(Scope scope, string to, string from, string text)
     {
         if (Hook is not null) return Hook(to, from, text);
-        var bus = _current;
+        var bus = scope.Current;
         if (bus?._udp is not { } udp) return false;
 
         IPEndPoint? at;
-        lock (FastRoutes) FastRoutes.TryGetValue(to, out at);
+        lock (scope.FastRoutes) scope.FastRoutes.TryGetValue(to, out at);
         string key = bus._key;
         Route? route;
-        lock (RouteLock) Routes.TryGetValue(to, out route);
+        lock (scope.RouteLock) scope.Routes.TryGetValue(to, out route);
         if (route is not null) key = route.Key;
         if (at is null)
         {
@@ -272,7 +306,7 @@ public sealed class NetBus : IDisposable
         }
 
         long ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var datagram = Seal(string.Join('\n', FastMagic, from, _selfPort.ToString(), ts.ToString(), text), key);
+        var datagram = Seal(string.Join('\n', FastMagic, from, scope.SelfPortValue.ToString(), ts.ToString(), text), key);
         if (datagram.Length > MaxDatagram) return false;
         try { udp.Send(datagram, datagram.Length, at); return true; }
         catch (SocketException) { return false; }
@@ -323,13 +357,13 @@ public sealed class NetBus : IDisposable
                 if (peer is null)
                 {
                     peer = from;
-                    lock (LiveLock)
+                    lock (_scope.LiveLock)
                     {
                         // A second connection from the same identity replaces the first: a peer that
                         // reconnected is the same peer, and holding the stale socket would send its
                         // replies into a closed pipe.
-                        if (Live.TryGetValue(peer, out var old) && !ReferenceEquals(old, link)) old.Dispose();
-                        Live[peer] = link;
+                        if (_scope.Live.TryGetValue(peer, out var old) && !ReferenceEquals(old, link)) old.Dispose();
+                        _scope.Live[peer] = link;
                     }
                 }
 
@@ -341,7 +375,7 @@ public sealed class NetBus : IDisposable
         {
             link.Dispose();
             if (peer is not null)
-                lock (LiveLock) { if (Live.TryGetValue(peer, out var cur) && ReferenceEquals(cur, link)) Live.Remove(peer); }
+                lock (_scope.LiveLock) { if (_scope.Live.TryGetValue(peer, out var cur) && ReferenceEquals(cur, link)) _scope.Live.Remove(peer); }
         }
     }
 
@@ -386,18 +420,18 @@ public sealed class NetBus : IDisposable
     ///
     /// The live socket is tried FIRST and the route only as a fallback. That ordering is the fix: a peer
     /// behind NAT has no dialable address, and the connection it opened is the only way back to it.
-    public static bool Send(string to, string from, string text)
+    internal static bool SendIn(Scope scope, string to, string from, string text)
     {
         if (Hook is not null) return Hook(to, from, text);
 
         Conn? link;
-        lock (LiveLock) Live.TryGetValue(to, out link);
-        if (link is { Alive: true } && TryWrite(link, from, text)) return true;
+        lock (scope.LiveLock) scope.Live.TryGetValue(to, out link);
+        if (link is { Alive: true } && TryWrite(scope, link, from, text)) return true;
 
         // No live socket (or it just died). Dial, if we were told where — and KEEP the connection, both
         // so later messages reuse it and so the peer can answer down it.
         Route route;
-        lock (RouteLock) { if (!Routes.TryGetValue(to, out var r)) return false; route = r; }
+        lock (scope.RouteLock) { if (!scope.Routes.TryGetValue(to, out var r)) return false; route = r; }
 
         try
         {
@@ -405,26 +439,26 @@ public sealed class NetBus : IDisposable
             if (!client.ConnectAsync(route.Host, route.Port).Wait(TimeSpan.FromSeconds(5))) { client.Dispose(); return false; }
             var fresh = new Conn { Client = client, Stream = client.GetStream() };
 
-            lock (LiveLock)
+            lock (scope.LiveLock)
             {
-                if (Live.TryGetValue(to, out var old) && !ReferenceEquals(old, fresh)) old.Dispose();
-                Live[to] = fresh;
+                if (scope.Live.TryGetValue(to, out var old) && !ReferenceEquals(old, fresh)) old.Dispose();
+                scope.Live[to] = fresh;
             }
 
             // Serve the new connection too, so replies arrive. Without this a client could speak and
             // never hear — which is exactly the bug this whole rewrite exists to fix.
-            var bus = _current;
+            var bus = scope.Current;
             if (bus is not null)
                 new Thread(() => bus.ReadLoop(fresh)) { IsBackground = true, Name = "vein-net-dial" }.Start();
 
-            return TryWrite(fresh, from, text, route.Key);
+            return TryWrite(scope, fresh, from, text, route.Key);
         }
         catch { return false; }
     }
 
     /// Frames waiting for a peer that has no live socket, sent in order by one background thread per peer.
     /// `DownUntil` is the back-off after a dial failed: until then a send to it fails at once.
-    private sealed class Outbox
+    internal sealed class Outbox
     {
         public readonly Queue<(string From, string Text, Action Failed)> Items = new();
         public bool Draining;
@@ -432,7 +466,6 @@ public sealed class NetBus : IDisposable
         public TimeSpan Backoff;
     }
 
-    private static readonly Dictionary<string, Outbox> Outboxes = new(StringComparer.Ordinal);
     private const int OutboxCap = 1000;
     private static readonly TimeSpan BackoffFirst = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan BackoffMax = TimeSpan.FromSeconds(8);
@@ -450,20 +483,20 @@ public sealed class NetBus : IDisposable
     /// socket has appeared meanwhile. A peer that refused is not dialled again for a back-off (1 s, doubling
     /// to 8 s) and sends to it fail at once; a socket the peer opens to us ends that, since a live socket is
     /// always tried first.
-    public static void SendQueued(string to, string from, string text, Action failed)
+    internal static void SendQueuedIn(Scope scope, string to, string from, string text, Action failed)
     {
         if (Hook is not null) { if (!Hook(to, from, text)) failed(); return; }
 
         Outbox box;
-        lock (Outboxes) { if (!Outboxes.TryGetValue(to, out box!)) Outboxes[to] = box = new Outbox(); }
+        lock (scope.Outboxes) { if (!scope.Outboxes.TryGetValue(to, out box!)) scope.Outboxes[to] = box = new Outbox(); }
 
         lock (box)
         {
             if (box.Items.Count == 0 && !box.Draining)
             {
                 Conn? link;
-                lock (LiveLock) Live.TryGetValue(to, out link);
-                if (link is { Alive: true } && TryWrite(link, from, text)) return;
+                lock (scope.LiveLock) scope.Live.TryGetValue(to, out link);
+                if (link is { Alive: true } && TryWrite(scope, link, from, text)) return;
                 if (DateTime.UtcNow < box.DownUntil) { failed(); return; }
             }
             if (box.Items.Count >= OutboxCap) { failed(); return; }
@@ -471,10 +504,10 @@ public sealed class NetBus : IDisposable
             if (box.Draining) return;
             box.Draining = true;
         }
-        new Thread(() => DrainOutbox(to, box)) { IsBackground = true, Name = "vein-net-send" }.Start();
+        new Thread(() => DrainOutbox(scope, to, box)) { IsBackground = true, Name = "vein-net-send" }.Start();
     }
 
-    private static void DrainOutbox(string to, Outbox box)
+    private static void DrainOutbox(Scope scope, string to, Outbox box)
     {
         while (true)
         {
@@ -485,7 +518,7 @@ public sealed class NetBus : IDisposable
                 item = box.Items.Dequeue();
             }
 
-            if (Send(to, item.From, item.Text))
+            if (SendIn(scope, to, item.From, item.Text))
             {
                 lock (box) { box.Backoff = TimeSpan.Zero; box.DownUntil = default; }
                 continue;
@@ -513,13 +546,13 @@ public sealed class NetBus : IDisposable
     /// text and no readable metadata beyond the length. GCM's tag authenticates it at the same time,
     /// which is why there is no separate MAC: a frame that decrypts is a frame written by someone holding
     /// the key, and one that does not simply fails to decrypt.
-    private static bool TryWrite(Conn link, string from, string text, string? key = null)
+    private static bool TryWrite(Scope scope, Conn link, string from, string text, string? key = null)
     {
-        key ??= KeyFor(link);
+        key ??= KeyFor(scope, link);
         if (key is null) return false;
 
         long ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var sealedFrame = Seal(string.Join('\n', Magic, from, _selfPort.ToString(), ts.ToString(), text), key);
+        var sealedFrame = Seal(string.Join('\n', Magic, from, scope.SelfPortValue.ToString(), ts.ToString(), text), key);
 
         try
         {
@@ -573,16 +606,16 @@ public sealed class NetBus : IDisposable
     /// The key to sign with on an existing connection: whatever route named this peer. A connection we
     /// accepted has no route of its own, so it falls back to the listener's key — which is the key that
     /// authenticated the peer in the first place.
-    private static string? KeyFor(Conn link)
+    private static string? KeyFor(Scope scope, Conn link)
     {
-        lock (LiveLock)
-            foreach (var (name, l) in Live)
+        lock (scope.LiveLock)
+            foreach (var (name, l) in scope.Live)
                 if (ReferenceEquals(l, link))
                 {
-                    lock (RouteLock) if (Routes.TryGetValue(name, out var r)) return r.Key;
-                    return _current?._key;
+                    lock (scope.RouteLock) if (scope.Routes.TryGetValue(name, out var r)) return r.Key;
+                    return scope.Current?._key;
                 }
-        return _current?._key;
+        return scope.Current?._key;
     }
 
     /// Read and decrypt one length-prefixed frame, or null when the connection ends or the frame does not
@@ -648,12 +681,13 @@ public sealed class NetBus : IDisposable
         _running = false;
         try { _listener?.Stop(); } catch { }
         try { _udp?.Dispose(); } catch { }
-        lock (LiveLock)
+        // This network's sockets only: another game's in the same process keep theirs.
+        lock (_scope.LiveLock)
         {
-            foreach (var l in Live.Values) l.Dispose();
-            Live.Clear();
+            foreach (var l in _scope.Live.Values) l.Dispose();
+            _scope.Live.Clear();
         }
-        if (ReferenceEquals(_current, this)) _current = null;
+        if (ReferenceEquals(_scope.Current, this)) _scope.Current = null;
     }
 
     public void Dispose() => Stop();

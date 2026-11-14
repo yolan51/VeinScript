@@ -2760,8 +2760,10 @@ public sealed partial class CSharpBackend : IVeinBackend
         // The network's answers, the same way. The host calls these between frames and drains. Only when the event
         // of that name IS the host's — it has the fields the host fills: a program's own `@Failed { job, reason }`
         // (VeinScriptBundle's 05-stack-vm) was wired as an HTTP failure and its C# did not build (CS0117).
-        if (HostEvent("Message", "from", "text"))
-            sb.AppendLine("        world.Message = (from, text) => world.Emit(\"Message\", new Events.Message { from = from, text = text });");
+        if (HostEvent("Message", "from", "text", "address"))
+            sb.AppendLine("        world.Message = (from, text, address) => world.Emit(\"Message\", new Events.Message { from = from, text = text, address = address });");
+        else if (HostEvent("Message", "from", "text"))
+            sb.AppendLine("        world.Message = (from, text, _) => world.Emit(\"Message\", new Events.Message { from = from, text = text });");
         if (HostEvent("Undelivered", "to", "text"))
             sb.AppendLine("        world.Undelivered = (to, text) => world.Emit(\"Undelivered\", new Events.Undelivered { to = to, text = text });");
         if (HostEvent("Fetched", "url", "status", "body"))

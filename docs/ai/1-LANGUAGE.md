@@ -1160,6 +1160,8 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - An entry may name a scene of the running game instead: `{ "VeinFarm": { "scene": "res://worlds/veinfarm/game/main.tscn" } }`.
   The host opens it in its own window (VeinGame.HostRequest gets `OpenScene { name, scene, tag }`) and raises
   `@ProgramEnded` when the world is left; with no game window, it is refused. The Horizon's gates open games this way.
+- A scene entry's `arg` is split on spaces into the world's `args()`: `arg: "--player=aria --coop-host"` is two
+  arguments (a path entry fills `{arg}` as before).
 
 ### 17.16 Mouse-look and typing: stdlib Vein.Input (2026-11-14)
 

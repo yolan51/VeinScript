@@ -1379,7 +1379,7 @@ public sealed class VeinWorld
     }
 
     /// `@Message { from, text }` and `@Undelivered { to, text }`, set by the program when it hears them.
-    public Action<string, string>? Message;
+    public Action<string, string, string>? Message;   // from, text, the sender's address
     public Action<string, string>? Undelivered;
 
     /// `@PrintError { text }` — stderr unless a host redirects it.

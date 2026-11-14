@@ -70,6 +70,7 @@ internal sealed class CompiledRuntime : IGameRuntime
 
     public void Shutdown() => _net.Shutdown();
     public bool Listening => _net.Listening;
+    public int ListenPort => _net.ListenPort;
 
     public void Device(string name, IReadOnlyDictionary<string, object?> fields) =>
         Guard(() => _program.Raise(_world, name, fields, "device"));

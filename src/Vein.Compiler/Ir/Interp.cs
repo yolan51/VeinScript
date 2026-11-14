@@ -270,6 +270,8 @@ public sealed class Interp
     /// The network listener, once `@Listen` has opened one. Null in a program that never listens — which
     /// includes every program that only LINKS peers, since sending needs no port of its own.
     private NetBus? _net;
+    // This game's own network (NetBus.Scope): another game in the process — a lobby's chat — keeps its own.
+    private readonly NetBus.Scope _netScope = new();
 
     /// The live session's work queue, when there is one. A background result (an HTTP reply) is posted
     /// here rather than applied where it completed, which is what keeps the interpreter single-threaded.
@@ -451,6 +453,8 @@ public sealed class Interp
 
     /// Whether `@Listen` opened a port that is still open.
     public bool Listening => _net is not null;
+    /// The port this run listened on (`@Listen`), 0 when it never did — its own network's, not the process's.
+    public int ListenPort => _netScope.SelfPort;
 
     /// Register every First-Class object (shard/view/bridge) and wire its `hear` handlers.
     private void Setup(IrModule module)
@@ -597,6 +601,9 @@ public sealed class Interp
     /// Deliver a line that arrived from another console, and run the handlers it wakes. The bus calls
     /// this; so can a host (or a test) that owns its own transport.
     public void Receive(string from, string text) { FireMessage(from, text); Drain(); }
+
+    /// A line from the network: its sender's address as this side sees it travels with it (@Message's `address`).
+    private void ReceiveNet(string from, string text) { FireMessage(from, text, _netScope.AddressOf(from)); Drain(); }
 
     // ---- device input, from a host that owns a window -------------------
     //
@@ -766,11 +773,11 @@ public sealed class Interp
 
     /// A message that arrived from another console (via the bus) becomes an @Message event: `from` is the
     /// sending console's name, `text` the body.
-    private void FireMessage(string from, string text)
+    private void FireMessage(string from, string text, string address = "")
     {
         Emit("Message", new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["from"] = from, ["text"] = text, ["origin"] = null, ["bundle"] = _bundle
+            ["from"] = from, ["text"] = text, ["address"] = address, ["origin"] = null, ["bundle"] = _bundle
         });
     }
 
@@ -796,14 +803,14 @@ public sealed class Interp
         if (self.Length > 0) _self = self;
         try
         {
-            _net = NetBus.Start(_self, (int)port, key, (from, text) =>
+            _net = _netScope.Start(_self, (int)port, key, (from, text) =>
             {
                 // Exactly like an arriving console message: the transport only POSTS, and the event loop
                 // owns every mutation. A live session has an inbox; a one-shot run handles it inline.
-                if (_inbox is { } box) { try { box.Add(() => Receive(from, text)); } catch { } }
-                else Receive(from, text);
+                if (_inbox is { } box) { try { box.Add(() => ReceiveNet(from, text)); } catch { } }
+                else ReceiveNet(from, text);
             });
-            _log.Add($"listening as {_self} on port {NetBus.SelfPort}");
+            _log.Add($"listening as {_self} on port {_netScope.SelfPort}");
         }
         catch (Exception ex) { Fail("Listen", ex.Message); }
     }
@@ -817,7 +824,7 @@ public sealed class Interp
         string at = Str(payload.GetValueOrDefault("at"));
         string key = Str(payload.GetValueOrDefault("key"));
         if (key.Length == 0) { Fail("Link", "@Link needs a key — the peer will refuse an unsigned frame"); return; }
-        if (!NetBus.Link(name, at, key)) { Fail("Link", $"cannot parse address \"{at}\" for {name}"); return; }
+        if (!_netScope.Link(name, at, key)) { Fail("Link", $"cannot parse address \"{at}\" for {name}"); return; }
         _log.Add($"linked {name} at {at}");
     }
 
@@ -2104,15 +2111,15 @@ public sealed class Interp
                 // Waiting here stalled every event behind a dead peer's connect timeout (2–5 s per send).
                 // FAST: one datagram, fire and forget. When it cannot go fast (no fast channel yet, too
                 // long) it goes the reliable way below — late rather than never.
-                if (payload.GetValueOrDefault("fast") is true && NetBus.IsRemote(to) && NetBus.SendFast(to, _self, body))
+                if (payload.GetValueOrDefault("fast") is true && _netScope.IsRemote(to) && _netScope.SendFast(to, _self, body))
                     continue;
-                if (NetBus.IsRemote(to) && _inbox is { } box)
+                if (_netScope.IsRemote(to) && _inbox is { } box)
                 {
-                    NetBus.SendQueued(to, _self, body, () =>
+                    _netScope.SendQueued(to, _self, body, () =>
                     { try { box.Add(() => { Emit("Undelivered", undelivered); Drain(); }); } catch { /* the run ended */ } });
                     continue;
                 }
-                bool sent = NetBus.IsRemote(to) ? NetBus.Send(to, _self, body) : ConsoleBus.Send(to, _self, body);
+                bool sent = _netScope.IsRemote(to) ? _netScope.Send(to, _self, body) : ConsoleBus.Send(to, _self, body);
 
                 // A console that was closed cannot be reached. A peer going away is NORMAL, so this is an
                 // event the program can hear rather than an error — and never a silent drop, which would

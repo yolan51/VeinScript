@@ -127,6 +127,7 @@ internal sealed class InterpRuntime : IGameRuntime
 
     public void Shutdown() => _interp.Shutdown();
     public bool Listening => _interp.Listening;
+    public int ListenPort => _interp.ListenPort;
 
     public long SpawnAt(long id) => _interp.World.SpawnAt(id);
 
