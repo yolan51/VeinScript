@@ -112,6 +112,8 @@ internal interface IGameRuntime
     /// Goes up with every change to the world; null where the runtime cannot say what changed, and a host
     /// then re-reads every identity each frame.
     long? Version => null;
+    /// What only the host can do, asked by the rules (VeinGame.HostRequest). Ignored where the runtime has no such seam.
+    Func<string, IReadOnlyDictionary<string, object?>, bool>? HostRequest { set { } }
     /// The identities changed after `version` (one Version read earlier), destroyed ones included.
     IEnumerable<long> ChangedSince(long version) => Array.Empty<long>();
 }

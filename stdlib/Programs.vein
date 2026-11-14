@@ -12,6 +12,9 @@
 // program only where its entry says `{arg}` — a game's own setting after `--`, say — and never adds a switch of its
 // own: given to a program that runs scripts, a free argument would run anything. No shell is involved.
 //
+// An entry may instead be a SCENE of the running game (`{ "scene": "res://worlds/veinfarm/game/main.tscn" }`): a game
+// window (VeinGodot) opens it in itself and raises @ProgramEnded when it is left. A run with no window refuses it.
+//
 // Refused with no host to start programs (`veinc check --pure`, `veinc serve`), with no list, and for a name the
 // list does not have. It is listed in Interp.HostEvents, so compiled code refuses it rather than dropping it.
 // Discover:  veinc symbols stdlib/Programs.vein

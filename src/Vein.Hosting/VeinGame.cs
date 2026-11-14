@@ -790,7 +790,24 @@ public sealed partial class VeinGame
         runtime.Args = _args;
         runtime.DrainCap = _drainCap;
         runtime.Threads = _threads;
+        runtime.HostRequest = _hostRequest;
         return runtime;
+    }
+
+    private Func<string, IReadOnlyDictionary<string, object?>, bool>? _hostRequest;
+
+    /// What only the host can do, asked by the rules — today `OpenScene` (an entry of programs.json that is a scene:
+    /// a game window opens it in itself, Vein.Programs). True when the host took it; it answers later through
+    /// `Emit` (@ProgramEnded). Applies now and to every reload. False, or no hook: the rules hear it refused.
+    public Func<string, IReadOnlyDictionary<string, object?>, bool>? HostRequest
+    {
+        get => _hostRequest;
+        set
+        {
+            _hostRequest = value;
+            if (_runtime is not null) _runtime.HostRequest = value;
+            if (_pending is not null) _pending.HostRequest = value;
+        }
     }
 
     private Prepared Prepare()

@@ -1164,11 +1164,12 @@ public sealed class Interp
     }
 
     /// `@StartProgram` (stdlib Vein.Programs): start a program the player LISTED in programs.json — by name, never by
-    /// path — and say when it ends. A host may take it (HostRequest); otherwise the run starts it itself. A run that
-    /// may not touch the machine (Pure, ConfineFiles: `veinc serve`) refuses, as does a name the list does not have.
+    /// path — and say when it ends. A run that may not touch the machine (Pure, ConfineFiles: `veinc serve`) refuses,
+    /// as does a name the list does not have. An entry that is a SCENE goes to the host as `@OpenScene { name, scene,
+    /// tag }` — a game window opens it in itself, and later raises @ProgramEnded through FireHost; with no host to
+    /// take it, it is refused.
     private void DoStartProgram(Dictionary<string, object?> payload)
     {
-        if (HostRequest is { } host && host("StartProgram", payload)) return;
         string name = Str(payload.GetValueOrDefault("name")), tag = Str(payload.GetValueOrDefault("tag"));
         void Refuse(string why) => Emit("ProgramRefused", new Dictionary<string, object?>(StringComparer.Ordinal)
             { ["name"] = name, ["reason"] = why, ["tag"] = tag });
@@ -1176,6 +1177,15 @@ public sealed class Interp
         if (Pure || ConfineFiles) { Refuse("this run may not start programs"); return; }
         var found = ProgramList.Find(name, ResolveRead("programs.json"));
         if (found.Error is { } error) { Refuse(error); return; }
+        if (found.Scene is { } scene)
+        {
+            var open = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["scene"] = scene, ["tag"] = tag };
+            if (HostRequest is { } host && host("OpenScene", open))
+                Emit("ProgramStarted", new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["tag"] = tag });
+            else
+                Refuse("a scene needs a game window to open in");
+            return;
+        }
 
         System.Diagnostics.Process process;
         try

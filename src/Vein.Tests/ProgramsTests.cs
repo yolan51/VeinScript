@@ -82,6 +82,35 @@ public class ProgramsTests : IDisposable
         Assert.DoesNotContain(printed, p => p.StartsWith("started"));
     }
 
+    private void ListScene() =>
+        File.WriteAllText(Path.Combine(_dir, "programs.json"), """{ "farm": { "scene": "res://worlds/farm/main.tscn" } }""");
+
+    [Fact]
+    public void A_scene_with_no_game_window_to_open_it_is_refused()
+    {
+        ListScene();
+        var (game, printed) = Load();
+        game.Emit("Go", new Dictionary<string, object?> { ["name"] = "farm" });
+        Assert.Contains("refused farm: a scene needs a game window to open in", printed);
+    }
+
+    [Fact]
+    public void A_scene_goes_to_the_host_which_says_later_when_it_ended()
+    {
+        ListScene();
+        var (game, printed) = Load();
+        var asked = new List<string>();
+        game.HostRequest = (name, request) => { asked.Add($"{name} {request["name"]} {request["scene"]} {request["tag"]}"); return true; };
+
+        game.Emit("Go", new Dictionary<string, object?> { ["name"] = "farm" });
+        Assert.Equal(new[] { "OpenScene farm res://worlds/farm/main.tscn gate" }, asked);
+        Assert.Contains("started farm gate", printed);
+
+        // The world closed: the window's host says so, as it answers a file dialog.
+        Assert.True(game.Emit("ProgramEnded", new Dictionary<string, object?> { ["name"] = "farm", ["code"] = 0L, ["tag"] = "gate" }));
+        Assert.Contains("ended farm 0", printed);
+    }
+
     [Fact]
     public void With_no_list_nothing_starts()
     {

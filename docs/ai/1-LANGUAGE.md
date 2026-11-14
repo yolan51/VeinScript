@@ -1156,3 +1156,6 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - A name is never a path, and `arg` only fills the `{arg}` places the entry wrote: data from a network or a chain
   picks among listed programs and never chooses what runs. Interpreter and hosts only (a host event: compiled code
   refuses it). Built for The Horizon's gates.
+- An entry may name a scene of the running game instead: `{ "VeinFarm": { "scene": "res://worlds/veinfarm/game/main.tscn" } }`.
+  The host opens it in its own window (VeinGame.HostRequest gets `OpenScene { name, scene, tag }`) and raises
+  `@ProgramEnded` when the world is left; with no game window, it is refused. The Horizon's gates open games this way.
