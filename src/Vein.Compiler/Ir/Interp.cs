@@ -1163,6 +1163,50 @@ public sealed class Interp
         _out?.WriteLine("⚠ " + Str(payload.GetValueOrDefault("title")) + ": " + Str(payload.GetValueOrDefault("text")));
     }
 
+    /// `@StartProgram` (stdlib Vein.Programs): start a program the player LISTED in programs.json — by name, never by
+    /// path — and say when it ends. A host may take it (HostRequest); otherwise the run starts it itself. A run that
+    /// may not touch the machine (Pure, ConfineFiles: `veinc serve`) refuses, as does a name the list does not have.
+    private void DoStartProgram(Dictionary<string, object?> payload)
+    {
+        if (HostRequest is { } host && host("StartProgram", payload)) return;
+        string name = Str(payload.GetValueOrDefault("name")), tag = Str(payload.GetValueOrDefault("tag"));
+        void Refuse(string why) => Emit("ProgramRefused", new Dictionary<string, object?>(StringComparer.Ordinal)
+            { ["name"] = name, ["reason"] = why, ["tag"] = tag });
+
+        if (Pure || ConfineFiles) { Refuse("this run may not start programs"); return; }
+        var found = ProgramList.Find(name, ResolveRead("programs.json"));
+        if (found.Error is { } error) { Refuse(error); return; }
+
+        System.Diagnostics.Process process;
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(found.Path!) { UseShellExecute = false };
+            foreach (string a in found.Args!) psi.ArgumentList.Add(a.Replace("{arg}", Str(payload.GetValueOrDefault("arg"))));
+            process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("it did not start");
+        }
+        catch (Exception ex) { Refuse(ex.Message); return; }
+
+        Emit("ProgramStarted", new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["tag"] = tag });
+        // Its end is heard like a fetch's answer: posted to the inbox and run between frames. With no inbox (a
+        // one-shot `veinc run`) nobody would hear it, so nothing waits.
+        if (_inbox is not { } box) return;
+        new Thread(() =>
+        {
+            process.WaitForExit();
+            long code = process.ExitCode;
+            process.Dispose();
+            try
+            {
+                box.Add(() =>
+                {
+                    Emit("ProgramEnded", new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["code"] = code, ["tag"] = tag });
+                    Drain();
+                });
+            }
+            catch { /* the run ended */ }
+        }) { IsBackground = true, Name = "vein-program" }.Start();
+    }
+
     /// `@AskRules` / `@ListKits` (stdlib Vein.Rules): kits run for a request, by a host that holds them — `veinc serve`
     /// answers through <see cref="HostRequest"/>, with @RulesAnswered, @KitsListed or @RulesFailed. With no host
     /// (`veinc run`, a test) the answer is @RulesFailed 503 at once: a program waiting on rules must never wait forever.
@@ -2074,6 +2118,7 @@ public sealed class Interp
             if (name is "PickOpenFile" or "PickSaveFile") { DoPick(name, payload); continue; }
             if (name is "AskRules" or "ListKits") { DoRules(name, payload); continue; }
             if (name == "Attention") { DoAttention(payload); continue; }
+            if (name == "StartProgram") { DoStartProgram(payload); continue; }
 
             // A DIAGNOSTIC IS NEVER DROPPED. Every other unheard event vanishing is the design — an
             // emit is not addressed to anyone. This one is different: a diagnostics library that loses
@@ -2911,7 +2956,8 @@ public sealed class Interp
     public static readonly IReadOnlySet<string> HostEvents =
         new HashSet<string>(StringComparer.Ordinal)
         { "Response", "Print", "Console", "Send", "Listen", "Link", "Fetch", "ReadFile", "WriteFile", "ListFolder",
-          "PickOpenFile", "PickSaveFile", "PlaySound", "Quit", "PrintError", "PrintInline", "AskRules", "ListKits", "Attention" };
+          "PickOpenFile", "PickSaveFile", "PlaySound", "Quit", "PrintError", "PrintInline", "AskRules", "ListKits", "Attention",
+          "StartProgram" };
 
     /// <summary>The readable half of an event key: `me.T.Go` → `Go`.</summary>
     /// <remarks>

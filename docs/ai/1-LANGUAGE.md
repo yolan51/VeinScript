@@ -1144,3 +1144,15 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - GET and HEAD only, a file that exists, inside `public/` (no `..`, no `.hidden` part). Every other path is the
   program's, as before: a page never needs to know the folder exists.
 - Built for the VeinChain Door's "run a node" page: its host package (the node, a wallet and a setup) is a download.
+
+### 17.15 Starting another program: stdlib Vein.Programs (2026-11-14)
+
+- `emit *Vein.Programs.Events.@StartProgram { name: "VeinFarm", arg: "…", tag: "…" }` starts the program the PLAYER
+  listed under that name in `programs.json` (the files folder first — a game's: user:// — then beside the rules):
+  `{ "VeinFarm": { "path": "C:/Games/Godot.exe", "args": ["--path", "C:/Games/VeinFarm"] } }`.
+- Answers: `@ProgramStarted`, then `@ProgramEnded { name, code, tag }` between frames when it exits;
+  `@ProgramRefused { name, reason, tag }` for a name not listed, no list, a missing file, or a run that may not
+  (`--pure`, `veinc serve`).
+- A name is never a path, and `arg` only fills the `{arg}` places the entry wrote: data from a network or a chain
+  picks among listed programs and never chooses what runs. Interpreter and hosts only (a host event: compiled code
+  refuses it). Built for The Horizon's gates.
