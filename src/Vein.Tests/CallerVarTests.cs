@@ -58,4 +58,31 @@ public class CallerVarTests
         var d = Assert.Single(found);
         Assert.Contains("'gold' is a var of shard A, not of C", d.Message);
     }
+
+    // A name that is nothing read as empty without a word, and compiled code could not build it (VS0431).
+    [Fact]
+    public void A_name_that_is_nothing_is_an_error()
+    {
+        var found = Check(
+            "  shard A { run once {\n" +
+            "    var cursor = \">\"\n" +
+            "    do print(\"\" + at + \"x\")\n" +
+            "  } }").Where(x => x.Code == "VS0431").ToList();
+        var d = Assert.Single(found);
+        Assert.Contains("'at' names nothing here", d.Message);
+    }
+
+    [Fact]
+    public void Locals_params_loop_variables_binds_and_shard_vars_are_names()
+    {
+        var found = Check(
+            "  fn twice(n: int) return int { let m = n * 2\n return m }\n" +
+            "  SF show() { do print(\"\" + spread) }\n" +
+            "  shard A { var spread: float = 0.1\n" +
+            "    run once { repeat 3 as i { do print(\"\" + twice(i)) }\n" +
+            "      target split(\"a,b\", \",\") as w { do print(w) }\n" +
+            "      do show() }\n" +
+            "    hear *Vein.Console.Io.@Input as p { spread = spread + 1.0 } }").Where(x => x.Code == "VS0431").ToList();
+        Assert.Empty(found);
+    }
 }

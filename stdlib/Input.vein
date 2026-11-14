@@ -24,6 +24,19 @@ bundle Input by Vein {
         // where the ray under the pointer meets the ground plane (y = 0), on every move and press.
         shared("Where the pointer meets the ground (y = 0) in the world — raised by a 3D host as the mouse moves.")
         event @MouseWorld { *Vein.Math.Values.$Vec3 }
+
+        // MOUSE-LOOK, for an action or first-person camera. A captured pointer is hidden and never moves, so
+        // @MouseMove says nothing: the rules ask for the capture, and the host raises how far the mouse moved.
+        // Esc and leaving the window always free it (the player is never trapped); the host says so.
+        shared("The rules ask the host to capture the pointer for mouse-look (on) or to free it (off).")
+        event @CaptureMouse { on: bool = true }
+
+        shared("The pointer was captured or freed — raised by the host, also when Esc or leaving the window freed it.")
+        event @MouseCaptured { on: bool }
+
+        // dx, dy only while captured; the wheel always (+ is away from you). Once a frame, only when something moved.
+        shared("How far the captured mouse moved this frame, in pixels, and the wheel's clicks.")
+        event @MouseLook { dx: float = 0.0, dy: float = 0.0, wheel: float = 0.0 }
     }
 
     publicator Keyboard {
@@ -40,6 +53,12 @@ bundle Input by Vein {
 
         shared("Text was entered (already composed — not raw key codes).")
         event @TextInput { text: string }
+
+        // A name or a chat line being typed: W is a letter, not a step. While on, the keyboard and the mouse buttons
+        // raise no @ActionPressed (gamepads still do); keys and @TextInput still come. Turning it on releases every
+        // action still held, so a hero walking when the typing began stops.
+        shared("The rules take the keyboard for typing (on) or give it back to the actions (off).")
+        event @Typing { on: bool = true }
     }
 
     // NAMED ACTIONS — "jump", "fire", "move_left" — rather than keys. Which keys, buttons or sticks trigger

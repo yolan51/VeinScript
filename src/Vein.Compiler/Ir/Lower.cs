@@ -546,7 +546,6 @@ public sealed partial class Lower
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var sh in module.Shards)
             foreach (var v in sh.State) owners.TryAdd(v.Name, sh.Name);
-        if (owners.Count == 0) return;
         var functions = module.Functions.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var shard in module.Shards)
         {
@@ -571,8 +570,39 @@ public sealed partial class Lower
                             $"or make it a setting and read it as !{other}.{r.Name}.",
                             at is null ? new Lexing.SourceSpan(module.Name, 1, 1, 0) : new Lexing.SourceSpan(at.File, (int)at.Line, 1, 0));
                 });
+                CheckUnknownNames(m.Body, own, functions, owners, module.Name);
             }
         }
+        foreach (var f in module.Functions)
+            CheckUnknownNames(f.Body, f.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal), functions, owners, module.Name);
+    }
+
+    /// VS0431: a name that is nothing — no local, parameter, loop variable, shard var or function. The interpreter read
+    /// it as empty (text "", zero, false) without a word, and compiled code could not build it: a `cursor` renamed in
+    /// two lines of three printed nothing where the cursor should be (VeinTera's lobby, 2026-11-14).
+    private void CheckUnknownNames(IrBlock body, HashSet<string> own, HashSet<string> functions,
+        IReadOnlyDictionary<string, string> otherShards, string module)
+    {
+        var known = new HashSet<string>(own, StringComparer.Ordinal);
+        var callees = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+        WalkBody(body, (e, _) => { if (e is IrCall { Callee: IrLocalRef c }) callees.Add(c); }, (st, _) =>
+        {
+            if (st is IrLet l) known.Add(l.Name);
+            if (st is IrLoop { Var: { } lv }) known.Add(lv);
+            if (st is IrWeave { Bind: { } wb }) known.Add(wb);
+            if (st is IrAssign { Target: IrLocalRef first }) known.Add(first.Name);   // a local is made by its first write
+        });
+        var said = new HashSet<string>(StringComparer.Ordinal);
+        WalkBody(body, (e, at) =>
+        {
+            if (e is not IrLocalRef r || callees.Contains(r) || known.Contains(r.Name) || functions.Contains(r.Name)
+                || otherShards.ContainsKey(r.Name) || r.Name is "self" or "null" || r.Name.StartsWith("__", StringComparison.Ordinal)
+                || !said.Add(r.Name)) return;
+            _diag.Error("VS0431",
+                $"'{r.Name}' names nothing here: no local, parameter, loop variable, shard var or function is called that, " +
+                $"so it would read as empty (\"\", 0, false). Declare it (`let {r.Name} = …`), or correct the name.",
+                at is null ? new Lexing.SourceSpan(module, 1, 1, 0) : new Lexing.SourceSpan(at.File, (int)at.Line, 1, 0));
+        });
     }
 
     /// The field types a record cannot honestly go into: it is not text, a number, a truth or an identity.

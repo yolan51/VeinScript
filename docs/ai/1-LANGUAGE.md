@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-13. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-14. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -830,6 +830,7 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0428 | `opens` outside the keyed mark's bundle or on a plain mark; `mark h.from #M` with a plain mark (D37) |
 | VS0429 | warning: a keyed mark with no secret in vein.keys / VEIN_KEYS — nothing can open it (D37) |
 | VS0430 | `keyed("…")` on something other than a mark (D37) |
+| VS0431 | a name that is nothing: no local, parameter, loop variable, shard var or function — misspelt or never declared (it would read as "", 0, false) |
 | VS0426 | note: another bundle shares an event of this name with fields that do not fit yours — the two stay apart (D36) |
 | VS0421 | `near(…)` anywhere but `target … on near(who, r)`, or `on near` with other than two arguments (D35) |
 | VS0422 | `hear @E` of a shared event declared in a bundle this one does not `need`: it never runs — add the `need` |
@@ -1159,3 +1160,18 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - An entry may name a scene of the running game instead: `{ "VeinFarm": { "scene": "res://worlds/veinfarm/game/main.tscn" } }`.
   The host opens it in its own window (VeinGame.HostRequest gets `OpenScene { name, scene, tag }`) and raises
   `@ProgramEnded` when the world is left; with no game window, it is refused. The Horizon's gates open games this way.
+
+### 17.16 Mouse-look and typing: stdlib Vein.Input (2026-11-14)
+
+- `emit *Vein.Input.Mouse.@CaptureMouse { on: true }` asks the host to capture the pointer for an action or
+  first-person camera; while it is captured, the host raises `*Vein.Input.Mouse.@MouseLook { dx, dy, wheel }` once a
+  frame with what the mouse moved (pixels; the wheel in clicks, also when not captured). Esc and leaving the window
+  always free it, and the host says so with `@MouseCaptured { on: false }` — the player is never trapped. Capture on
+  a click in the world, free it when a menu opens (VeinTera's shards/Lobby.vein).
+- `emit *Vein.Input.Keyboard.@Typing { on: true }` while the player types a name or a chat line: keys and the mouse
+  buttons then press no actions (W is a letter, not a step), while `@KeyDown` and `@TextInput` still come; turning it
+  on releases what is held. Off gives the keyboard back to the actions.
+- A Godot host (VeinGodot's bridge) does all three; `veinc run` has no pointer, and nothing hears them there.
+- A world opened in another game's window (17.15) brings its named actions: The Horizon's `tools/sync-worlds.sh`
+  copies the game's `[input]` section beside it as `input.godot`, and VeinEmbed adds the actions the lobby lacks while
+  the world is open.
