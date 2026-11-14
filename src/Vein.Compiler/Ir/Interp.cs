@@ -1166,7 +1166,7 @@ public sealed class Interp
     /// `@StartProgram` (stdlib Vein.Programs): start a program the player LISTED in programs.json — by name, never by
     /// path — and say when it ends. A run that may not touch the machine (Pure, ConfineFiles: `veinc serve`) refuses,
     /// as does a name the list does not have. An entry that is a SCENE goes to the host as `@OpenScene { name, scene,
-    /// tag }` — a game window opens it in itself, and later raises @ProgramEnded through FireHost; with no host to
+    /// tag, arg }` — a game window opens it in itself (`arg` its `args()`), and later raises @ProgramEnded through FireHost; with no host to
     /// take it, it is refused.
     private void DoStartProgram(Dictionary<string, object?> payload)
     {
@@ -1179,7 +1179,8 @@ public sealed class Interp
         if (found.Error is { } error) { Refuse(error); return; }
         if (found.Scene is { } scene)
         {
-            var open = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["scene"] = scene, ["tag"] = tag };
+            var open = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["scene"] = scene, ["tag"] = tag,
+                ["arg"] = Str(payload.GetValueOrDefault("arg")) };   // the world's own `args()`, as `{arg}` is a program's
             if (HostRequest is { } host && host("OpenScene", open))
                 Emit("ProgramStarted", new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["tag"] = tag });
             else
