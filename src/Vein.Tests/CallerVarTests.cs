@@ -85,4 +85,16 @@ public class CallerVarTests
             "    hear *Vein.Console.Io.@Input as p { spread = spread + 1.0 } }").Where(x => x.Code == "VS0431").ToList();
         Assert.Empty(found);
     }
+
+    // A call names a function: a fn called like another shard's var is not that var (VS0412 said it was).
+    [Fact]
+    public void A_call_named_like_a_shard_var_is_a_call()
+    {
+        var found = Check(
+            "  fn held(n: int) return int { return n + 1 }\n" +
+            "  fn twice(n: int) return int { return held(n) * 2 }\n" +
+            "  shard A { var held: int = 1  run once { do print(\"\" + held) } }\n" +
+            "  shard B { run once { do print(\"\" + twice(3)) } }").Where(x => x.Code == "VS0412").ToList();
+        Assert.Empty(found);
+    }
 }

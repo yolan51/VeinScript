@@ -495,8 +495,11 @@ public sealed partial class Lower
             if (st is IrLet l) own.Add(l.Name);
             if (st is IrLoop { Var: { } lv }) own.Add(lv);
         });
+        // A call names a function, never a var: `held(p, "wood")` is not a shard's `var held` (VeinTera, 2026-11-14).
+        var callees = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+        WalkBody(f.Body, (e, _) => { if (e is IrCall { Callee: IrLocalRef c }) callees.Add(c); });
         var read = new HashSet<string>(StringComparer.Ordinal);
-        WalkBody(f.Body, (e, _) => { if (e is IrLocalRef r && !own.Contains(r.Name) && shardVars.Contains(r.Name)) read.Add(r.Name); });
+        WalkBody(f.Body, (e, _) => { if (e is IrLocalRef r && !callees.Contains(r) && !own.Contains(r.Name) && shardVars.Contains(r.Name)) read.Add(r.Name); });
         return read;
     }
 
