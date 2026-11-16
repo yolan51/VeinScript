@@ -374,6 +374,10 @@ internal static class BuildCommand
         }
         ProtectedSource.Lock(Path.Combine(root, "stdlib"));
         string projectDir = Path.Combine(root, "project");
+        // THE MACHINE'S OWN SETTINGS: a `vein.settings` beside the exe replaces the one built in, so one build
+        // serves every machine — a game server's name, address and node are each operator's, set without veinc.
+        string own = Path.Combine(AppContext.BaseDirectory, SettingsFile.FileName);
+        if (File.Exists(own)) File.Copy(own, Path.Combine(projectDir, SettingsFile.FileName), overwrite: true);
         string main = Path.Combine(projectDir, Text("main.txt"));
 
         var diag = new DiagnosticBag();

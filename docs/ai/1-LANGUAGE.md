@@ -782,7 +782,7 @@ principal.
 | `run <file> [--ticks N] [-- args…]` | console mode: stdin → `@Input`, `@Print` → stdout |
 | `render <file> [path] [--set k=v]` | one request → `HTTP status` + body |
 | `serve <file> [--port 8080]` | a real HTTP server |
-| `build <file> [-o x.exe]` | a standalone executable |
+| `build <file> [-o x.exe]` | a standalone executable; it carries the `vein.settings` beside the source, and a `vein.settings` beside the exe replaces that one (each machine its own) |
 | `emit <file> [-o dir]` | the generated C# (notes on stderr) |
 | `test <folder>` | golden tests (`name.out`, `.in`, `.args`, …) |
 | `symbols <app.vein> [--json]` | every shared qualified symbol, collisions |
