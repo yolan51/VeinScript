@@ -203,6 +203,23 @@ public class NetPeerTests : IDisposable
         Assert.Equal("", serverScope.AddressOf("Nobody"));
     }
 
+    [Fact]
+    public void A_peer_with_another_key_is_heard_back()
+    {
+        // The Horizon's chat listens with its players' key and asks a game server, whose key is its own secret: the
+        // answer comes down the dialled connection in the game server's key, and is read with the route's key.
+        var serverScope = new NetBus.Scope();
+        var askerScope = new NetBus.Scope();
+        using var answered = new ManualResetEventSlim(false);
+        string got = "";
+        using var server = serverScope.Start("GameServer", 0, "server-secret", (from, text) => serverScope.Send(from, "GameServer", "ROOM AT " + text));
+        using var asker = askerScope.Start("Chat", 0, "players-key", (from, text) => { got = text; answered.Set(); });
+        Assert.True(askerScope.Link("GameServer", "127.0.0.1:" + serverScope.SelfPort, "server-secret"));
+        Assert.True(askerScope.Send("GameServer", "Chat", "t1"));
+        Assert.True(answered.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Equal("ROOM AT t1", got);
+    }
+
     // ---- a listening program is a server, and servers have no stdin ------------------------------
 
     /// Start `body` on a background thread with stdin already at EOF, and report whether it finished.

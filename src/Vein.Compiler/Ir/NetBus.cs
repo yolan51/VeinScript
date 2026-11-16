@@ -172,6 +172,10 @@ public sealed class NetBus : IDisposable
         public required NetworkStream Stream;
         public readonly object WriteLock = new();
         public volatile bool Alive = true;
+        /// A connection we dialled: the key of the route we dialled with, which the peer answers in. Null for one
+        /// that dialled us, which speaks our listening key. So a program can talk to a peer whose key is not its own
+        /// (a matchmaker to a game server) and still read the answers.
+        public string? Key;
 
         public void Dispose()
         {
@@ -228,7 +232,8 @@ public sealed class NetBus : IDisposable
             if (_scope.Routes.TryGetValue(from, out var existing) &&
                 existing.Port == advertisedPort &&
                 string.Equals(existing.Host, remote.ToString(), StringComparison.Ordinal)) return;
-            _scope.Routes[from] = new Route(remote.ToString(), advertisedPort, _key);
+            // A peer we linked to keeps the key we linked with: it is the same peer, at a new address.
+            _scope.Routes[from] = new Route(remote.ToString(), advertisedPort, existing?.Key ?? _key);
         }
     }
 
@@ -348,7 +353,7 @@ public sealed class NetBus : IDisposable
         {
             while (_running && link.Alive)
             {
-                var frame = ReadFrame(link.Stream, _key);
+                var frame = ReadFrame(link.Stream, link.Key ?? _key);
                 if (frame is null) break;                       // clean close, bad length, or wrong key
 
                 var remote = (link.Client.Client.RemoteEndPoint as IPEndPoint)?.Address ?? IPAddress.None;
@@ -437,7 +442,7 @@ public sealed class NetBus : IDisposable
         {
             var client = new TcpClient { NoDelay = true };
             if (!client.ConnectAsync(route.Host, route.Port).Wait(TimeSpan.FromSeconds(5))) { client.Dispose(); return false; }
-            var fresh = new Conn { Client = client, Stream = client.GetStream() };
+            var fresh = new Conn { Client = client, Stream = client.GetStream(), Key = route.Key };
 
             lock (scope.LiveLock)
             {
