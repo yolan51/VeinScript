@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Text;
 
 namespace Vein.Compiler.Ir;
 
@@ -797,6 +798,7 @@ public sealed class Interp
         // Refusing an empty key is the one hard stop in the whole bundle. A listener without one accepts
         // any frame that reaches the port, and `audience` — which the language sells as the networking
         // barrier — would silently become decoration. Better a loud no than a quiet lie.
+        if (Guest) { Fail("Listen", GuestRefusal); return; }
         if (key.Length == 0) { Fail("Listen", "@Listen needs a key — an unauthenticated port would make `audience` meaningless"); return; }
         if (_net is not null) { Fail("Listen", "already listening"); return; }
 
@@ -823,6 +825,7 @@ public sealed class Interp
         string name = Str(payload.GetValueOrDefault("name"));
         string at = Str(payload.GetValueOrDefault("at"));
         string key = Str(payload.GetValueOrDefault("key"));
+        if (Guest) { Fail("Link", GuestRefusal); return; }
         if (key.Length == 0) { Fail("Link", "@Link needs a key — the peer will refuse an unsigned frame"); return; }
         if (!_netScope.Link(name, at, key)) { Fail("Link", $"cannot parse address \"{at}\" for {name}"); return; }
         _log.Add($"linked {name} at {at}");
@@ -844,11 +847,12 @@ public sealed class Interp
         // empty string rather than a crash — so `@Fetch { url, method, body }` still means what it did.
         string headers = Str(payload.GetValueOrDefault("headers"));
 
-        if (_inbox is not { } box) { Deliver(url, NetHttp.Fetch(url, method, body, headers)); return; }
+        bool guest = Guest;
+        if (_inbox is not { } box) { Deliver(url, NetHttp.Fetch(url, method, body, headers, guest)); return; }
 
         new Thread(() =>
         {
-            var result = NetHttp.Fetch(url, method, body, headers);
+            var result = NetHttp.Fetch(url, method, body, headers, guest);
             try { box.Add(() => { Deliver(url, result); Drain(); }); } catch { /* the run ended */ }
         })
         { IsBackground = true, Name = "vein-fetch" }.Start();
@@ -906,6 +910,23 @@ public sealed class Interp
     /// the tests exercise.
     public static Interp Serving(string projectDir, TextWriter? errors = null) =>
         new() { BaseDirectory = projectDir, ConfineFiles = true, ErrorOutput = errors };
+
+    /// A STRANGER'S program (`veinc serve --guest`): VeinHarbor runs the sites VeinChain handles publish, so the
+    /// code is nobody the operator knows. On top of `ConfineFiles` it may not reach this machine or its network
+    /// (`@Fetch` connects to public addresses only: NetHttp.Guarded), read the machine's secrets (`env()` is ""),
+    /// open or link a peer network, ask kits, or write past `GuestFolderBytes` in its folder. Its steps are capped
+    /// by `Budget`, which the server sets.
+    public bool Guest { get; set; }
+
+    /// The most a guest's folder may hold, in bytes, after a write (0: no cap).
+    public long GuestFolderBytes { get; set; }
+
+    /// The interpreter `veinc serve --guest` answers a request with: Serving, as a guest, with a step budget.
+    public static Interp Guesting(string projectDir, long budget, long folderBytes, TextWriter? errors = null) =>
+        new() { BaseDirectory = projectDir, ConfineFiles = true, Guest = true, Budget = budget, GuestFolderBytes = folderBytes, ErrorOutput = errors };
+
+    /// What a guest is told when it reaches for what is not its own.
+    public const string GuestRefusal = "a guest may not reach this machine or its network";
 
     /// The program's command-line arguments, as `args()` answers them. Empty unless a host passes some:
     /// `veinc run f.vein -- a b c`, or whatever a built exe was started with.
@@ -1230,15 +1251,27 @@ public sealed class Interp
     /// (`veinc run`, a test) the answer is @RulesFailed 503 at once: a program waiting on rules must never wait forever.
     private void DoRules(string name, Dictionary<string, object?> payload)
     {
-        if (HostRequest is { } host && host(name, payload)) return;
-        const string why = "no host runs kits here: serve the program with `veinc serve`";
+        if (!Guest && HostRequest is { } host && host(name, payload)) return;
+        // A guest asks no kits: they are the operator's, and run with the operator's trust.
+        string why = Guest ? "a guest may not ask this machine's kits" : "no host runs kits here: serve the program with `veinc serve`";
         Emit("RulesFailed", new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["status"] = 503L,
+            ["status"] = Guest ? 403L : 503L,
             ["error"] = why,
             ["body"] = "{\"error\":\"" + why.Replace("`", "") + "\"}",
             ["tag"] = Str(payload.GetValueOrDefault("tag")),
         });
+    }
+
+    /// What the guest's folder would hold once `text` is written to `full`: every file in it now, less what the
+    /// file holds when it is replaced, plus the text (as UTF-8).
+    private long FolderBytesAfter(string full, string text, bool append)
+    {
+        long total = 0;
+        if (BaseDirectory is { Length: > 0 } root && Directory.Exists(root))
+            foreach (var f in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories)) total += f.Length;
+        if (!append && File.Exists(full)) total -= new FileInfo(full).Length;
+        return total + Encoding.UTF8.GetByteCount(text);
     }
 
     // The lock for one file, by its full path: shared by every Interp in the process (see DoWriteFile).
@@ -1258,6 +1291,11 @@ public sealed class Interp
 
         // Before the folder is created on the way: a refused write leaves nothing behind, not even a folder.
         if (Refusal(path) is { } refused) { Refuse("writing", path, tag, refused); return; }
+        if (Guest && GuestFolderBytes > 0 && FolderBytesAfter(ResolvePath(path), text, append) > GuestFolderBytes)
+        {
+            Refuse("writing", path, tag, $"a guest's folder holds at most {GuestFolderBytes / (1024 * 1024)} MB");
+            return;
+        }
 
         try
         {
@@ -3057,6 +3095,8 @@ public sealed class Interp
         // declares. An entity cannot — nothing can ask an identity which shapes it carries (RULES.md 14)
         // — so the thing you name is always a shape on one.
         "toJson" => Json.Write(args.Count > 0 ? Expand(args[0]) : null),
+        // A guest reads none of the machine's secrets: its env() is always empty (Guest).
+        "env" when Guest => "",
         _ => PureBuiltin(name, args)
     };
 

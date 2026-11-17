@@ -276,14 +276,19 @@ switch (command)
         // The same @Request → @Response pipeline `render` drives, with a real socket in front of it.
         int port = 8080;
         string host = "localhost";
+        bool guest = false;
+        long guestMb = 10;
         for (int i = 2; i < args.Length; i++)
         {
             if (args[i] == "--port" && i + 1 < args.Length && int.TryParse(args[i + 1], out var p)) { port = p; i++; }
             else if (args[i].StartsWith("--port=") && int.TryParse(args[i]["--port=".Length..], out var p2)) port = p2;
             else if (args[i] == "--host" && i + 1 < args.Length) host = args[++i];
             else if (args[i].StartsWith("--host=")) host = args[i]["--host=".Length..];
+            // A stranger's program (VeinHarbor's guests): see ServeCommand.GuestLimits.
+            else if (args[i] == "--guest") guest = true;
+            else if (args[i] == "--guest-mb" && i + 1 < args.Length && long.TryParse(args[i + 1], out var mb)) { guestMb = mb; guest = true; i++; }
         }
-        return ServeCommand.Serve(path, source, port, host);
+        return ServeCommand.Serve(path, source, port, host, guest ? ServeCommand.GuestLimits.Default(guestMb) : null);
     }
 
     case "run":

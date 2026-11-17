@@ -30,58 +30,31 @@ internal static class ServeCommand
     /// Requests answered at once. More wait for a worker, rather than starting a thread each.
     private static readonly int Workers = Math.Max(2, Environment.ProcessorCount);
 
-    public static int Serve(string path, string source, int port, string host)
+    /// `veinc serve --guest`: the program is a stranger's (VeinHarbor hosts the sites VeinChain handles publish).
+    /// Each request runs as Interp.Guesting: nothing on this machine or its network, no env(), no peers or kits,
+    /// at most `Steps` steps and `Seconds` seconds, an answer of at most `BodyBytes`, a folder of at most
+    /// `FolderBytes`.
+    internal sealed record GuestLimits(long Steps, int Seconds, int BodyBytes, long FolderBytes)
     {
-        var diagnostics = new DiagnosticBag();
-        var unit = BundleLoader.Load(path, diagnostics, editing: (path, source));
-        foreach (var d in diagnostics.Items) Console.Error.WriteLine(d);
-        if (diagnostics.HasErrors) return 1;
+        public static GuestLimits Default(long folderMb) => new(5_000_000, 15, 4 * 1024 * 1024, folderMb * 1024 * 1024);
+    }
 
-        var bundle = unit.Bundles.FirstOrDefault();
-        if (bundle is null)
-        {
-            // An `app` manifest holds `load`s, not bundles, so it lands here with nothing to serve.
-            // Naming that explicitly beats "no bundle to serve", which reads like the file was empty.
-            Console.Error.WriteLine(unit.Apps.Count > 0
-                ? $"`veinc serve` cannot serve an app manifest yet — `app {unit.Apps[0].Name}` loads " +
-                  $"{unit.Apps[0].Loads.Count} bundle(s); linking them into one program is the app " +
-                  $"link+run follow-on (docs/RUNTIME.md §5). Serve a single bundle file instead."
-                : "no bundle to serve");
-            return 1;
-        }
+    /// The program as lowered, swapped for a new one when its files change (Fresh). Requests read `Module` once
+    /// each, so one already running finishes on the version it started with.
+    private sealed class Served(IrModule module, DateTime stamp)
+    {
+        public volatile IrModule Module = module;
+        public DateTime Stamp = stamp;
+        public DateTime Looked = DateTime.UtcNow;
+        public readonly object Gate = new();
+    }
 
+    public static int Serve(string path, string source, int port, string host, GuestLimits? guest = null)
+    {
         string projectDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
-
-        // Lower ONCE, outside the request loop. Lowering is pure and the module is read-only at run time,
-        // so re-lowering per request would only buy latency; the per-request freshness that matters is
-        // the interpreter's world, which Render already gives us.
-        //
-        // RULES 18, a need links: a bundle that needs one installed in its project's bundles/ is linked with
-        // it, as `veinc render` and `run` do, so the needed bundle's shards answer here too. Lowered alone,
-        // its events were declared and nobody heard them (the VeinChain Door's @AskProfile).
-        var linkDiagnostics = new DiagnosticBag();
-        var linked = AppLinker.LinkNeeds(path, source, linkDiagnostics);
-        foreach (var d in linkDiagnostics.Items) Console.Error.WriteLine(d);
-        if (linkDiagnostics.HasErrors) return 1;
-
-        IrModule module;
-        if (linked is not null)
-        {
-            module = linked.Module;
-            Console.Error.WriteLine($"linked {linked.Bundles.Count} bundle(s) [{string.Join(", ", linked.Bundles)}]");
-            LockCommand.Record(projectDir, linked.OutsideUses);
-        }
-        else
-        {
-            var lower = new Lower(diagnostics, projectDir);
-            module = lower.LowerBundle(bundle);
-            if (diagnostics.HasErrors)
-            {
-                foreach (var d in diagnostics.Items) Console.Error.WriteLine(d);
-                return 1;
-            }
-            LockCommand.Record(projectDir, lower.OutsideUses);
-        }
+        DateTime stamp = NewestVein(projectDir);
+        if (Build(path, source, projectDir) is not var (module, name)) return 1;
+        var served = new Served(module, stamp);
 
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://{host}:{port}/");
@@ -97,7 +70,7 @@ internal static class ServeCommand
             return 1;
         }
 
-        Console.Error.WriteLine($"serving {bundle.Name} on http://{host}:{port}/  (Ctrl+C to stop)");
+        Console.Error.WriteLine($"serving {name} on http://{host}:{port}/{(guest is null ? "" : " as a guest")}  (Ctrl+C to stop)");
 
         // The kits a program may ask (Vein.Rules), read on the first ask: a program that asks none never scans.
         var rules = new Lazy<VeinRules>(() => VeinRules.ForProject(projectDir));
@@ -119,7 +92,7 @@ internal static class ServeCommand
             slots.Wait();
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { Handle(ctx, module, projectDir, rules); }
+                try { Fresh(served, path, projectDir); Handle(ctx, served.Module, projectDir, rules, guest); }
                 finally { slots.Release(); }
             });
         }
@@ -128,7 +101,7 @@ internal static class ServeCommand
         return 0;
     }
 
-    private static void Handle(HttpListenerContext ctx, IrModule module, string baseDir, Lazy<VeinRules> rules)
+    private static void Handle(HttpListenerContext ctx, IrModule module, string baseDir, Lazy<VeinRules> rules, GuestLimits? guest)
     {
         string requestPath = ctx.Request.Url?.AbsolutePath ?? "/";
         try
@@ -164,14 +137,40 @@ internal static class ServeCommand
 
             // CONFINED: the program runs once per REQUEST, so a path it is handed is the client's. Its files stay
             // inside the project folder, and a refusal it does not hear is printed here (Interp.Serving).
-            var interp = Interp.Serving(baseDir, Console.Error);
+            var interp = guest is null
+                ? Interp.Serving(baseDir, Console.Error)
+                : Interp.Guesting(baseDir, guest.Steps, guest.FolderBytes, Console.Error);
             interp.HostRequest = (name, payload) => VeinRules.Answer(interp, () => rules.Value, name, payload);
-            var result = interp.Render(module, requestPath, inputs);
+
+            Interp.RenderResult result;
+            if (guest is null)
+            {
+                result = interp.Render(module, requestPath, inputs);
+            }
+            else
+            {
+                // A guest's steps are capped by its budget; this caps its waiting too. A request that runs past it
+                // is answered, and its worker ends when the budget does.
+                var running = Task.Run(() => interp.Render(module, requestPath, inputs));
+                if (!running.Wait(TimeSpan.FromSeconds(guest.Seconds))) { Write(ctx, 503, TookTooLong); return; }
+                result = running.Result;
+                if (result.Body is { } big && Encoding.UTF8.GetByteCount(big) > guest.BodyBytes)
+                {
+                    Write(ctx, 500, $"this site's answer is larger than {guest.BodyBytes / (1024 * 1024)} MB");
+                    return;
+                }
+            }
 
             // No @Response is a 404, not a crash: the program simply had nothing to say about this path,
             // which is what an unrouted URL IS.
             if (result.Body is null) { Write(ctx, 404, $"no @Response for {requestPath}"); return; }
             Write(ctx, (int)result.Status, result.Body, result.Headers);
+        }
+        catch (Exception ex) when (ex is OutOfGas || ex.InnerException is OutOfGas)
+        {
+            // A guest that used its whole step budget: the request is answered, the server goes on.
+            Console.Error.WriteLine($"  ! {requestPath}: {(ex as OutOfGas ?? ex.InnerException)!.Message}");
+            try { Write(ctx, 503, TookTooLong); } catch { }
         }
         catch (Exception ex)
         {
@@ -180,6 +179,101 @@ internal static class ServeCommand
             Console.Error.WriteLine($"  ! {requestPath}: {ex.Message}");
             try { Write(ctx, 500, "internal error"); } catch { }
         }
+    }
+
+    private const string TookTooLong = "this site took too long to answer";
+
+    /// Load, link and lower the program, with its diagnostics printed; null when it does not compile.
+    ///
+    /// RULES 18, a need links: a bundle that needs one installed in its project's bundles/ is linked with it, as
+    /// `veinc render` and `run` do, so the needed bundle's shards answer here too. Lowered alone, its events were
+    /// declared and nobody heard them (the VeinChain Door's @AskProfile).
+    private static (IrModule Module, string Name)? Build(string path, string source, string projectDir)
+    {
+        var diagnostics = new DiagnosticBag();
+        var unit = BundleLoader.Load(path, diagnostics, editing: (path, source));
+        foreach (var d in diagnostics.Items) Console.Error.WriteLine(d);
+        if (diagnostics.HasErrors) return null;
+
+        var bundle = unit.Bundles.FirstOrDefault();
+        if (bundle is null)
+        {
+            // An `app` manifest holds `load`s, not bundles, so it lands here with nothing to serve.
+            // Naming that explicitly beats "no bundle to serve", which reads like the file was empty.
+            Console.Error.WriteLine(unit.Apps.Count > 0
+                ? $"`veinc serve` cannot serve an app manifest yet — `app {unit.Apps[0].Name}` loads " +
+                  $"{unit.Apps[0].Loads.Count} bundle(s); linking them into one program is the app " +
+                  $"link+run follow-on (docs/RUNTIME.md §5). Serve a single bundle file instead."
+                : "no bundle to serve");
+            return null;
+        }
+
+        var linkDiagnostics = new DiagnosticBag();
+        var linked = AppLinker.LinkNeeds(path, source, linkDiagnostics);
+        foreach (var d in linkDiagnostics.Items) Console.Error.WriteLine(d);
+        if (linkDiagnostics.HasErrors) return null;
+
+        if (linked is not null)
+        {
+            Console.Error.WriteLine($"linked {linked.Bundles.Count} bundle(s) [{string.Join(", ", linked.Bundles)}]");
+            LockCommand.Record(projectDir, linked.OutsideUses);
+            return (linked.Module, bundle.Name);
+        }
+
+        var lower = new Lower(diagnostics, projectDir);
+        var module = lower.LowerBundle(bundle);
+        if (diagnostics.HasErrors)
+        {
+            foreach (var d in diagnostics.Items) Console.Error.WriteLine(d);
+            return null;
+        }
+        LockCommand.Record(projectDir, lower.OutsideUses);
+        return (module, bundle.Name);
+    }
+
+    /// The program is lowered once, not per request (lowering is pure, and the per-request freshness that matters is
+    /// the interpreter's world). But a site deploys by copying its files: so, at most every 2 s, on a request, the
+    /// newest `.vein` in its folder is looked at, and a program whose files changed is lowered again. One that no
+    /// longer compiles keeps answering with the last version that did, and says why on the console.
+    private static void Fresh(Served served, string path, string projectDir)
+    {
+        lock (served.Gate)
+        {
+            if (DateTime.UtcNow - served.Looked < TimeSpan.FromSeconds(2)) return;
+            served.Looked = DateTime.UtcNow;
+            DateTime newest = NewestVein(projectDir);
+            if (newest <= served.Stamp) return;
+            served.Stamp = newest;
+            string source;
+            try { source = File.ReadAllText(path); }
+            catch (Exception ex) { Console.Error.WriteLine($"changed, but not readable ({ex.Message}): the last version still answers"); return; }
+            if (Build(path, source, projectDir) is var (module, name))
+            {
+                served.Module = module;
+                Console.Error.WriteLine($"reloaded {name}: its files changed");
+            }
+            else
+            {
+                Console.Error.WriteLine("changed, and does not compile: the last version still answers");
+            }
+        }
+    }
+
+    /// When a `.vein` file in the project folder last changed (its public/ files are sent as they are, and need none).
+    private static DateTime NewestVein(string projectDir)
+    {
+        DateTime newest = DateTime.MinValue;
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(projectDir, "*.vein", SearchOption.AllDirectories))
+            {
+                var at = File.GetLastWriteTimeUtc(file);
+                if (at > newest) newest = at;
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return newest;
     }
 
     /// The file under `<project>/public/` a request path names, or null: confined to that folder (no `..`, no hidden

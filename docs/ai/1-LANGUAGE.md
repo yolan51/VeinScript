@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-14. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-16. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -781,7 +781,7 @@ principal.
 | `check <file>` | all diagnostics; prints `ok` when clean |
 | `run <file> [--ticks N] [-- args…]` | console mode: stdin → `@Input`, `@Print` → stdout |
 | `render <file> [path] [--set k=v]` | one request → `HTTP status` + body |
-| `serve <file> [--port 8080]` | a real HTTP server |
+| `serve <file> [--port 8080] [--host H] [--guest]` | a real HTTP server; it reloads the program when its files change; `--guest` for a stranger's code (§17.17) |
 | `build <file> [-o x.exe]` | a standalone executable; it carries the `vein.settings` beside the source, and a `vein.settings` beside the exe replaces that one (each machine its own) |
 | `emit <file> [-o dir]` | the generated C# (notes on stderr) |
 | `test <folder>` | golden tests (`name.out`, `.in`, `.args`, …) |
@@ -1177,3 +1177,22 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - A world opened in another game's window (17.15) brings its named actions: The Horizon's `tools/sync-worlds.sh`
   copies the game's `[input]` section beside it as `input.godot`, and VeinEmbed adds the actions the lobby lacks while
   the world is open.
+
+### 17.17 A stranger's site: `veinc serve --guest`, and serving a program that changes (2026-11-16)
+
+- `veinc serve site.vein --port 8201 --guest [--guest-mb 10]` serves code the operator did not write: VeinHarbor runs
+  the sites VeinChain handles publish. On top of a served program's confinement (its files stay in its folder):
+  - `@Fetch` connects to **public addresses only**. Loopback, private, link-local, carrier-grade-NAT and unique-local
+    addresses are refused on the address actually connected to, so a name that resolves to this machine, a redirect
+    to one, or DNS rebinding gets the same answer: `@Failed { reason: "a guest may not reach this machine or its
+    network" }`.
+  - `env()` is always `""`; `@Listen`/`@Link` fail; `@AskRules` is `@RulesFailed` 403; `@StartProgram` is refused, as
+    for every served program.
+  - A request has 5,000,000 steps and 15 s: past either it is answered **503** "this site took too long to answer",
+    and the server goes on. An answer over 4 MB is a 500. A write that would make its folder larger than
+    `--guest-mb` is refused with `@FileMissing`.
+- **Every** `veinc serve` now reloads a program whose `.vein` files changed (looked at, at most every 2 s, on a
+  request): a site deploys by copying its files. One that no longer compiles keeps answering with the last version
+  that did, and the console says why. A needed bundle outside the program's folder is not watched.
+- `Interp.Guesting(dir, budget, folderBytes)` is the guest's interpreter, `NetHttp.IsPublic` the address rule; tests:
+  `src/Vein.Tests/GuestServeTests.cs`.

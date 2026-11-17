@@ -125,6 +125,7 @@ colour in all three (Workbench: a named colour in the `.xshd`, matched by role n
 | how events are delivered | `Interp.Drain` (around the `PAYLOAD FOLDS` comment); `VeinWorld.Drain` / `HearEvent` |
 | how a host runs a game | `Vein.Hosting/VeinGame.cs`; `docs/HOSTING.md` |
 | how a served program asks kits (`@AskRules`) | `Interp.DoRules` → `HostRequest`, set by `Vein.Cli/ServeCommand.cs` to `VeinRules.Answer`; the world in `Vein.Hosting/VeinRules.Set.cs` (`RulesSet`, lanes, the diff) |
+| how a stranger's site is held in (`veinc serve --guest`) | `Interp.Guest` / `Interp.Guesting` (env, peers, kits, folder cap), `NetHttp.Guarded` + `IsPublic` (public addresses only, checked where it connects), `ServeCommand.GuestLimits` (steps, seconds, answer size) and `ServeCommand.Fresh` (reload on change); `Vein.Tests/GuestServeTests.cs` |
 | which bundles a program links | `Project/AppResolver.cs`, `Project/BundleIndex.cs` (`bundles/` beside the program) |
 | what a frame costs | `VEIN_PROFILE=1` on a compiled run (`VeinWorld.ProfileReport`); `docs/PERF.md` |
 
