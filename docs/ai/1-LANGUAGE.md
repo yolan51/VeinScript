@@ -91,6 +91,7 @@ Added since (see §17 for the features behind them):
 | 30 | a key as a mark NAME (`#KeyAcme7f3a91c2e4`) handed to a partner, or a secret in a `.vein` file or vein.settings | a name is source, never a secret: `keyed("…") mark #AcmeKey` (only its bundle gives it, after `h.secret opens #AcmeKey`), the secret in vein.keys (`veinc keys new`), a partner's own from `env("…")` when it runs (§17.11) |
 | 29 | `event @Loot { who: Entity, source: Entity }` | `source` and `origin` (Entity) are the envelope's own tail on every event: a host drops a declared one, though the interpreter keeps it (3-DECISIONS §4). Name it `what`, `chest`… |
 | 31 | `event @CredAccept { id: string }`, then `a.id` in its `hear` | an event field called `id` is read as the event's own id (`ev36`), with no error: the handler silently sees the wrong value. Name it what it is (`credential`, `lock`); a SHAPE field `id` is fine (VeinChain chain.Credentials, 2026-11-20) |
+| 32 | `?path=…` (or a form field `path`) sent to `veinc serve` | a request's fields and its own `path`, `method`, `body` share one namespace, and a field wins: `r.path` becomes the field, and the page never knows where it is. Name it what it is (`proof`, `where`). Likewise a field repeated in a form keeps only its last value: read every one from `r.body` (VeinChain's /progress and /permissions, 2026-11-20) |
 
 ---
 
