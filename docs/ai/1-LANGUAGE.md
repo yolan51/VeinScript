@@ -90,6 +90,7 @@ Added since (see §17 for the features behind them):
 | 28 | `mark #Ripe` in your bundle, then expecting a game that `need`s you to query `#Ripe` | a mark you do not `shared("…")` is yours alone (D32 stage 2, §17.7): share it in a publicator so other bundles mean the same one |
 | 30 | a key as a mark NAME (`#KeyAcme7f3a91c2e4`) handed to a partner, or a secret in a `.vein` file or vein.settings | a name is source, never a secret: `keyed("…") mark #AcmeKey` (only its bundle gives it, after `h.secret opens #AcmeKey`), the secret in vein.keys (`veinc keys new`), a partner's own from `env("…")` when it runs (§17.11) |
 | 29 | `event @Loot { who: Entity, source: Entity }` | `source` and `origin` (Entity) are the envelope's own tail on every event: a host drops a declared one, though the interpreter keeps it (3-DECISIONS §4). Name it `what`, `chest`… |
+| 31 | `event @CredAccept { id: string }`, then `a.id` in its `hear` | an event field called `id` is read as the event's own id (`ev36`), with no error: the handler silently sees the wrong value. Name it what it is (`credential`, `lock`); a SHAPE field `id` is fine (VeinChain chain.Credentials, 2026-11-20) |
 
 ---
 
