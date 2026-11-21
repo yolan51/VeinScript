@@ -1221,7 +1221,21 @@ public sealed class Interp
         {
             var psi = new System.Diagnostics.ProcessStartInfo(found.Path!) { UseShellExecute = false };
             foreach (string a in found.Args!) psi.ArgumentList.Add(a.Replace("{arg}", Str(payload.GetValueOrDefault("arg"))));
+            if (found.Cwd is { } cwd) psi.WorkingDirectory = cwd;
+            if (found.Env is { } env) foreach (var (k, v) in env) psi.Environment[k] = v;
+            // A key the list names by its file: read now, so it is in the program's environment and never in the list.
+            if (found.EnvFiles is { } files) foreach (var (k, f) in files) psi.Environment[k] = File.ReadAllText(f).Trim();
+            if (found.Log is not null) { psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; }
             process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("it did not start");
+            if (found.Log is { } log)
+            {
+                var gate = new object();
+                void Append(string? line) { if (line is null) return; lock (gate) { try { File.AppendAllText(log, line + Environment.NewLine); } catch { } } }
+                process.OutputDataReceived += (_, e) => Append(e.Data);
+                process.ErrorDataReceived += (_, e) => Append(e.Data);
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+            }
         }
         catch (Exception ex) { Refuse(ex.Message); return; }
 

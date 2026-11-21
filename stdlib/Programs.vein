@@ -12,6 +12,9 @@
 // program only where its entry says `{arg}` — a game's own setting after `--`, say — and never adds a switch of its
 // own: given to a program that runs scripts, a free argument would run anything. No shell is involved.
 //
+// An operator's entry may also give "cwd" (its folder), "env" (variables), "envFiles" (a variable read from a file as
+// it starts: a key stays out of the list) and "log" (its output appended to a file): how a node's keeper runs services.
+//
 // An entry may instead be a SCENE of the running game (`{ "scene": "res://worlds/veinfarm/game/main.tscn" }`): a game
 // window (VeinGodot) opens it in itself and raises @ProgramEnded when it is left. A run with no window refuses it.
 //
