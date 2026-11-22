@@ -28,6 +28,11 @@ bundle Programs by Vein {
         shared("Start the program listed under `name` in programs.json. `arg` fills its `{arg}` places; `tag` comes back in the answer.")
         event @StartProgram { name: string, arg: string = "", tag: string = "" }
 
+        // Only a program THIS one started, with every program that one started in turn; a name with nothing running is
+        // @ProgramRefused, and nothing else on the machine is ever touched.
+        shared("Stop the program this one started under `name`, and what it started. Its @ProgramEnded follows.")
+        event @StopProgram { name: string, tag: string = "" }
+
         shared("The program is running.")
         event @ProgramStarted { name: string, tag: string = "" }
 

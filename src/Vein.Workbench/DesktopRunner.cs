@@ -56,6 +56,11 @@ internal sealed class DesktopRunner
         _ended = ended;
         var lines = new LineSink(print);
         _interp = new Interp { BaseDirectory = baseDirectory, Output = lines, ErrorOutput = lines };
+        // AN INBOX, as a game engine's host gives one (Interp.UseInbox): a fetch, a peer's line and a started program's
+        // end are answered on their own threads and posted, then run between frames (Frame pumps it). Without one a
+        // fetch ran inline on the UI thread — a window asking a port nobody holds froze until the request timed out —
+        // and @ProgramEnded was never heard, so a desktop app could not keep the programs it starts.
+        _interp.UseInbox();
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Input, (_, _) => Frame());
         ShowPicker = SystemPicker;
         _interp.HostRequest = OnHostRequest;
@@ -217,7 +222,7 @@ internal sealed class DesktopRunner
         _last = now;
         // `every N` on the window's clock (the real elapsed time: a minimized window is framed less often, and its
         // timers must not slow down with it). Without this an app's `every` blocks never ran.
-        if (Guard(() => { _interp.FireTicked(_interp.Tick + 1, delta); _interp.Frame(); _interp.AdvanceEvery(elapsed); })) Render();
+        if (Guard(() => { _interp.Pump(); _interp.FireTicked(_interp.Tick + 1, delta); _interp.Frame(); _interp.AdvanceEvery(elapsed); })) Render();
     }
 
     /// A program fault ends the run with what it said, not the Workbench.

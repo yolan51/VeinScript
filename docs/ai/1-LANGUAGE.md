@@ -1164,6 +1164,11 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
   `@ProgramEnded` when the world is left; with no game window, it is refused. The Horizon's gates open games this way.
 - A scene entry's `arg` is split on spaces into the world's `args()`: `arg: "--player=aria --coop-host"` is two
   arguments (a path entry fills `{arg}` as before).
+- `emit *Vein.Programs.Events.@StopProgram { name, tag }` (2026-11-21) stops the program THIS run started under
+  that name, with every program it started in turn (a keeper's services end with it); its `@ProgramEnded` follows.
+  A name with nothing running from this run is `@ProgramRefused` — another program on the machine is never touched.
+- A desktop window (Vein.Desktop) hears fetches, peers and program ends between frames, as a game does: since
+  2026-11-21 a request to a port nobody holds no longer freezes the window (VeinChain's host/panel/panel.vein needs this).
 
 ### 17.16 Mouse-look and typing: stdlib Vein.Input (2026-11-14)
 
