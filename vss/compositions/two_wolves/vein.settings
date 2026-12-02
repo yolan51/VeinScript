@@ -1,0 +1,7 @@
+# ann's Pasture (an existing bundle, linked by `need`) and the copied Mortality, set by the project.
+[ann.Herd]
+Pasture.lambAt = 1
+[vsscomp.TwoWolves]
+# A lamb is born with 4 hp and each bite takes 3. At the default floor 0.0 it lives one frame at 1 hp and dies on
+# the second bite; at 1.5 the first bite is enough (4 - 3 = 1 <= 1.5). The program checks which happened.
+Deaths.floor = 1.5

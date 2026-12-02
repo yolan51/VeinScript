@@ -1,0 +1,65 @@
+// Seek: a #Moving body walks to its $Motion at its $Speed, lands exactly on it, loses #Moving and @Arrived is
+// said once; a body without #Moving, and a #Dead one, stay put.
+//   veinc run vss/candidates/game/Seek/tests/arrives.vein --ticks 40
+bundle Arrives by vsstest {
+    need "vss.Seek"
+    need "Vein.Console"
+
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Name to a { text: "walker" }
+            attach $Position to a { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Motion to a { x: 3.0, y: 0.0, z: 4.0 }
+            attach $Speed to a { value: 30.0 }
+            mark a #Moving
+            let b = spawn()
+            attach $Name to b { text: "idle" }
+            attach $Position to b { x: 1.0, y: 1.0, z: 1.0 }
+            attach $Motion to b { x: 9.0, y: 9.0, z: 9.0 }
+            attach $Speed to b { value: 30.0 }
+            let c = spawn()
+            attach $Name to c { text: "fallen" }
+            attach $Position to c { x: 2.0, y: 2.0, z: 2.0 }
+            attach $Motion to c { x: 9.0, y: 9.0, z: 9.0 }
+            attach $Speed to c { value: 30.0 }
+            mark c #Moving
+            mark c #Dead
+        }
+    }
+
+    shard Check {
+        var arrivals = 0
+        var arrivedAt = 0
+        var frame = 0
+        var bad = 0
+        each tick as t { frame = t.frame }
+        hear @Arrived as a {
+            arrivals += 1
+            arrivedAt = frame
+            target $Name $Position on a.who as w {
+                if w.Name.text == "walker" and w.Position.x == 3.0 and w.Position.z == 4.0 {
+                    do print("ok   the walker stands exactly on its $Motion")
+                } else {
+                    do print("FAIL " + w.Name.text + " arrived at \(w.Position.x), \(w.Position.z)")
+                    bad += 1
+                }
+            }
+        }
+        each tick as t {
+            if t.frame == 30 {
+                // 5 units at 30 a second, 1/60 s a frame: 10 frames.
+                if arrivedAt >= 9 and arrivedAt <= 11 { do print("ok   it took about 10 frames (\(arrivedAt))") } else { do print("FAIL arrived at frame \(arrivedAt)") bad += 1 }
+                if arrivals == 1 { do print("ok   @Arrived said once") } else { do print("FAIL @Arrived said \(arrivals) times") bad += 1 }
+                target $Name #Moving not #Dead as s { do print("FAIL " + s.Name.text + " still #Moving") bad += 1 }
+                target $Name $Position as s {
+                    if s.Name.text == "idle" and not (s.Position.x == 1.0) { do print("FAIL the idle body moved") bad += 1 }
+                    if s.Name.text == "fallen" and not (s.Position.x == 2.0) { do print("FAIL the dead body moved") bad += 1 }
+                }
+                if bad == 0 { do print("ok   no other body moved") do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

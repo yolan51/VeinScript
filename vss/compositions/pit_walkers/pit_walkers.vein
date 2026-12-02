@@ -1,0 +1,86 @@
+// vss/compositions/pit_walkers — a level whose things walk into a pit, assembled from three copied shards.
+//
+//   veinc run vss/compositions/pit_walkers/pit_walkers.vein --ticks 20
+//
+// The ideas:
+//   - the things come from a file through an EXISTING template (Vein.Editing's LevelFile), so an editor could
+//     still place them;
+//   - they walk by the registry's movement words ($Motion, $Speed, #Moving, @Arrived), carried out by the
+//     candidate Seek;
+//   - the pit only hurts and names itself the striker ($Struck); the candidate Mortality decides who is dead and
+//     says @Died with the pit as killer;
+//   - vein.settings sets one value of each kind of template, and the checks below prove both took effect.
+//
+// What this file writes is only the story: where the pit is, what it does, what is printed.
+
+bundle PitWalkers by vsscomp {
+    need "Vein.Editing"
+    need "Vein.Transform"
+    need "Vein.Graphics"
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Seek"
+    need "vss.Mortality"
+
+    mark #Pit
+
+    shard Level from *Vein.Editing.Level.!LevelFile { tune file = "level.json"  tune movable = false }
+    shard Walk from *vss.Seek.Travel.!Seek
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Pit {
+        run once {
+            let pit = spawn()
+            attach $Name to pit { text: "the pit" }
+            attach $Position to pit { x: 0.0, y: 0.0, z: 0.0 }
+            mark pit #Pit
+        }
+
+        // Once the level's things are identities, send every one of them to the pit.
+        hear @Woven as w {
+            target $Position #Pit as p {
+                target $Name #Placed as t {
+                    attach $Motion to t { x: p.Position.x, y: p.Position.y, z: p.Position.z }
+                    attach $Speed to t { value: 30.0 }
+                    attach $Health to t { hp: 10.0 }
+                    mark t #Moving
+                }
+            }
+        }
+
+        hear @Arrived as a {
+            target $Name #Pit as p {
+                target $Health on a.who as h {
+                    h.Health.hp -= 100.0
+                    attach $Struck to h { striker: p }
+                }
+            }
+        }
+    }
+
+    shard Story {
+        var woven = 0
+        var fell = 0
+        var pitKills = 0
+        hear @Woven as w { woven = w.count }
+        hear @Died as d {
+            fell += 1
+            target $Name on d.who as v {
+                target $Name #Pit on d.killer as k {
+                    pitKills += 1
+                    do print(v.Name.text + " fell into " + k.Name.text)
+                }
+            }
+        }
+        each tick as t {
+            if t.frame == 10 {
+                var bad = 0
+                if woven == 2 { do print("ok   Level.file from vein.settings: 2 things woven from walkers.json") } else { do print("FAIL woven \(woven): Level.file was not taken from vein.settings") bad += 1 }
+                if fell == 2 { do print("ok   Walk.pace from vein.settings: both fell by frame 10") } else { do print("FAIL \(fell) fell by frame 10: Walk.pace = 2.0 was not taken") bad += 1 }
+                if pitKills == fell { do print("ok   every @Died names the pit as its killer") } else { do print("FAIL a @Died did not name the pit") bad += 1 }
+                target $Name #Placed not #Dead as s { do print("FAIL " + s.Name.text + " is still standing") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+{
+  "Principal": "two_wolves.vein",
+  "Bundles": [ "../../candidates/game", "../../../samples/three_devs/bundles" ]
+}

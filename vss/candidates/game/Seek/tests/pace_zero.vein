@@ -1,0 +1,33 @@
+// Seek: `tune pace = 0.0` at the copy freezes every mover — nobody moves, nobody arrives, all stay #Moving.
+//   veinc run vss/candidates/game/Seek/tests/pace_zero.vein --ticks 20
+bundle PaceZero by vsstest {
+    need "vss.Seek"
+    need "Vein.Console"
+
+    shard Walk from *vss.Seek.Travel.!Seek { tune pace = 0.0 }
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Position to a { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Motion to a { x: 1.0, y: 0.0, z: 0.0 }
+            attach $Speed to a { value: 100.0 }
+            mark a #Moving
+        }
+    }
+
+    shard Check {
+        var arrivals = 0
+        hear @Arrived as a { arrivals += 1 }
+        each tick as t {
+            if t.frame == 10 {
+                var bad = 0
+                if arrivals == 0 { do print("ok   nobody arrived at pace 0") } else { do print("FAIL \(arrivals) arrived") bad += 1 }
+                target $Position #Moving as m {
+                    if m.Position.x == 0.0 { do print("ok   the mover stands still, still #Moving") } else { do print("FAIL moved to \(m.Position.x)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

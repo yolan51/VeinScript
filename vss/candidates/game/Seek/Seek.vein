@@ -1,0 +1,48 @@
+// vss/candidates/game/Seek/Seek.vein — CANDIDATE (VSS shard factory, 2026-12-02).
+//
+//   shard Walk from *vss.Seek.Travel.!Seek { tune pace = 1.0 }
+//
+// The registry declares a whole movement contract and nothing carries it out: $Motion ("where it wants to go"),
+// $Speed ("world units per second a mover may reach"), #Moving ("on its way to its $Motion") and @Arrived ("got
+// where its $Motion said"). No sample emits @Arrived, so a bundle that hears it (a quest step, a door, a shepherd
+// calling the flock home) has nothing to hear. The movers that exist hand-roll their own step on their own shape:
+// samples/kitdemo/bundles/Movement.vein (`$Mover { dx, dy }`, a fixed step per tick) and samples/motion.vein's
+// Step. This is the registry's own contract, once, with the clock's delta.
+//
+// The ideas: a body says where to go by DATA ($Motion) and that it is going by a MARK (#Moving); the copied shard
+// moves it and, on arrival, unmarks #Moving and says @Arrived. The dead stay where they fell (`not #Dead`).
+
+bundle Seek by vss {
+    // No `need "Vein.Math"`: a copy reads as the bundle that copies it (D27), so the template names it in full.
+
+    publicator Travel {
+        shared("Copy it: each #Moving body steps toward its $Motion at its $Speed; there, it is unmarked and @Arrived said.")
+        shard Seek {
+            tune("Multiplies every body's $Speed: 2.0 runs the whole world at double speed, 0.0 freezes it.")
+            var pace: float = 1.0
+            tune("A body this close to its $Motion (world units) has arrived.")
+            var reach: float = 0.001
+
+            each tick as t {
+                target $Position $Motion $Speed #Moving not #Dead as m {
+                    let dx = m.Motion.x - m.Position.x
+                    let dy = m.Motion.y - m.Position.y
+                    let dz = m.Motion.z - m.Position.z
+                    let gap = *Vein.Math.Roots.sqrt(dx * dx + dy * dy + dz * dz)
+                    let step = m.Speed.value * pace * t.delta
+                    if gap <= step or gap <= reach {
+                        m.Position.x = m.Motion.x
+                        m.Position.y = m.Motion.y
+                        m.Position.z = m.Motion.z
+                        unmark m #Moving
+                        emit @Arrived { who: m }
+                    } else {
+                        m.Position.x += dx / gap * step
+                        m.Position.y += dy / gap * step
+                        m.Position.z += dz / gap * step
+                    }
+                }
+            }
+        }
+    }
+}

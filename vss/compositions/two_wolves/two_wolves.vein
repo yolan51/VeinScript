@@ -1,0 +1,77 @@
+// vss/compositions/two_wolves — samples/three_devs' wolves, with the death check copied instead of written.
+//
+//   veinc run vss/compositions/two_wolves/two_wolves.vein --ticks 8
+//
+// ben's Hunt (samples/three_devs/bundles/Wolves.vein) writes the death check by hand and names the killer by a
+// scan: `target $Name #Wolf as w { emit @Died { who: s, killer: w } }` credits the FIRST wolf, whoever bit. With
+// two wolves that is wrong. Here ann's Herd is used as it is (her Pasture runs by `need`, her lamb is born), the
+// hunt only bites and writes $Struck, and the copied Mortality says @Died with the wolf that bit.
+//
+// The ideas: bite = data ($Struck) + a fold (hp -= bite); death = one copied shard; the story only listens.
+
+bundle TwoWolves by vsscomp {
+    need "ann.Herd"
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    mark #Wolf
+    mark #Hungry
+
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Hunt {
+        tune("What one bite takes.")
+        var bite: float = 3.0
+        tune("A wolf only goes for a sheep weaker than this.")
+        var weak: float = 5.0
+
+        run once {
+            let grey = spawn()
+            attach $Name to grey { text: "Grey" }
+            mark grey #Wolf
+            let fang = spawn()
+            attach $Name to fang { text: "Fang" }
+            mark fang #Wolf
+            mark fang #Hungry
+        }
+
+        // Only the hungry wolf hunts; Grey, the first wolf spawned, never bites.
+        each tick {
+            target $Name #Wolf #Hungry as w {
+                target $Health #Sheep not #Dead as s {
+                    if s.Health.hp < weak {
+                        s.Health.hp -= bite
+                        attach $Struck to s { striker: w }
+                    }
+                }
+            }
+        }
+    }
+
+    shard Story {
+        var bites = 0
+        var told = 0
+        var bad = 0
+        each tick {
+            target $Health #Sheep not #Dead as s { if s.Health.hp < 4.0 { bites += 1 } }
+        }
+        hear @Lambed as l { target $Name on l.mother as m { do print(m.Name.text + " had a lamb") } }
+        hear @Died as d {
+            told += 1
+            target $Name on d.killer as k {
+                target $Name on d.who as v { do print(k.Name.text + " took " + v.Name.text) }
+                if k.Name.text == "Fang" { do print("ok   the killer is the wolf that bit, not the first wolf") } else { do print("FAIL killer " + k.Name.text) bad += 1 }
+            }
+        }
+        each tick as t {
+            if t.frame == 6 {
+                if told == 1 { do print("ok   one sheep died") } else { do print("FAIL \(told) died") bad += 1 }
+                // Deaths.floor = 1.5 from vein.settings: the lamb died at 1 hp, after ONE bite, so no living sheep
+                // was ever seen under 4 hp. At the default floor (0.0) it lives one more frame at 1 hp.
+                if bites == 0 { do print("ok   Deaths.floor from vein.settings: one bite was enough") } else { do print("FAIL the lamb lived bitten: Deaths.floor = 1.5 was not taken") bad += 1 }
+                target $Name #Sheep not #Dead as s { do print("     still grazing: " + s.Name.text) }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

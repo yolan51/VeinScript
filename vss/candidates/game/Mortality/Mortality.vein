@@ -1,0 +1,43 @@
+// vss/candidates/game/Mortality/Mortality.vein — CANDIDATE (VSS shard factory, 2026-12-02).
+//
+//   shard Deaths from *vss.Mortality.Death.!Mortality { tune floor = 0.0 }
+//
+// The registry says it in two places and nothing does it: $Health is "dead at hp <= 0, checked in settled", and
+// #Dead is "set in settled". Six samples write that check by hand (registry.vein, three_devs/bundles/Wolves.vein,
+// event_flow/Combat.vein, demo.vein, entities.vein, LANGUAGE-TOUR.vein), and the two that name a killer find
+// one by scanning (`target $Name #Wolf as w`, `target $Purse #Player as p`) — the killer is whoever the scan
+// meets first, not who struck.
+//
+// The ideas: the dying is one copied shard; who struck last is DATA on the victim ($Struck), written by whatever
+// hits, so the @Died it emits names the real killer; everything else (loot, quests, telling) hears @Died.
+
+bundle Mortality by vss {
+
+    publicator Death {
+        // A link with no data of its own would be a $Owner (RULES-OF-THUMB 3), but a victim already has an owner
+        // (its herd, its player): who hit it last is a second relation, so it gets its own shape.
+        shared("Who struck this body last; a copied Mortality names them as @Died's killer. 0: nobody did.")
+        shape $Struck { striker: Entity = 0 }
+
+        // Settled, so every shard's damage this frame has folded into hp first. The mark lands at the commit, so
+        // the next frame's `not #Dead` leaves the body out and @Died is said once.
+        shared("Copy it: a $Health at or under `floor` is marked #Dead and @Died is emitted once, killer from $Struck.")
+        shard Mortality {
+            tune("A body whose hp falls to this or below dies.")
+            var floor: float = 0.0
+
+            settled {
+                target $Health not #Dead as h {
+                    if h.Health.hp <= floor {
+                        mark h #Dead
+                        if h carries $Struck {
+                            target $Struck on h as s { emit @Died { who: h, killer: s.Struck.striker } }
+                        } else {
+                            emit @Died { who: h }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

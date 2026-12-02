@@ -1,0 +1,80 @@
+{
+  "about": "VSS shard factory: candidate template shards. Validate with `bash vss/check-all.sh`. Never accepted here: the owner decides.",
+  "candidates": [
+    {
+      "bundle": "vss.Mortality",
+      "shard": "*vss.Mortality.Death.!Mortality",
+      "path": "vss/candidates/game/Mortality/Mortality.vein",
+      "status": "candidate",
+      "run": "2026-12-02T2036Z",
+      "uses": [
+        "$Health (registry)",
+        "#Dead (registry)",
+        "@Died (registry)",
+        "settled"
+      ],
+      "declares": [
+        "$Struck { striker: Entity = 0 } (shared)"
+      ],
+      "settings": [
+        "floor: float = 0.0 — a body whose hp falls to this or below dies"
+      ],
+      "compositions": [
+        "vss/compositions/pit_walkers",
+        "vss/compositions/two_wolves"
+      ],
+      "tests": [
+        "vss/candidates/game/Mortality/tests/dies_once.vein",
+        "vss/candidates/game/Mortality/tests/floor_and_nobody.vein"
+      ],
+      "handRolledIn": [
+        "samples/registry.vein",
+        "samples/three_devs/bundles/Wolves.vein",
+        "samples/event_flow/Combat.vein",
+        "samples/demo.vein",
+        "samples/entities.vein",
+        "samples/LANGUAGE-TOUR.vein"
+      ],
+      "differsFrom": "Nothing in stdlib/, vein-registry/ or samples/ ships the death check as a reusable shard; the registry only describes it ($Health: 'dead at hp <= 0, checked in settled'). The hand-rolled copies name the killer by scanning (first #Wolf / first #Player); $Struck names who actually struck.",
+      "reason": "Six samples write the same settled hp<=0 → mark #Dead → emit @Died block; two pick the killer by a scan that is wrong with two attackers (two_wolves shows it)."
+    },
+    {
+      "bundle": "vss.Seek",
+      "shard": "*vss.Seek.Travel.!Seek",
+      "path": "vss/candidates/game/Seek/Seek.vein",
+      "status": "candidate",
+      "run": "2026-12-02T2036Z",
+      "uses": [
+        "$Position",
+        "$Motion (registry)",
+        "$Speed (registry)",
+        "#Moving (registry)",
+        "#Dead (registry)",
+        "@Arrived (registry)",
+        "Vein.Math.Roots.sqrt",
+        "each tick as t (t.delta)"
+      ],
+      "declares": [],
+      "settings": [
+        "pace: float = 1.0 — multiplies every $Speed",
+        "reach: float = 0.001 — distance counted as arrived"
+      ],
+      "compositions": [
+        "vss/compositions/pit_walkers"
+      ],
+      "tests": [
+        "vss/candidates/game/Seek/tests/arrives.vein",
+        "vss/candidates/game/Seek/tests/pace_zero.vein"
+      ],
+      "handRolledIn": [
+        "samples/kitdemo/bundles/Movement.vein (Drift: own $Mover, fixed per-tick step)",
+        "samples/motion.vein (Step: velocity integration)"
+      ],
+      "differsFrom": "kit.Movement's Drift moves by its own $Mover { dx, dy } per tick and never arrives; motion.vein integrates $Velocity. Seek goes TO a place ($Motion) at a rate per second ($Speed × delta), stops exactly there and says @Arrived — the registry's own contract, which nothing produced: no file in the repo emits @Arrived.",
+      "reason": "The registry declares $Motion/$Speed/#Moving/@Arrived as one movement contract with no shard carrying it out, so a bundle hearing @Arrived has nothing to hear."
+    }
+  ],
+  "gates": {
+    "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/."
+  }
+}

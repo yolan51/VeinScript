@@ -1,0 +1,37 @@
+// Mortality: `tune floor` at the copy moves the line a body dies at; a body nobody struck dies with killer 0.
+//   veinc run vss/candidates/game/Mortality/tests/floor_and_nobody.vein --ticks 6
+bundle FloorAndNobody by vsstest {
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    shard Deaths from *vss.Mortality.Death.!Mortality { tune floor = 5.0 }
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Name to a { text: "above" }
+            attach $Health to a { hp: 6.0 }
+            let b = spawn()
+            attach $Name to b { text: "at" }
+            attach $Health to b { hp: 5.0 }
+        }
+    }
+
+    shard Check {
+        var deaths = 0
+        var bad = 0
+        hear @Died as d {
+            deaths += 1
+            target $Name on d.who as v {
+                if v.Name.text == "at" { do print("ok   hp 5 dies when the floor is 5") } else { do print("FAIL " + v.Name.text + " died") bad += 1 }
+            }
+            if d.killer == 0 { do print("ok   nobody struck it: killer is 0") } else { do print("FAIL killer \(d.killer)") bad += 1 }
+        }
+        each tick as t {
+            if t.frame == 4 {
+                if deaths == 1 { do print("ok   only the body at the floor died") } else { do print("FAIL \(deaths) died") }
+                if deaths == 1 and bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,61 @@
+// Mortality: a body dies when hp reaches the floor, is marked #Dead, and @Died is said ONCE, naming its $Struck.
+//   veinc run vss/candidates/game/Mortality/tests/dies_once.vein --ticks 6
+bundle DiesOnce by vsstest {
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    mark #Wolf
+    mark #Sheep
+
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Seed {
+        run once {
+            let wolf = spawn()
+            attach $Name to wolf { text: "Grey" }
+            mark wolf #Wolf
+            let sheep = spawn()
+            attach $Name to sheep { text: "Dolly" }
+            attach $Health to sheep { hp: 9.0 }
+            mark sheep #Sheep
+            let rock = spawn()
+            attach $Name to rock { text: "rock" }
+            attach $Health to rock { hp: 50.0 }
+        }
+    }
+
+    shard Bite {
+        each tick {
+            target $Name #Wolf as w {
+                target $Health #Sheep not #Dead as s {
+                    s.Health.hp -= 4.0
+                    attach $Struck to s { striker: w }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var deaths = 0
+        var failed = false
+        hear @Died as d {
+            deaths += 1
+            target $Name on d.who as v {
+                if v.Name.text == "Dolly" { do print("ok   the sheep died") } else { do print("FAIL " + v.Name.text + " died") }
+            }
+            target $Name on d.killer as k {
+                if k.Name.text == "Grey" { do print("ok   the killer is the wolf that struck") } else { do print("FAIL killer " + k.Name.text) }
+            }
+        }
+        each tick as t {
+            if t.frame == 6 {
+                if deaths == 1 { do print("ok   @Died said once") } else { do print("FAIL @Died said \(deaths) times") }
+                target $Name #Sheep #Dead as s { do print("ok   the sheep carries #Dead") }
+                target $Name not #Dead as r {
+                    if r.Name.text == "Dolly" { do print("FAIL the sheep is not #Dead") }
+                }
+                if deaths == 1 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
