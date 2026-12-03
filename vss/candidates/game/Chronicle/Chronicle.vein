@@ -1,0 +1,63 @@
+// vss/candidates/game/Chronicle/Chronicle.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard Tale from *vss.Chronicle.Story.!Chronicle { tune slew = "took"  tune hits = true }
+//   hear @Told as t { …show t.line in a HUD… }
+//
+// "Who killed whom", in words, is written by hand at the end of every fight: vss/compositions/cleared_dungeon ("Hero
+// slew the Goblin"), vss/compositions/guarded_flock ("Tom took Grey") and vss/compositions/pit_walkers ("Ann fell into
+// the pit") each hear @Died and nest two `target $Name on …` to find the two names; samples/RpgDemoCopyPaste prints
+// "You slew the Goblin!" and "Hero hits Goblin for 6" by hand in its own @Slain and @Attack handlers.
+//
+// The ideas: the names are the registry's $Name; the deaths are the registry's @Died, the blows Wounds' @Strike; the
+// words are settings, so a game says "took" or "felled" without opening the source; every line is an event (@Told,
+// with who did it and to whom), so a HUD or an engine label shows it, and the console prints it only while `echo`.
+
+bundle Chronicle by vss {
+    // @Strike is Wounds' shared event; the template hears it by its full name, so a copier need not `need` Wounds.
+    need "vss.Wounds"
+
+    publicator Story {
+        shared("A line of the fight's story, in words a player can read: who did it, and to whom (0: nobody).")
+        event @Told { line: string, who: Entity = 0, what: Entity = 0 }
+
+        // A body with no $Name (or one already destroyed) is called `nobody`. A death nobody caused (@Died's killer 0)
+        // is "<victim> <fell>". A strike is told as it was said (before a Wounds copy's scale and shield).
+        shared("Copy it: each @Died (and, with `hits`, each @Strike) is told as a line by $Name, an @Told and a print.")
+        shard Chronicle {
+            tune("The word between killer and victim: \"Hero slew Goblin\".")
+            var slew: string = "slew"
+            tune("The word after a victim nobody killed: \"Goblin fell\".")
+            var fell: string = "fell"
+            tune("The word between striker and victim when strikes are told: \"Hero hits Goblin for 3\".")
+            var hit: string = "hits"
+            tune("What a body with no $Name is called.")
+            var nobody: string = "someone"
+            tune("Whether every strike is told as well as every death.")
+            var hits: bool = false
+            tune("Whether each line is also printed on the console.")
+            var echo: bool = true
+
+            fn nameOf(e: Entity) return string {
+                target $Name on e as n { return n.Name.text }
+                return nobody
+            }
+
+            hear @Died as d {
+                var line = nameOf(d.who) + " " + fell
+                if not (d.killer == 0) {
+                    line = nameOf(d.killer) + " " + slew + " " + nameOf(d.who)
+                }
+                emit *vss.Chronicle.Story.@Told { line: line, who: d.killer, what: d.who }
+                if echo { emit *Vein.Console.Io.@Print { text: line } }
+            }
+
+            hear *vss.Wounds.Blows.@Strike settled as s {
+                if hits {
+                    let line = nameOf(s.attacker) + " " + hit + " " + nameOf(s.victim) + " for " + s.amount
+                    emit *vss.Chronicle.Story.@Told { line: line, who: s.attacker, what: s.victim }
+                    if echo { emit *Vein.Console.Io.@Print { text: line } }
+                }
+            }
+        }
+    }
+}

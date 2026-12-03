@@ -1,0 +1,68 @@
+// Chronicle with a copied Wounds and Mortality: a kill is told "killer slew victim" by $Name, a death nobody caused
+// "victim fell", a body with no $Name is "someone"; each line is an @Told naming who and what, and printed; strikes are
+// not told unless `hits`. (Each line is also printed, echo being on: a program cannot hear @Print — VS0362 — so
+// that shows in the output above the ok lines; tests/words.vein proves echo = false prints nothing.)
+//   veinc run vss/candidates/game/Chronicle/tests/tells.vein --ticks 10
+bundle Tells by vsstest {
+    need "vss.Chronicle"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Goblin
+
+    shard Tale from *vss.Chronicle.Story.!Chronicle
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 10.0 }
+            mark hero #Hero
+            let goblin = spawn()
+            attach $Name to goblin { text: "Goblin" }
+            attach $Health to goblin { hp: 3.0 }
+            mark goblin #Goblin
+            // Dies at the first settled, struck by nobody.
+            let rat = spawn()
+            attach $Name to rat { text: "Rat" }
+            attach $Health to rat { hp: 0.0 }
+            // No $Name: it is "someone".
+            let crate = spawn()
+            attach $Health to crate { hp: 0.0 }
+        }
+    }
+
+    shard Strike {
+        each tick as t {
+            if t.frame == 2 {
+                target $Health #Hero as h {
+                    target $Health #Goblin as g { emit @Strike { victim: g, attacker: h, amount: 5.0 } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var told: list<string> = []
+        var heroNamed = false
+        hear @Told as t {
+            told += t.line
+            if t.line == "Hero slew Goblin" and t.who carries #Hero and t.what carries #Goblin { heroNamed = true }
+        }
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                let all = join(told, " | ")
+                if contains(all, "Rat fell") { do print("ok   a death nobody caused: \"Rat fell\"") } else { do print("FAIL told: \(all)") bad += 1 }
+                if contains(all, "someone fell") { do print("ok   a body with no $Name is \"someone\"") } else { do print("FAIL told: \(all)") bad += 1 }
+                if heroNamed { do print("ok   a kill: \"Hero slew Goblin\", with who = the hero and what = the goblin") } else { do print("FAIL told: \(all)") bad += 1 }
+                if len(told) == 3 { do print("ok   3 lines, no strike told (hits is off)") } else { do print("FAIL \(len(told)) lines: \(all)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

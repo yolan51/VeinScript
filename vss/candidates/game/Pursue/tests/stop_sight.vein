@@ -1,0 +1,53 @@
+// Pursue's settings at the copy: sight = 5.0 sees only the near foe (the far one is first in spawn order, so without
+// sight it would be the quarry); stop = 2.0 halts 2 short of it, once, and stays halted.
+//   veinc run vss/candidates/game/Pursue/tests/stop_sight.vein --ticks 120
+bundle StopSight by vsstest {
+    need "vss.Pursue"
+    need "vss.Seek"
+    need "Vein.Console"
+
+    mark #Hunter
+
+    shard Chase from *vss.Pursue.Hunt.!Pursue { tune stop = 2.0  tune sight = 5.0 }
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    shard Seed {
+        run once {
+            let h = spawn()
+            attach $Position to h { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Motion to h { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Speed to h { value: 30.0 }
+            attach $Team to h { side: 1 }
+            mark h #Pursuer #Hunter
+            let far = spawn()
+            attach $Position to far { x: -20.0, y: 0.0, z: 0.0 }
+            attach $Health to far { hp: 10.0 }
+            attach $Team to far { side: 2 }
+            let near = spawn()
+            attach $Position to near { x: 3.0, y: 0.0, z: 4.0 }
+            attach $Health to near { hp: 10.0 }
+            attach $Team to near { side: 2 }
+        }
+    }
+
+    shard Check {
+        var arrived = 0
+        hear @Arrived as a { arrived += 1 }
+        each tick as t {
+            if t.frame == 100 {
+                var bad = 0
+                target $Position #Hunter as h {
+                    // The near foe is 5 away at (3, 0, 4): 2 short of it is (1.8, 0, 2.4).
+                    let gx = h.Position.x - 1.8
+                    let gz = h.Position.z - 2.4
+                    // Toward the far foe (x -20) the hunter would stand at negative x.
+                    if h.Position.x > 0.0 { do print("ok   sight 5.0: it went for the near foe, not the far one first in spawn order") } else { do print("FAIL hunter at (\(h.Position.x), \(h.Position.z)): sight = 5.0 was not taken") bad += 1 }
+                    if gx * gx + gz * gz < 0.0001 { do print("ok   stop 2.0: it halted 2 short, at (1.8, 2.4)") } else { do print("FAIL hunter at (\(h.Position.x), \(h.Position.z)), not (1.8, 2.4): stop = 2.0 was not taken") bad += 1 }
+                    if h carries #Moving { do print("FAIL it is still #Moving") bad += 1 }
+                }
+                if arrived == 1 { do print("ok   one arrival, then it stood (no goal re-sent)") } else { do print("FAIL \(arrived) arrivals") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

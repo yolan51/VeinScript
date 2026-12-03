@@ -214,11 +214,87 @@
       ],
       "differsFrom": "Nothing in stdlib/, vein-registry/ or samples/ says a side is gone. (VeinScriptBundle's game.Collect @WaveCleared, not in this repo, is about items collected, not bodies standing.) Rout watches one $Team side by an int setting, so the template needs no mark of the game's — the blocker the 2026-12-03T0036Z run named.",
       "reason": "The RPG counts living foes by hand after each kill; the last run parked a 'cleared' shard because a tune cannot hold a mark, and $Team.side (an int) can."
+    },
+    {
+      "bundle": "vss.Pursue",
+      "shard": "*vss.Pursue.Hunt.!Pursue",
+      "path": "vss/candidates/game/Pursue/Pursue.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1236Z",
+      "uses": [
+        "$Team (registry) — the same quarry rule as vss.Melee",
+        "$Position, $Motion, #Moving (registry)",
+        "$Health, #Dead (registry)",
+        "vss.Seek (earlier candidate) does the walking: Pursue only writes $Motion and #Moving",
+        "target … on near(p, sight) (D35)",
+        "*Vein.Math.Roots.sqrt (qualified, COMPILER-LIMITS L1)"
+      ],
+      "declares": [
+        "#Pursuer (shared mark: the role 'runs after the other side')"
+      ],
+      "settings": [
+        "stop: float = 0.0 — how far short of its quarry a pursuer halts",
+        "sight: float = 0.0 — how near a quarry must be to be seen; 0 sees anyone"
+      ],
+      "compositions": [
+        "vss/compositions/wolf_field"
+      ],
+      "tests": [
+        "vss/candidates/game/Pursue/tests/chases.vein",
+        "vss/candidates/game/Pursue/tests/stop_sight.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/cleared_dungeon (Hall: each tick, a hero not #Moving finds the first living #Foe, copies its place into $Motion, marks #Moving)",
+        "samples/RpgDemoCopyPaste (Combat: 'find the current foe (first living one)' — the choice without the walk)"
+      ],
+      "differsFrom": "vss.Seek walks a body to a $Motion someone else set and never chooses it; vss.Melee chooses a victim but never moves. Pursue chooses the quarry by $Team (the rule Melee uses, so a pursuer walks to the body it will strike), follows it while it moves, and halts `stop` short so Melee's reach can take over. samples/near.vein's guard only spots. `veinc vocab chase pursue hunt follow`: no word.",
+      "reason": "Seek gave the registry's $Motion/#Moving/@Arrived a walker but nothing set a $Motion toward a foe; cleared_dungeon hand-wrote it for one side only, and a chase after a moving quarry needs it every tick for both sides."
+    },
+    {
+      "bundle": "vss.Chronicle",
+      "shard": "*vss.Chronicle.Story.!Chronicle",
+      "path": "vss/candidates/game/Chronicle/Chronicle.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1236Z",
+      "uses": [
+        "@Died { who, killer } (registry)",
+        "$Name (registry)",
+        "@Strike (vss.Wounds) heard settled, by its full name",
+        "*Vein.Console.Io.@Print",
+        "a shard fn reading the shard's own tune var (nobody)"
+      ],
+      "declares": [
+        "@Told { line: string, who: Entity = 0, what: Entity = 0 } (shared)"
+      ],
+      "settings": [
+        "slew: string = \"slew\"",
+        "fell: string = \"fell\"",
+        "hit: string = \"hits\"",
+        "nobody: string = \"someone\"",
+        "hits: bool = false — tell every strike too",
+        "echo: bool = true — also print each line"
+      ],
+      "compositions": [
+        "vss/compositions/wolf_field"
+      ],
+      "tests": [
+        "vss/candidates/game/Chronicle/tests/tells.vein",
+        "vss/candidates/game/Chronicle/tests/words.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/cleared_dungeon (Story: hear @Died, two nested target $Name on, 'Hero slew the Goblin')",
+        "vss/compositions/guarded_flock (Story: same, 'Tom took Grey')",
+        "vss/compositions/pit_walkers (Story: same, 'Ann fell into the pit')",
+        "samples/RpgDemoCopyPaste ('You slew the Goblin!' in @Slain; 'Hero hits Goblin for 6' in @Attack)"
+      ],
+      "differsFrom": "samples/event_flow's Hud and Telemetry hear their own string-named events (no identities, no $Name); nothing in stdlib/, vein-registry/ or samples/ turns @Died into words. Chronicle names both sides by the registry's $Name, takes its words from settings, and says each line as an event (@Told) so a HUD or engine label shows it; printing is a setting.",
+      "reason": "Every composition so far, and the RPG, ends its fight with the same two-$Name lookup to print who killed whom."
     }
   ],
   "gates": {
     "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/.",
     "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies.",
-    "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies."
   }
 }

@@ -45,3 +45,8 @@ a bare name that only the template's `need` resolves.
   quit hangs forever; under `</dev/null` it exits 0 at once. Repro: a bundle with only `each tick { }`, then
   `(sleep 8) | veinc run noquit.vein --ticks 3` takes 8 s, `veinc run noquit.vein --ticks 3 </dev/null` 0.7 s.
   `vss/check-all.sh` now runs every program with `</dev/null`, and every test still quits itself.
+- (2026-12-03T1236Z) A program cannot hear `@Print` (VS0362: "carried out by the runtime itself (it is a transport
+  event), so this `hear` would never run"), so a VeinScript test cannot assert what a shard printed. This is by design
+  (the console is the runtime's), not a limit. Workaround in vss/candidates/game/Chronicle/tests/words.vein: a
+  tripwire — the printed text is made to begin with `FAIL`, so if printing were on, `vss/check-all.sh` (which fails any
+  run printing a line that begins FAIL) would fail the run.
