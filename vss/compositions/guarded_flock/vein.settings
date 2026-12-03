@@ -1,0 +1,11 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[ann.Herd]
+# An EXISTING bundle's setting (ann's Pasture runs by `need`): Dolly lambs on the first tick, not the second.
+Pasture.lambAt = 1
+[vsscomp.GuardedFlock]
+# An EXISTING template's setting: the source says "level.json"; the pack is placed in pack.json.
+Level.file = "pack.json"
+# The CANDIDATES' settings. Bounty: the valley keeps half of every wolf's bounty (10 -> 5 each; the default pays 10).
+Pay.share = 50
+# Wounds: a quarter of every bite goes through Molly's wool (the default 0.0 lets the wool soak it all first).
+Hurt.pierce = 0.25

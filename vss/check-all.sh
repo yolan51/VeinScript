@@ -19,7 +19,7 @@ check() {
 
 runs() {
     local ticks; ticks=$(grep -m1 -oE -- '--ticks [0-9]+' "$1" | awk '{print $2}')
-    local out rc; out=$($V run "$1" --ticks "${ticks:-30}" 2>&1); rc=$?
+    local out rc; out=$($V run "$1" --ticks "${ticks:-30}" </dev/null 2>&1); rc=$?
     if [ $rc -eq 0 ] && ! echo "$out" | grep -q '^FAIL' && echo "$out" | grep -q '^ok'; then
         echo "run   ok   $1 ($(echo "$out" | grep -c '^ok') ok lines)"
     else

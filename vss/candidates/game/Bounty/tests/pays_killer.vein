@@ -1,0 +1,65 @@
+// Bounty: on @Died, the body's $Bounty goes into the killer's $Purse — only the killer's; no killer,
+// no $Purse or no $Bounty pays nothing and faults nothing.
+//   veinc run vss/candidates/game/Bounty/tests/pays_killer.vein --ticks 5
+bundle PaysKiller by vsstest {
+    need "vss.Bounty"
+    need "Vein.Console"
+
+    mark #Hunter
+    mark #Bystander
+    mark #Wolf
+    mark #Rat
+    mark #Stray
+    mark #Pauper
+
+    shard Pay from *vss.Bounty.Reward.!Bounty
+
+    shard Seed {
+        run once {
+            let h = spawn()
+            attach $Purse to h { coins: 2 }
+            mark h #Hunter
+            let onlooker = spawn()
+            attach $Purse to onlooker { coins: 0 }
+            mark onlooker #Bystander
+            let pauper = spawn()
+            attach $Name to pauper { text: "pauper" }
+            mark pauper #Pauper
+            let wolf = spawn()
+            attach $Bounty to wolf { coins: 7 }
+            mark wolf #Wolf
+            let rat = spawn()
+            attach $Name to rat { text: "rat" }
+            mark rat #Rat
+            let stray = spawn()
+            attach $Bounty to stray { coins: 40 }
+            mark stray #Stray
+        }
+        // The deaths a copied Mortality would say; here said by hand so the test is Bounty's alone.
+        each tick as t {
+            if t.frame == 1 {
+                target $Purse #Hunter as h {
+                    target $Bounty #Wolf as w { emit @Died { who: w, killer: h } }
+                    target $Name #Rat as r { emit @Died { who: r, killer: h } }
+                }
+                target $Bounty #Stray as s { emit @Died { who: s } }
+                target $Name #Pauper as p { target $Bounty #Wolf as w { emit @Died { who: w, killer: p } } }
+            }
+        }
+    }
+
+    shard Check {
+        each tick as t {
+            if t.frame == 3 {
+                var bad = 0
+                target $Purse #Hunter as h {
+                    if h.Purse.coins == 9 { do print("ok   the killer got the wolf's 7 (2 + 7), nothing for the rat") } else { do print("FAIL hunter holds \(h.Purse.coins)") bad += 1 }
+                }
+                target $Purse #Bystander as b {
+                    if b.Purse.coins == 0 { do print("ok   a bystander's purse is untouched (the stray died by nobody)") } else { do print("FAIL bystander holds \(b.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

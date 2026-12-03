@@ -1,0 +1,4 @@
+{
+  "Principal": "guarded_flock.vein",
+  "Bundles": [ "../../candidates/game", "../../../samples/three_devs/bundles" ]
+}

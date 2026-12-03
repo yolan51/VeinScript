@@ -40,3 +40,8 @@ a bare name that only the template's `need` resolves.
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must
   therefore `do quit(…)` itself at a frame below N; `vss/check-all.sh` also requires at least one `ok` line and no
   `FAIL` line.
+- (2026-12-03) `veinc run --ticks N` runs its N frames and then still waits for stdin to close before it exits: a root
+  run "ends when its input ends" (3-DECISIONS §4). With stdin an open pipe that never closes, a test that does not
+  quit hangs forever; under `</dev/null` it exits 0 at once. Repro: a bundle with only `each tick { }`, then
+  `(sleep 8) | veinc run noquit.vein --ticks 3` takes 8 s, `veinc run noquit.vein --ticks 3 </dev/null` 0.7 s.
+  `vss/check-all.sh` now runs every program with `</dev/null`, and every test still quits itself.

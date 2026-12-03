@@ -1,0 +1,35 @@
+// Bounty's setting at the copy: share = 50 pays half, rounded down.
+//   veinc run vss/candidates/game/Bounty/tests/share_half.vein --ticks 5
+bundle ShareHalf by vsstest {
+    need "vss.Bounty"
+    need "Vein.Console"
+
+    mark #Hunter
+    mark #Wolf
+
+    shard Pay from *vss.Bounty.Reward.!Bounty { tune share = 50 }
+
+    shard Seed {
+        run once {
+            let h = spawn()
+            attach $Purse to h { coins: 0 }
+            mark h #Hunter
+            let w = spawn()
+            attach $Bounty to w { coins: 7 }
+            mark w #Wolf
+        }
+        each tick as t {
+            if t.frame == 1 { target $Purse #Hunter as h { target $Bounty #Wolf as w { emit @Died { who: w, killer: h } } } }
+        }
+    }
+
+    shard Check {
+        each tick as t {
+            if t.frame == 3 {
+                target $Purse #Hunter as h {
+                    if h.Purse.coins == 3 { do print("ok   share 50: half of 7, rounded down") do quit(0) } else { do print("FAIL hunter holds \(h.Purse.coins)") do quit(1) }
+                }
+            }
+        }
+    }
+}

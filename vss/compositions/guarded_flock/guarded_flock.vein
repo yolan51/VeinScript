@@ -1,0 +1,128 @@
+// vss/compositions/guarded_flock — a shepherd guards ann's flock from a placed pack, assembled from copied shards.
+//
+//   veinc run vss/compositions/guarded_flock/guarded_flock.vein --ticks 16
+//
+// The ideas:
+//   - the flock is ann's (samples/three_devs/bundles/Herd.vein), used as it is: her Pasture runs by `need`;
+//   - the pack comes from a file through an EXISTING template (Vein.Editing's LevelFile), so an editor places it;
+//   - every hit is a @Strike, and the candidate Wounds lands it: the sheep's wool ($Shield) first, then $Health,
+//     and $Struck names who hit;
+//   - the earlier candidate Mortality says who is dead and who killed them; the candidate Bounty pays the
+//     shepherd for each wolf from the wolf's $Bounty;
+//   - vein.settings sets a value of each kind (an existing bundle's, an existing template's, both candidates'), and
+//     the checks below prove each one took effect.
+//
+// What this file writes is only the story: what the pack is worth, who bites whom, what is printed.
+
+bundle GuardedFlock by vsscomp {
+    need "ann.Herd"
+    need "Vein.Editing"
+    need "Vein.Transform"
+    need "Vein.Graphics"
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+
+    mark #Wolf
+    mark #Woolly
+
+    shard Level from *Vein.Editing.Level.!LevelFile { tune file = "level.json"  tune movable = false }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Pay from *vss.Bounty.Reward.!Bounty
+
+    shard Valley {
+        run once {
+            let tom = spawn()
+            attach $Name to tom { text: "Tom" }
+            attach $Purse to tom { coins: 0 }
+            mark tom #Player
+        }
+
+        // The level's things are the pack: each wolf is worth 10 coins to whoever kills it.
+        hear @Woven as w {
+            target $Name #Placed as p {
+                attach $Health to p { hp: 6.0 }
+                attach $Bounty to p { coins: 10 }
+                mark p #Wolf
+            }
+        }
+
+        each tick {
+            // Every sheep grows wool once: 8 points a bite must get through before it hurts.
+            target $Health #Sheep not #Woolly as s {
+                attach $Shield to s { sp: 8.0 }
+                mark s #Woolly
+            }
+            // Each living wolf bites the first woolly sheep; Tom strikes the first living wolf.
+            target $Name #Wolf not #Dead as w {
+                target $Health $Shield #Sheep not #Dead as s {
+                    if Index == 0 { emit @Strike { victim: s, attacker: w, amount: 1.0 } }
+                }
+            }
+            target $Name #Player as tom {
+                target $Health #Wolf not #Dead as w {
+                    if Index == 0 { emit @Strike { victim: w, attacker: tom, amount: 4.0 } }
+                }
+            }
+        }
+    }
+
+    shard Story {
+        var frame = 0
+        var woven = 0
+        var lambedAt = 0
+        var sheepBites = 0
+        var wolvesTaken = 0
+        var bitten: Entity = 0
+
+        each tick as t { frame = t.frame }
+        hear @Woven as w { woven = w.count }
+        hear @Lambed as l { lambedAt = frame }
+        hear @Strike settled as s {
+            if s.victim carries #Sheep {
+                sheepBites += 1
+                bitten = s.victim
+            }
+        }
+        hear @Died as d {
+            target $Name #Wolf on d.who as v {
+                target $Name #Player on d.killer as k {
+                    wolvesTaken += 1
+                    do print(k.Name.text + " took " + v.Name.text)
+                }
+            }
+        }
+
+        each tick as t {
+            if t.frame == 12 {
+                var bad = 0
+                if woven == 2 { do print("ok   Level.file from vein.settings: 2 wolves placed from pack.json") } else { do print("FAIL woven \(woven): Level.file was not taken") bad += 1 }
+                if lambedAt == 1 { do print("ok   Pasture.lambAt from vein.settings: Dolly lambed on tick 1") } else { do print("FAIL lambed at \(lambedAt): Pasture.lambAt = 1 was not taken") bad += 1 }
+                if wolvesTaken == 2 { do print("ok   both wolves died, and @Died names Tom (Wounds' $Struck, read by Mortality)") } else { do print("FAIL \(wolvesTaken) wolves credited to Tom") bad += 1 }
+                target $Purse #Player as tom {
+                    if tom.Purse.coins == 10 { do print("ok   Pay.share from vein.settings: Tom holds 10 (half of 2 x 10)") } else { do print("FAIL Tom holds \(tom.Purse.coins): Pay.share = 50 was not taken") bad += 1 }
+                }
+                // Each bite is 1.0; with Hurt.pierce = 0.25, 0.25 goes through the wool and 0.75 is soaked while it lasts.
+                // At the default pierce (0.0) the wool soaks every bite whole and the sheep loses nothing.
+                let n = sheepBites * 1.0
+                var soaked = n * 0.75
+                if soaked > 8.0 { soaked = 8.0 }
+                let lost = n - soaked
+                target $Health $Shield not #Dead on bitten as s {
+                    if lost > 0.0 and s.Health.hp == 10.0 - lost {
+                        do print("ok   Hurt.pierce from vein.settings: \(sheepBites) bites, wool soaked \(soaked), \(lost) got through")
+                    } else {
+                        do print("FAIL \(sheepBites) bites left hp \(s.Health.hp), sp \(s.Shield.sp): expected hp \(10.0 - lost)")
+                        bad += 1
+                    }
+                }
+                if bitten carries #Dead { do print("FAIL the bitten sheep died") bad += 1 }
+                target $Name #Wolf not #Dead as w { do print("FAIL " + w.Name.text + " still hunts") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

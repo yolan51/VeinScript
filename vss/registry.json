@@ -72,9 +72,80 @@
       ],
       "differsFrom": "kit.Movement's Drift moves by its own $Mover { dx, dy } per tick and never arrives; motion.vein integrates $Velocity. Seek goes TO a place ($Motion) at a rate per second ($Speed × delta), stops exactly there and says @Arrived — the registry's own contract, which nothing produced: no file in the repo emits @Arrived.",
       "reason": "The registry declares $Motion/$Speed/#Moving/@Arrived as one movement contract with no shard carrying it out, so a bundle hearing @Arrived has nothing to hear."
+    },
+    {
+      "bundle": "vss.Wounds",
+      "shard": "*vss.Wounds.Blows.!Wounds",
+      "path": "vss/candidates/game/Wounds/Wounds.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0036Z",
+      "uses": [
+        "$Health (registry)",
+        "$Shield (registry) — its first consumer",
+        "#Dead (registry)",
+        "$Struck (vss.Mortality, earlier candidate)",
+        "hear @E settled (D31) + payload folds: other bundles change a strike in rounds (D33)",
+        "Vein.Math.Scalars.min/max"
+      ],
+      "declares": [
+        "@Strike { victim: Entity, attacker: Entity = 0, amount: float folds sum } (shared)"
+      ],
+      "settings": [
+        "scale: float = 1.0 — multiplies every strike",
+        "pierce: float = 0.0 — part of each strike that goes past $Shield"
+      ],
+      "compositions": [
+        "vss/compositions/guarded_flock"
+      ],
+      "tests": [
+        "vss/candidates/game/Wounds/tests/lands.vein",
+        "vss/candidates/game/Wounds/tests/scale_pierce.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/two_wolves (hp -= bite + attach $Struck by hand)",
+        "vss/candidates/game/Mortality/tests/dies_once.vein (same)",
+        "vss/compositions/pit_walkers (the pit: hp -= 100 + $Struck)",
+        "samples/RpgDemoCopyPaste (@Attack: both sides found by scanning, hp -= atk)",
+        "samples/hear_groups/bundles/Blows.vein (Wounds lands its own @Blow)",
+        "samples/hear_groups/bundles/Shield.vein (soaks a constant 20, ignoring any $Shield)"
+      ],
+      "differsFrom": "Vein.Game.Combat.@Damaged { target, amount: int } names no attacker and nothing lands it; hear_groups' @Blow is a sample's own event with no shield and no attacker. Wounds lands a strike on $Shield then $Health and records the attacker in $Struck, the link Mortality reads.",
+      "reason": "Every program that hits writes the landing (and, since Mortality, the $Struck) by hand; the registry's $Shield has no shard that soaks with it."
+    },
+    {
+      "bundle": "vss.Bounty",
+      "shard": "*vss.Bounty.Reward.!Bounty",
+      "path": "vss/candidates/game/Bounty/Bounty.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0036Z",
+      "uses": [
+        "@Died { who, killer } (registry)",
+        "$Purse (registry, folds sum)",
+        "target … on (D22)"
+      ],
+      "declares": [
+        "$Bounty { coins: int = 0 } (shared)"
+      ],
+      "settings": [
+        "share: int = 100 — percent of a $Bounty the killer is paid"
+      ],
+      "compositions": [
+        "vss/compositions/guarded_flock"
+      ],
+      "tests": [
+        "vss/candidates/game/Bounty/tests/pays_killer.vein",
+        "vss/candidates/game/Bounty/tests/share_half.vein"
+      ],
+      "handRolledIn": [
+        "samples/registry.vein ($Loot { coins } → killer's $Purse in its own hear @Died)",
+        "samples/RpgDemoCopyPaste ($Foe { reward } found again by a scan, fn foeReward, added to a world gold field)"
+      ],
+      "differsFrom": "samples/three_devs' Market pays a fixed tune amount to every #Player when a #Wolf kills (a loss, not a reward); event_flow's Loot drops an item. Bounty pays what the BODY carries to the one @Died names. `veinc vocab bounty reward loot`: no registry word.",
+      "reason": "The registry has both ends of a kill reward (@Died's killer, $Purse) and nothing between; two samples write it, one by a scan."
     }
   ],
   "gates": {
-    "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/."
+    "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/.",
+    "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies."
   }
 }
