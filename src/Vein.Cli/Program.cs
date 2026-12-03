@@ -25,7 +25,7 @@ if (args.Length > 0 && args[0] == "lsp")
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: veinc <add|remove|restore|packages|lsp|vocab> …   or   veinc <new|check|lock|settings|test|tokens|ast|ir|render|serve|run|build|emit|graph|events|flow|formats|scaffold|symbols|exec> <file.vein> [arg]");
+    Console.Error.WriteLine("usage: veinc <add|remove|restore|packages|lsp|vocab> …   or   veinc <new|check|lock|settings|connectome|test|tokens|ast|ir|render|serve|run|build|emit|graph|events|flow|formats|scaffold|symbols|exec> <file.vein|file.vss> [arg]");
     return 2;
 }
 
@@ -180,6 +180,10 @@ switch (command)
     // `veinc settings` — the program's `tune` settings and the project's vein.settings (D21).
     case "settings":
         return SettingsCommand.Run(path, args);
+
+    // `veinc connectome` — every shard template this file can see, and how they relate by their words (D39).
+    case "connectome":
+        return ConnectomeCommand.Run(path, args);
 
     case "ir":
     {

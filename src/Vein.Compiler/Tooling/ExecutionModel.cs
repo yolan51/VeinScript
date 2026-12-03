@@ -81,6 +81,9 @@ public sealed record ExecUnit
     public string? HearBind { get; init; }
 
     public IReadOnlyList<StateRef> Matches { get; init; } = Array.Empty<StateRef>();
+    /// The marks a `target … not #M` refuses (D25). Kept apart from `Matches`, which every edge and conflict reads as
+    /// "needs": a refusal is the opposite, and only a catalogue (the Connectome, D39) asks for it.
+    public IReadOnlyList<StateRef> Excludes { get; init; } = Array.Empty<StateRef>();
     public IReadOnlyList<StateRef> Reads { get; init; } = Array.Empty<StateRef>();
     public IReadOnlyList<StateRef> Writes { get; init; } = Array.Empty<StateRef>();
     public IReadOnlyList<StateRef> PayloadReads { get; init; } = Array.Empty<StateRef>();
@@ -141,9 +144,17 @@ public sealed class ExecutionModel
     public static ExecutionModel? Analyze(CompilationUnit unit) =>
         unit.Bundles.Count > 0 ? Analyze(unit.Bundles[0]) : null;
 
-    public static ExecutionModel Analyze(BundleDecl bundle)
+    public static ExecutionModel Analyze(BundleDecl bundle) => Analyze(bundle, null);
+
+    /// The same analysis, also knowing the shapes of OTHER bundles a body reads by bare name — the registry's
+    /// `$Position`, a needed bundle's `$Health`. Without them a field of such a shape is not state to this analysis
+    /// and its reads and writes vanish: a template written in the shared words (D36) reports almost nothing. A
+    /// bundle's own shapes still win. Null is the bundle alone, as the Workbench and `veinc exec` see it.
+    public static ExecutionModel Analyze(BundleDecl bundle, IReadOnlyDictionary<string, List<FieldDecl>>? outside)
     {
         var shapes = Sig.ShapesInScope(new CompilationUnit(new[] { bundle }, bundle.Span));
+        if (outside is not null)
+            foreach (var (name, fields) in outside) shapes.TryAdd(name, fields);
 
         // ---- pass 1: owners, SFs, units ------------------------------------------------
         var owners = new List<(string Name, OwnerKind Kind, IReadOnlyList<Node> Members)>();
@@ -528,6 +539,7 @@ public sealed class ExecutionModel
 internal sealed class Effects
 {
     public readonly List<StateRef> Matches = new();
+    public readonly List<StateRef> Excludes = new();
     public readonly List<StateRef> Reads = new();
     public readonly List<StateRef> Writes = new();
     public readonly List<StateRef> PayloadReads = new();
@@ -538,6 +550,7 @@ internal sealed class Effects
     public void Absorb(Effects other)
     {
         Matches.AddRange(other.Matches);
+        Excludes.AddRange(other.Excludes);
         Reads.AddRange(other.Reads);
         Writes.AddRange(other.Writes);
         PayloadReads.AddRange(other.PayloadReads);
@@ -694,6 +707,7 @@ internal sealed class EffectWalker
                 case QueryStmt q:
                     foreach (var c in q.Components) eff.Matches.Add(new StateRef(StateKind.Shape, c));
                     foreach (var t in q.Tags) eff.Matches.Add(new StateRef(StateKind.Mark, t));
+                    foreach (var x in q.Excluded) eff.Excludes.Add(new StateRef(StateKind.Mark, x));
                     binds.Add(q.Bind);
                     Blk(q.Body);
                     break;
@@ -767,6 +781,7 @@ internal static class ExecUnitExtensions
     public static ExecUnit With(this ExecUnit u, Effects e) => u with
     {
         Matches = Dedup(e.Matches),
+        Excludes = Dedup(e.Excludes),
         Reads = Dedup(e.Reads),
         Writes = Dedup(e.Writes),
         PayloadReads = Dedup(e.PayloadReads),
