@@ -39,7 +39,9 @@ public static class BundleLoader
     public static CompilationUnit Load(string mainFile, DiagnosticBag diag, (string Path, string Source)? editing = null)
     {
         string text = Text(mainFile, editing) ?? "";
-        var unit = new Parser(new Lexer(text, Path.GetFileName(mainFile), diag).Tokenize(), diag).ParseUnit();
+        // D39: a `.vss` is a list of templates; it becomes a bundle of copies, and its `shards/` merge in below.
+        var unit = VssFile.TryParse(mainFile, text, diag)
+            ?? new Parser(new Lexer(text, Path.GetFileName(mainFile), diag).Tokenize(), diag).ParseUnit();
 
         // `by Vein` belongs to the standard library alone (VS0377): a copied stdlib file is the copier's own.
         ProtectedSource.CheckAuthor(unit, mainFile, diag);
@@ -94,7 +96,13 @@ public static class BundleLoader
             if (File.Exists(byConvention)) return byConvention;
 
             var loose = Directory.EnumerateFiles(dir.FullName, "*.vein", SearchOption.TopDirectoryOnly).ToList();
-            return loose.Count == 1 ? loose[0] : null;
+            if (loose.Count > 0) return loose.Count == 1 ? loose[0] : null;
+
+            // D39: no `.vein` here — a composition's `shards/` belong to its `.vss`, found the same two ways.
+            string vss = Path.Combine(dir.FullName, dir.Name + VssFile.Extension);
+            if (File.Exists(vss)) return vss;
+            var lists = Directory.EnumerateFiles(dir.FullName, "*" + VssFile.Extension, SearchOption.TopDirectoryOnly).ToList();
+            return lists.Count == 1 ? lists[0] : null;
         }
         catch { return null; }
     }

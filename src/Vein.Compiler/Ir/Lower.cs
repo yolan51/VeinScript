@@ -2200,8 +2200,8 @@ public sealed partial class Lower
     /// hint costs more than no hint.
     private string? Nearest(string name) => Nearest(name, PrebuiltArity.Keys.Concat(_localFuncs));
 
-    /// The same rule over an explicit candidate set — bundle names, for `need`.
-    private static string? Nearest(string name, IEnumerable<string> candidates)
+    /// The same rule over an explicit candidate set — bundle names, for `need`; template names, for a `.vss` line.
+    internal static string? Nearest(string name, IEnumerable<string> candidates)
     {
         string? best = null;
         int bestDist = 3;

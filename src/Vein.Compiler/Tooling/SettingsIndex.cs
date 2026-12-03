@@ -204,6 +204,10 @@ public static class SettingsIndex
                     foreach (var bundle in SafeLoad(file, new DiagnosticBag())?.Bundles ?? new List<BundleDecl>())
                         found.Add(Section(bundle));
                 }
+                // D39: a composition is the bundle you.<Stem>; its name says so, without resolving its templates.
+                foreach (string file in Directory.EnumerateFiles(folder, "*" + VssFile.Extension))
+                    if (VssFile.BundleName(Path.GetFileNameWithoutExtension(file)) is { } name)
+                        found.Add(VssFile.Author + "." + name);
                 if (!project) continue;
                 // A link is not followed: it leads somewhere that is not this project, or back into it.
                 foreach (var sub in new DirectoryInfo(folder).EnumerateDirectories())

@@ -497,6 +497,7 @@ public static class AppLinker
 
     private static CompilationUnit ParseUnit(string file, string source, DiagnosticBag diag)
     {
+        if (VssFile.TryParse(file, source, diag) is { } composition) return composition;   // D39
         var tokens = new Lexer(source, Path.GetFileName(file), diag).Tokenize();
         return new Parser(tokens, diag).ParseUnit();
     }

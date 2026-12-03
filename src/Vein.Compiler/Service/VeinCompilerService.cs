@@ -83,6 +83,8 @@ public sealed class VeinCompilerService
             string main = BundleLoader.IsFragment(path) ? BundleLoader.LocateMainFile(path) ?? path : path;
             unit = BundleLoader.Load(main, diag, editing: (path, request.Source));
         }
+        else if (VssFile.TryParse(request.FileName, request.Source, diag, request.ProjectDir) is { } composition)
+            unit = composition;   // D39
         else
         {
             var tokens = new Lexer(request.Source, request.FileName, diag).Tokenize();
