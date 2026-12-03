@@ -289,12 +289,75 @@
       ],
       "differsFrom": "samples/event_flow's Hud and Telemetry hear their own string-named events (no identities, no $Name); nothing in stdlib/, vein-registry/ or samples/ turns @Died into words. Chronicle names both sides by the registry's $Name, takes its words from settings, and says each line as an event (@Told) so a HUD or engine label shows it; printing is a setting.",
       "reason": "Every composition so far, and the RPG, ends its fight with the same two-$Name lookup to print who killed whom."
+    },
+    {
+      "bundle": "vss.Yield",
+      "shard": "*vss.Yield.Produce.!Yield",
+      "path": "vss/candidates/economy/Yield/Yield.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1836Z",
+      "uses": [
+        "@Produced { kind, qty, price, maker, who } (registry) — its first producer",
+        "$Owner (registry, Vein.Core ownedBy) as @Produced's who",
+        "#Dead (registry): the dead yield nothing, so a copied Mortality ends a producer",
+        "*Vein.Time.Clock delta (each tick as t)"
+      ],
+      "declares": [
+        "$Yield { kind: string = \"\", qty: int = 1, price: int = 1, every: float = 1.0, grown: float = 0.0 } (shared)"
+      ],
+      "settings": [
+        "pace: float = 1.0 — multiplies how fast everything grows",
+        "plenty: int = 1 — goods per yield are qty × plenty"
+      ],
+      "compositions": [
+        "vss/compositions/wool_market"
+      ],
+      "tests": [
+        "vss/candidates/economy/Yield/tests/yields.vein",
+        "vss/candidates/economy/Yield/tests/pace_plenty.vein"
+      ],
+      "handRolledIn": [
+        "samples/three_devs/bundles/Herd.vein (Pasture: a tick counter to `lambAt`, a scan for $Name \"Dolly\", its own @Lambed — once, one ewe)"
+      ],
+      "differsFrom": "Melee's $Fighter also counts time down per body, but says @Strike at a victim; Yield says @Produced for an owner and needs no other body. VeinScriptBundle's core.Timers ($Timer → @TimerDone) is a generic timer outside this repo: it says a tag fired, not what was made, how many, what it is worth or whose it is, so a store could not hear it.",
+      "reason": "@Produced is in the registry ('a store hears it') and nothing in the repo says it; the one program that produces on its own hand-rolls a timer and a name scan."
+    },
+    {
+      "bundle": "vss.Till",
+      "shard": "*vss.Till.Store.!Till",
+      "path": "vss/candidates/economy/Till/Till.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1836Z",
+      "uses": [
+        "@Produced (registry) — its first consumer",
+        "$Purse (registry, folds sum)",
+        "@Sold { kind, qty, coins, at } (registry) — its first producer in vss/"
+      ],
+      "declares": [],
+      "settings": [
+        "kind: string = \"\" — the kind of goods it buys; empty buys every kind",
+        "rate: int = 100 — percent of the price paid"
+      ],
+      "compositions": [
+        "vss/compositions/wool_market"
+      ],
+      "tests": [
+        "vss/candidates/economy/Till/tests/sells.vein",
+        "vss/candidates/economy/Till/tests/kind_rate.vein"
+      ],
+      "handRolledIn": [
+        "samples/three_devs/bundles/Market.vein (Stall: hear @Lambed → `target $Purse #Player` pays every player found, lambPrice from a setting, not from the goods)",
+        "samples/kit_fill/game.vein (Till prints each @Sold, pays nobody)"
+      ],
+      "differsFrom": "vss.Bounty also fills a $Purse, but on @Died from the dead body's $Bounty to the killer; Till hears @Produced, takes the value from the payload (qty × price), pays the goods' owner, filters by kind and says @Sold. kit.Shop (samples/kit_fill) declares its own @Sold { $Price, item } and has no shard.",
+      "reason": "Every sale in the repo is the same hear-and-add written by hand, and the one that pays someone pays every #Player; two copies with different `kind` are two stores with no new code."
     }
   ],
   "gates": {
     "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/.",
     "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies.",
     "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
-    "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies."
+    "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies.",
+    "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures."
   }
 }

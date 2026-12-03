@@ -1,0 +1,8 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.WoolMarket]
+# The NEW candidate Yield: everything grows twice as fast, so Dolly's wool (every 0.5) comes every 0.25 s — six
+# fleeces before the wolf's first bite at 1.5 s (three at the default 1.0).
+Grow.pace = 2.0
+# The NEW candidate Till, at its wool copy: the wool market pays half the price (each fleece of 2 at 3 brings 3, not
+# 6). The dairy copy keeps the source's 100.
+Wool.rate = 50

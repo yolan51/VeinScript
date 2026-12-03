@@ -1,0 +1,112 @@
+// vss/compositions/wool_market — two shepherds, two stores, a wolf: no sale and no harvest written by hand.
+//
+//   veinc run vss/compositions/wool_market/wool_market.vein --ticks 240
+//
+// samples/three_devs writes the valley's economy by hand: ann's Pasture counts ticks and scans for "Dolly" to make
+// one lamb, and cat's Stall pays every `$Purse #Player` it finds for it. Here:
+//   - each animal says what it makes with the registry-shaped $Yield, and whose it is with the registry's $Owner
+//     (`do ownedBy`); the NEW candidate Yield lets time pass and says @Produced;
+//   - the NEW candidate Till, copied twice, is a wool market and a dairy: each buys its kind and pays the OWNER's
+//     $Purse (Ann for Dolly's wool, Bo for Molly's milk — never both);
+//   - a wolf fights with the earlier candidates Melee (who and when), Wounds (lands the bite) and Mortality (#Dead):
+//     a dead ewe yields nothing, with no line here saying so — Yield leaves out `#Dead`.
+// Molly has no $Team, so she is nobody's foe: the wolf's only victim is Dolly.
+
+bundle WoolMarket by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Yield"
+    need "vss.Till"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Ann
+    mark #Bo
+    mark #Dolly
+    mark #Molly
+    mark #Wolf
+
+    shard Grow from *vss.Yield.Produce.!Yield
+    shard Wool from *vss.Till.Store.!Till { tune kind = "wool" }
+    shard Dairy from *vss.Till.Store.!Till { tune kind = "milk" }
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Valley {
+        run once {
+            let ann = spawn()
+            attach $Name to ann { text: "Ann" }
+            attach $Purse to ann { coins: 0 }
+            mark ann #Player #Ann
+            let bo = spawn()
+            attach $Name to bo { text: "Bo" }
+            attach $Purse to bo { coins: 0 }
+            mark bo #Player #Bo
+            let dolly = spawn()
+            attach $Name to dolly { text: "Dolly" }
+            attach $Health to dolly { hp: 40.0, max: 40.0 }
+            attach $Team to dolly { side: 1 }
+            attach $Yield to dolly { kind: "wool", qty: 2, price: 3, every: 0.5 }
+            do ownedBy(dolly, ann)
+            mark dolly #Dolly
+            let molly = spawn()
+            attach $Name to molly { text: "Molly" }
+            attach $Health to molly { hp: 40.0, max: 40.0 }
+            attach $Yield to molly { kind: "milk", qty: 1, price: 4, every: 1.0 }
+            do ownedBy(molly, bo)
+            mark molly #Molly
+            let grey = spawn()
+            attach $Name to grey { text: "Grey" }
+            attach $Health to grey { hp: 10.0, max: 10.0 }
+            attach $Team to grey { side: 2 }
+            attach $Fighter to grey { power: 50.0, every: 1.0, wait: 1.5 }
+            mark grey #Wolf
+        }
+    }
+
+    shard Story {
+        var wool = 0
+        var halfPaid = 0
+        var milk = 0
+        var woolAfter = 0
+        var dollyDead = false
+        var annAtDeath = -1
+        var bad = 0
+
+        hear @Sold as s {
+            if s.kind == "wool" {
+                wool += 1
+                if s.coins == 3 { halfPaid += 1 }
+                if dollyDead { woolAfter += 1 }
+            } else if s.kind == "milk" {
+                milk += 1
+            }
+        }
+        hear @Died as d {
+            if d.who carries #Dolly and d.killer carries #Wolf {
+                dollyDead = true
+                target $Purse #Ann as a { annAtDeath = a.Purse.coins }
+                do print("Grey took Dolly; Ann has sold \(wool) fleeces")
+            }
+        }
+
+        each tick as t {
+            if t.frame == 200 {
+                if dollyDead { do print("ok   Melee + Wounds + Mortality: the wolf took Dolly") } else { do print("FAIL Dolly is alive") bad += 1 }
+                if wool == 6 { do print("ok   Grow.pace from vein.settings: 6 fleeces before the bite at 1.5 s (3 at pace 1.0)") } else { do print("FAIL \(wool) fleeces: Grow.pace = 2.0 was not taken") bad += 1 }
+                if halfPaid == wool and wool > 0 { do print("ok   Wool.rate from vein.settings: every fleece of 2 at 3 paid 3, half") } else { do print("FAIL \(halfPaid) of \(wool) fleeces paid half: Wool.rate = 50 was not taken") bad += 1 }
+                if woolAfter == 0 { do print("ok   a dead ewe yields nothing (Yield leaves out #Dead)") } else { do print("FAIL \(woolAfter) fleeces after Dolly died") bad += 1 }
+                target $Purse #Ann as a {
+                    if a.Purse.coins == 18 and annAtDeath == 18 { do print("ok   Ann, Dolly's owner, holds 18 and nothing since") } else { do print("FAIL Ann holds \(a.Purse.coins) (\(annAtDeath) at Dolly's death)") bad += 1 }
+                }
+                // Molly, every 1.0 at pace 2.0: a pail every 30 frames, 6 by frame 200, 4 coins each, all to Bo.
+                target $Purse #Bo as b {
+                    if milk == 6 and b.Purse.coins == 24 { do print("ok   the dairy paid Bo, Molly's owner, in full: 6 pails, 24") } else { do print("FAIL Bo holds \(b.Purse.coins) for \(milk) pails") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
