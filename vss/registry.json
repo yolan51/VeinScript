@@ -142,10 +142,83 @@
       ],
       "differsFrom": "samples/three_devs' Market pays a fixed tune amount to every #Player when a #Wolf kills (a loss, not a reward); event_flow's Loot drops an item. Bounty pays what the BODY carries to the one @Died names. `veinc vocab bounty reward loot`: no registry word.",
       "reason": "The registry has both ends of a kill reward (@Died's killer, $Purse) and nothing between; two samples write it, one by a scan."
+    },
+    {
+      "bundle": "vss.Melee",
+      "shard": "*vss.Melee.Fight.!Melee",
+      "path": "vss/candidates/game/Melee/Melee.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0636Z",
+      "uses": [
+        "$Team (registry) — its first producer/consumer in the repo",
+        "$Health (registry)",
+        "#Dead (registry)",
+        "$Position (registry, with reach)",
+        "@Strike (vss.Wounds, earlier candidate) — its first producer that is a shard",
+        "target … on near(f, reach) (D35)",
+        "each tick as t (t.delta)",
+        "Vein.Math.Scalars.max"
+      ],
+      "declares": [
+        "$Fighter { power: float = 1.0, every: float = 1.0, wait: float = 0.0 } (shared)"
+      ],
+      "settings": [
+        "pace: float = 1.0 — how fast every fighter's wait runs down (0 never strikes)",
+        "reach: float = 0.0 — how near a victim must be; 0 reaches anyone"
+      ],
+      "compositions": [
+        "vss/compositions/cleared_dungeon"
+      ],
+      "tests": [
+        "vss/candidates/game/Melee/tests/strikes.vein",
+        "vss/candidates/game/Melee/tests/reach_pace.vein"
+      ],
+      "handRolledIn": [
+        "samples/RpgDemoCopyPaste (Combat: first living foe each tick; Resolve: every foe strikes the hero in settled)",
+        "samples/three_devs/bundles/Wolves.vein (Hunt bites every weak sheep every tick)",
+        "vss/compositions/guarded_flock (wolves bite the first woolly sheep, Tom strikes the first living wolf: `if Index == 0` in nested targets, every frame)",
+        "vss/compositions/two_wolves (the hungry wolf bites, every frame)"
+      ],
+      "differsFrom": "Wounds lands a strike but never chooses one; Vein.Game.Combat.@Damaged has no attacker and no producer; three_devs' Hunt is ben's own wolves-vs-#Sheep rule. Melee CHOOSES: by $Team side (no game mark needed), at a per-body rate ($Fighter.every), optionally within a distance (near), and says @Strike.",
+      "reason": "Four programs write 'who hits whom' by their own marks and strike every frame because a rate means a hand-written timer; the registry's $Team had no shard reading it."
+    },
+    {
+      "bundle": "vss.Rout",
+      "shard": "*vss.Rout.Sides.!Rout",
+      "path": "vss/candidates/game/Rout/Rout.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0636Z",
+      "uses": [
+        "$Team (registry)",
+        "$Health (registry)",
+        "#Dead (registry, as set by vss.Mortality)",
+        "settled",
+        "copied more than once in one bundle (one copy per side)"
+      ],
+      "declares": [
+        "@Routed { side: int } (shared)"
+      ],
+      "settings": [
+        "side: int = 2 — the $Team side this copy watches (0 never routs)"
+      ],
+      "compositions": [
+        "vss/compositions/cleared_dungeon"
+      ],
+      "tests": [
+        "vss/candidates/game/Rout/tests/routed_once.vein",
+        "vss/candidates/game/Rout/tests/side_setting.vein"
+      ],
+      "handRolledIn": [
+        "samples/RpgDemoCopyPaste (@Slain: counts `target $Foe #Alive` after each kill for 'The dungeon is cleared!'; Resolve: 'Game over' for the hero)",
+        "vss/compositions/guarded_flock (Story checks each wolf 'still hunts')"
+      ],
+      "differsFrom": "Nothing in stdlib/, vein-registry/ or samples/ says a side is gone. (VeinScriptBundle's game.Collect @WaveCleared, not in this repo, is about items collected, not bodies standing.) Rout watches one $Team side by an int setting, so the template needs no mark of the game's — the blocker the 2026-12-03T0036Z run named.",
+      "reason": "The RPG counts living foes by hand after each kill; the last run parked a 'cleared' shard because a tune cannot hold a mark, and $Team.side (an int) can."
     }
   ],
   "gates": {
     "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/.",
-    "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies."
+    "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies.",
+    "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
   }
 }

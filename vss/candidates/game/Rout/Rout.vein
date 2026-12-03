@@ -1,0 +1,40 @@
+// vss/candidates/game/Rout/Rout.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard FoesDown from *vss.Rout.Sides.!Rout { tune side = 2 }
+//   shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+//   hear @Routed as r { if r.side == 2 { …won… } }
+//
+// "Is anyone of them still standing?" is counted by hand where a fight ends: samples/RpgDemoCopyPaste's @Slain
+// handler counts `target $Foe #Alive` after every kill to say "The dungeon is cleared!", and its Resolve says "Game
+// over" for the hero in the same settled pass; vss/compositions/guarded_flock checks "still hunts" for each wolf.
+// The last factory run left it out because a template could not be told WHICH mark to watch (a `tune` holds a
+// literal, not a mark). The registry's $Team answers that: a side is an int, and an int is a setting.
+//
+// The ideas: a side is $Team.side (data); a copy watches ONE side, so a game copies it once per side it cares
+// about; the copy remembers how many of that side stood at the last settled and says @Routed once when that falls
+// to none. A new wave (bodies of that side appear again) arms it again; a side that never had anyone is never
+// routed.
+
+bundle Rout by vss {
+
+    publicator Sides {
+        shared("Every living $Health of $Team `side` is down: said once, when the last of them falls.")
+        event @Routed { side: int }
+
+        // Settled, so this frame's #Dead marks (Mortality's, set in settled) are counted from the next frame on.
+        // `standing` is ordinary state, not a setting: how many of the side stood at the last settled.
+        shared("Copy it once per side: when no living $Health of that $Team side is left, @Routed { side } is said once.")
+        shard Rout {
+            tune("The $Team side this copy watches: 1, 2, … (0 is nobody's, and is never routed).")
+            var side: int = 2
+            var standing: int = 0
+
+            settled {
+                var now = 0
+                target $Health $Team not #Dead as b { if b.Team.side == side { now += 1 } }
+                if standing > 0 and now == 0 and not (side == 0) { emit @Routed { side: side } }
+                standing = now
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.ClearedDungeon]
+# An EXISTING template's setting: the source says "level.json"; the foes are placed in foes.json.
+Level.file = "foes.json"
+# The NEW candidate Melee: blows land only within 1.5 (the default 0.0 reaches anyone, anywhere), so the hero
+# must walk to each foe first, and the foes further down the hall cannot bite him while he fights.
+Fight.reach = 1.5
+# An earlier candidate, Bounty: the hero keeps half of each foe's bounty (4 + 8 + 12 -> 2 + 4 + 6 = 12).
+Pay.share = 50
