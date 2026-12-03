@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# vss/check-all.sh — validate every candidate bundle, its tests and every composition (VSS shard factory).
+# vss/check-all.sh — validate every candidate bundle, its tests and every composition, .vein or .vss (VSS, D39).
 #
 #   bash vss/check-all.sh            (from the repo root, after `dotnet build VeinScript.sln`)
 #
@@ -28,6 +28,6 @@ runs() {
 }
 
 for b in vss/candidates/*/*/*.vein; do check "$b"; done
-for t in vss/candidates/*/*/tests/*.vein vss/compositions/*/*.vein; do check "$t"; runs "$t"; done
+for t in vss/candidates/*/*/tests/*.vein vss/compositions/*/*.vein vss/compositions/*/*.vss; do check "$t"; runs "$t"; done
 [ $fail -eq 0 ] && echo "ALL PASS" || echo "SOMETHING FAILED"
 exit $fail

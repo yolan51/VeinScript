@@ -1,0 +1,4 @@
+{
+  "Principal": "pit_walkers.vss",
+  "Bundles": [ "../../candidates/game" ]
+}

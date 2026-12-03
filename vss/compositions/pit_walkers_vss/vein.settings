@@ -1,0 +1,8 @@
+# The project's values (D21). A .vss is the bundle you.<Stem>, and each copy is named after its template.
+# The first and last lines are asserted by the program: delete one and its check FAILs.
+[you.PitWalkers]
+# An EXISTING template's setting: the source says "level.json", which does not exist here.
+LevelFile.file = "walkers.json"
+LevelFile.movable = false
+# A CANDIDATE's setting: at 2.0 Dolly reaches the pit by frame 10; at the default 1.0 she is still walking.
+Seek.pace = 2.0

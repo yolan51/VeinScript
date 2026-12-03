@@ -1,0 +1,31 @@
+// The pit. It only hurts and names itself the striker ($Struck); the copied Mortality decides who is dead and says
+// @Died with the pit as killer. The level's things come from the copied LevelFile, and walk by the copied Seek.
+shard Pit {
+    run once {
+        let pit = spawn()
+        attach $Name to pit { text: "the pit" }
+        attach $Position to pit { x: 0.0, y: 0.0, z: 0.0 }
+        mark pit #Pit
+    }
+
+    // Once the level's things are identities, send every one of them to the pit.
+    hear @Woven as w {
+        target $Position #Pit as p {
+            target $Name #Placed as t {
+                attach $Motion to t { x: p.Position.x, y: p.Position.y, z: p.Position.z }
+                attach $Speed to t { value: 30.0 }
+                attach $Health to t { hp: 10.0 }
+                mark t #Moving
+            }
+        }
+    }
+
+    hear @Arrived as a {
+        target $Name #Pit as p {
+            target $Health on a.who as h {
+                h.Health.hp -= 100.0
+                attach $Struck to h { striker: p }
+            }
+        }
+    }
+}

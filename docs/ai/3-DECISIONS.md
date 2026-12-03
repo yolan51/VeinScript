@@ -3,7 +3,7 @@
 > Part 3 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · 2 the source (`docs/ai/2-SOURCE.md`) · **3 the
 > decisions** (this file). Read this before PROPOSING anything: a new keyword, a syntax, a feature, a design. Most
 > ideas an AI reaches for first have been weighed already, and several were refused by the owner in so many words.
-> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D38); this file is the index and the reasons, as of 2026-11-13.
+> The full record is `docs/SYNTAX-DECISIONS.md` (D1–D39); this file is the index and the reasons, as of 2026-12-02.
 
 ---
 
@@ -93,6 +93,7 @@ These come from the owner, each after a concrete case. They override convenience
 | D36 | the registry | `vein-registry/Registry.vein` (`by Vein`): words every bundle uses with NO declaration and NO `need` — one memory each: registry events are bare, registry marks one mark, a bundle's own copy that fits IS the registry's (2026-11-11). Notes VS0424/0425/0426, never warnings. genesis.Core's words moved there. Ask the Registry service (Desktop/VeinRegistry, `veinc vocab propose`, the editor quick-fix); a pending name asked again is support. Shared events of one name that fit merge (the owner: "Yes, merge"); publishing is the gate (`veinc vocab gate`), a different payload only warns. No `contract` keyword |
 | D35 | who is near | `target $S on near(who, r) as x` — `on` takes a place (2026-11-10): every identity within r of who, never who, spawn order, where things stood at the last commit; a grid both runtimes share (`Ir/PlaceGrid.cs`). `near` is a word only after `on`; elsewhere VS0421. Chosen over a kept `$Near` collection and an invisible rewrite |
 | D38 | a wallet in the browser | stdlib Vein.WebKeys: words that return browser statements (`walletScript`, `walletCarry`, `walletMake`, `walletRestore`, `walletSign`, `walletBackup`, `walletForget`) and `signable`/`unsignable`. Keys made and kept LOCKED in the browser, in Vein.Crypto's formats; the server prepares the exact text, the browser signs, the server `verify`s. The owner: "VeinScript for everything, no C#, no JS" (2026-11-12); a site's script comes from VeinScript words, as Vein.Web's `addNumber` |
+| D39 | a `.vss` is a list of templates | `!Name` / `*A.B.P.!Name` per line, nothing else (VS0432); becomes `bundle <Stem> by you` of `from` copies named after their templates, needing each template's bundle and ITS needs (closes L1 for a `.vss`); values `[you.<Stem>] Name.setting`; own code in `shards/`; ambiguity VS0433, unknown VS0386, an owner running its own shards VS0434. The owner chose templates only, no kits or `need` lines (2026-12-02). `veinc connectome`: every template, its settings and words, relations labelled discovered-not-tested (`docs/VSS.md`) |
 
 ---
 
@@ -150,6 +151,20 @@ These come from the owner, each after a concrete case. They override convenience
 - **`near` measures in 3D**; a ground game measures in x and z. A kit that keeps its own x/z check asks `near` a few
   metres more so a jumping body stays in (VeinTera's Foes and Fighters). A ground-plane form has not been asked for.
 - **The language server does not see another project's bundles.**
+- **VSS (D39) is built for shard templates only** (2026-12-02): kits and `need` lines in a `.vss` (refused by the
+  owner for now), recipes (a `.vss` naming a `.vss`), view templates, the editors (VS Code grammar, the language
+  server, the Workbench) and packing a `.vss` project are not built. Only 6 shard templates exist, so a `.vss` has
+  little to name: the shard factory (`vss/`) and promoting kit shards to templates grow it.
+- **A hand-written `from` copy still loses its template's `need`s** (vss/COMPILER-LIMITS L1): a template's bare
+  name its own bundle resolves is VS0234 in a copier that does not need the same bundle. A `.vss` carries them; a
+  `.vein` does not, and the template's own check is silent.
+- **`ExecutionModel` alone sees no field of a shape its bundle does not declare** (found 2026-12-02): `veinc exec`
+  and the Workbench report no reads or writes of registry or needed shapes, so no conflicts on them either. The
+  Connectome passes those shapes in (`Analyze(bundle, outside)`); the two existing callers do not yet.
+- **`veinc build` carries neither a `.veinproj`'s "Bundles" folders nor the registry** (found 2026-12-02). It embeds
+  the program, its fragments, `bundles/`, the libraries and the stdlib. A built `vss/compositions/pit_walkers.vein`
+  starts with VS0340 on `need "vss.Seek"` and VS0414 on `$Health`, a registry shape, so an exe cannot use registry
+  words at all. It embeds `*.vein` only, so a `.vss` is not carried either (the exe stops: file not found).
 - From the decision record: D9 (brackets), D10 (generics), a setting's range (`tune("…", 0, 20)`), the reserved
   `transform`.
 

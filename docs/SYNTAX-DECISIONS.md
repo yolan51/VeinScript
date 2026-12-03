@@ -1629,6 +1629,80 @@ VeinScript words in the stdlib, as Vein.Web's `addNumber` is: each returns the s
 Source: `stdlib/WebKeys.vein`. Used by VeinChain `door/` (Wallet, Send, Join, Me, Signed); `tests/door.sh` there runs a
 visitor's browser through it.
 
+## D39 — A `.vss` is a list of templates; `veinc connectome` says how they relate {#vss}
+
+> **Reported as `VS0432`** (a line that names no template, a second copy of one name, a file name that makes no
+> bundle name), **`VS0433`** (a name two bundles share as templates), **`VS0434`** (a warning: the template's bundle
+> runs shards of its own, which come along) and **`VS0386`** (no template of that name, as for `from`).
+
+**DECIDED and built (2026-12-02).** The owner's VSS vision (`docs/VSS.md`): VeinScript implements behaviour, VSS
+composes it — a `.vss` file is a list of named shards and nothing else. Asked, the owner chose: build the files, the
+Connectome and this record; a line names a **shared template only** (not a kit, not a `need`); the project's own code
+lives in `shards/` beside it.
+
+```
+// pit_walkers.vss                          # vein.settings
+!LevelFile                                  [you.PitWalkers]
+!Seek                                       LevelFile.file = "walkers.json"
+!Mortality                                  Seek.pace = 2.0
+// shards/Pit.vein, shards/Story.vein: the new part, merged in as fragments
+```
+
+- **It is a bundle of copies.** `pit_walkers.vss` reads as `bundle PitWalkers by you { need … shard Seek from
+  *vss.Seek.Travel.!Seek … }` (D27). It is made in `BundleLoader.Load` (and `AppLinker`, the compiler service), which
+  every command goes through, so `check`, `run`, `settings`, `flow`, `emit`, `ir` take it as they take a `.vein`.
+- **Its values.** A copy is named after its template, so its settings are `[you.<Stem>]` / `Seek.pace` (D21). A
+  `.vss` has no use-site `tune` (D28): vein.settings, else the template's default.
+- **A line** is `!Name`, the one template of that name visible from the file (stdlib, registry, `bundles/`, the
+  `.veinproj` "Bundles", libraries), or `*Author.Bundle.Publicator.!Name` when two bundles share the name. `//`
+  comments and blank lines. Anything else is VS0432, which says where values (vein.settings) and code (`shards/`) go.
+- **Ambiguity is an error, never a guess** (the vision's manifesto). Two templates of a name: VS0433, listing both
+  paths. The same name twice: VS0432. An unknown name: VS0386, with the closest one.
+- **The wiring it hides.** It needs each template's bundle (its shared shapes and events: Mortality's `$Struck`) and
+  that bundle's own `need`s, so a template's bare names resolve in the copy as they did in its own check:
+  vss/COMPILER-LIMITS L1, closed for a `.vss` (a hand-written `from` still has it). A linked bundle runs its own
+  shards (RULES 18), so a template whose bundle has plain shards brings them along: VS0434 names them.
+- **Own code is fragments.** `shards/` (and `publicators/`, for its own marks and events) beside the `.vss` merge into
+  its bundle, as for any bundle. A fragment cannot `need`: it reaches what the templates' bundles reach, the
+  registry's words, and anything else by its full path (`do *Vein.Console.Io.print(…)`).
+- **Not a library.** `BundleIndex` reads `*.vein` only; nothing `need`s a `.vss`.
+
+**The Connectome** (`veinc connectome <file> [--json]`, `Tooling/Connectome.cs`) lists every shard template the file
+can see:
+- its settings, read without copying it;
+- what it runs on, hears, needs, refuses (`not #M`), reads, writes, gives, takes and emits. This is `ExecutionModel`,
+  told the shapes of the registry and needed bundles: alone it saw no field of a shape its bundle does not declare, so
+  a template in the shared words reported almost nothing.
+
+Its relations:
+- `feeds`, `stops` and `may clash` link two named templates, in any words;
+- `alternative` and `unproduced` are about contracts, so they speak only of the registry's words. Over every word
+  they were noise: two templates that ask a host to read a file are not alternatives.
+
+Every relation is labelled **discovered (metadata, untested)**. What works together is shown by a composition that runs
+and checks itself (vss/compositions), never by the Connectome — the vision's own line.
+
+**Not done, by choice or not yet:**
+- a `.vss` naming a kit or a `need` (the owner: templates only — VeinGenesis' 21 kits stay `need` lines in a `.vein`);
+- recipes (a `.vss` naming a `.vss`);
+- view templates (`ShardView … from` needs slot fills);
+- `tune` on a `.vss` line;
+- the VS Code grammar, the language server, and the Workbench opening a `.vss`;
+- packing a `.vss` project (`ProjectPackage`);
+- `veinc build` of a `.vss`: the exe embeds `*.vein` only. It also carries neither the `.veinproj` "Bundles" nor
+  the registry, which breaks the hand-written `.vein` composition too (3-DECISIONS §4).
+
+**Why it is small.** On 2026-12-02 the Vein repos held about 1,700 shards and 6 shard templates: stdlib DocumentFiles,
+TabActions, BoardActions and LevelFile, and vss Seek and Mortality. A `.vss` is only as useful as the templates it can
+name, so what grows it is the shard factory (vss/) and shards promoted to templates, not more syntax.
+
+Source: `src/Vein.Compiler/Project/VssFile.cs`, `src/Vein.Compiler/Tooling/Connectome.cs`, `docs/VSS.md`. Tests:
+`VssTests`, `ConnectomeTests`.
+
+Used: `vss/compositions/pit_walkers_vss`, the story of `pit_walkers` again. The 11 lines of wiring (7 `need`s, 3
+`from`s, the bundle) became 3 names. The story itself did not shrink: 64 code lines in `.vein`, 3 + 52 as `.vss`
+and fragments, the fragments naming `print` in full.
+
 ## Reserved-word disposition
 
 Every keyword currently in [Lexer.cs](../src/Vein.Compiler/Lexing/Lexer.cs) `Keywords`, classified.
@@ -1685,6 +1759,7 @@ Still pending: tokens `LBracket`/`RBracket` if D9(a). **Never keywords:** `class
 - **D26** — views: built. Open part: the web (needs web widgets as a `$Parent` tree).
 - **D27** — templates (`from`, `slot`): built, with three libraries on it — *Vein.Desktop.Document, .Tabs, .Board (the planner: 892 → 311 lines).
 - **D28** — settings at the use site and `!Shard.setting`: built. Open: a setting's range (`tune("…", 0, 20)`).
+- **D39** — `.vss` and `veinc connectome`: built for shard templates. Open: kits, recipes, view templates, editors.
 - **Reserved block** — `transform`: assign a meaning or cut before v1.0. (`on` got one: D22.)
   *(The rest of what this list once held — `by`, `start`, `audience`, `bridge`, `bring`, `builder`,
   `mute`, `unmute` —

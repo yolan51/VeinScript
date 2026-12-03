@@ -21,6 +21,7 @@
       ],
       "compositions": [
         "vss/compositions/pit_walkers",
+        "vss/compositions/pit_walkers_vss",
         "vss/compositions/two_wolves"
       ],
       "tests": [
@@ -60,7 +61,8 @@
         "reach: float = 0.001 — distance counted as arrived"
       ],
       "compositions": [
-        "vss/compositions/pit_walkers"
+        "vss/compositions/pit_walkers",
+        "vss/compositions/pit_walkers_vss"
       ],
       "tests": [
         "vss/candidates/game/Seek/tests/arrives.vein",
@@ -75,6 +77,7 @@
     }
   ],
   "gates": {
-    "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/."
+    "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/.",
+    "2026-12-03": "D39 (.vss files, veinc connectome). vss/check-all.sh: all pass, with vss/compositions/pit_walkers_vss (both candidates as .vss lines). On Windows: dotnet test src/Vein.Tests 2623/2623 (baseline 2601/2601 + 22 new), check-ir all pass, check-corpus identical before and after. Relations in `veinc connectome` are discovered from metadata; the compositions listed above are what is tested."
   }
 }

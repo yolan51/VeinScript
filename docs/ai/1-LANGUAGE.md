@@ -9,9 +9,10 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-16. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-12-02. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
-> compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
+> compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein` (and `.vss`, a list of
+> templates: §17.18).
 
 ---
 
@@ -91,6 +92,7 @@ Added since (see §17 for the features behind them):
 | 30 | a key as a mark NAME (`#KeyAcme7f3a91c2e4`) handed to a partner, or a secret in a `.vein` file or vein.settings | a name is source, never a secret: `keyed("…") mark #AcmeKey` (only its bundle gives it, after `h.secret opens #AcmeKey`), the secret in vein.keys (`veinc keys new`), a partner's own from `env("…")` when it runs (§17.11) |
 | 29 | `event @Loot { who: Entity, source: Entity }` | `source` and `origin` (Entity) are the envelope's own tail on every event: a host drops a declared one, though the interpreter keeps it (3-DECISIONS §4). Name it `what`, `chest`… |
 | 31 | `event @CredAccept { id: string }`, then `a.id` in its `hear` | an event field called `id` is read as the event's own id (`ev36`), with no error: the handler silently sees the wrong value. Name it what it is (`credential`, `lock`); a SHAPE field `id` is fine (VeinChain chain.Credentials, 2026-11-20) |
+| 33 | in a `.vss`: `need "Vein.Console"`, `tune pace = 2.0`, `shard X { … }`, or `[game.Game] Walk.pace` in its vein.settings | a `.vss` holds only `!Name` lines (VS0432). Its bundle is `you.<Stem>` (pit_walkers.vss → `[you.PitWalkers]`) and each copy is named after its TEMPLATE (`Seek.pace`); new code goes in `shards/` beside it, naming what no template's bundle reaches in full (`do *Vein.Console.Io.print(…)`) (§17.18) |
 | 32 | `?path=…` (or a form field `path`) sent to `veinc serve` | a request's fields and its own `path`, `method`, `body` share one namespace, and a field wins: `r.path` becomes the field, and the page never knows where it is. Name it what it is (`proof`, `where`). Likewise a field repeated in a form keeps only its last value: read every one from `r.body` (VeinChain's /progress and /permissions, 2026-11-20) |
 
 ---
@@ -793,6 +795,7 @@ principal.
 | `exec <file>` | the static execution model (waves, ordering, conflicts) |
 | `graph`, `ir`, `ast`, `tokens` | internals |
 | `settings <file> [set K=V | reset K]` | the program's `tune` settings (its libraries' too) and their `vein.settings` values |
+| `connectome <file> [--json]` | every shard template the file can see: settings, what it needs/refuses/writes/gives/emits, and relations (feeds, stops, may clash, alternative, unproduced), all discovered, none tested (§17.18) |
 | `lock <app>` | accept changed signatures in `vein.lock` (records members used from `bundles/`; a moved parameter is VS0344) |
 
 The **Workbench** (`dotnet run --project src/Vein.Workbench`) is the IDE: live red underlines, sigil
@@ -833,6 +836,10 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 | VS0429 | warning: a keyed mark with no secret in vein.keys / VEIN_KEYS — nothing can open it (D37) |
 | VS0430 | `keyed("…")` on something other than a mark (D37) |
 | VS0431 | a name that is nothing: no local, parameter, loop variable, shard var or function — misspelt or never declared (it would read as "", 0, false) |
+| VS0432 | a `.vss` line that is not `!Name` or `*A.B.P.!Name`, a name listed twice, or a file name that makes no bundle name (§17.18) |
+| VS0433 | a `.vss` `!Name` that two bundles share as templates — write the one you mean in full |
+| VS0434 | warning: a `.vss` template whose bundle also runs shards of its own — they come along with it |
+| VS0386 | `from` (or a `.vss` line) naming no shared template, or a use-site `tune` naming no setting of it |
 | VS0426 | note: another bundle shares an event of this name with fields that do not fit yours — the two stay apart (D36) |
 | VS0421 | `near(…)` anywhere but `target … on near(who, r)`, or `on near` with other than two arguments (D35) |
 | VS0422 | `hear @E` of a shared event declared in a bundle this one does not `need`: it never runs — add the `need` |
@@ -872,10 +879,13 @@ stepper, web preview, AI assistant that compiles suggestions before offering the
 16. A shard's marks for a library you cannot edit go in the project's `vein.marks`, not in that library (§17.4).
 17. "Who is within r of x" is `target $S on near(x, r) as o`, never a scan of every body with a distance check
     (§17.9). Keep an exact check inside it when the game measures on the ground (x and z): `near` is 3D.
+18. A program that is mostly existing behaviour starts as a `.vss`: `veinc connectome` lists the templates, each
+    becomes one `!Name` line, values go in `vein.settings` `[you.<Stem>]`, and only the new part is VeinScript, in
+    `shards/` (§17.18). A behaviour two programs need is a `shared("…")` shard in a publicator: then a `.vss` can name it.
 
 ---
 
-## 17. Added since the first edition (D24–D38, to 2026-11-12)
+## 17. Added since the first edition (D24–D39, to 2026-12-02)
 
 ### 17.1 Collections — `~` fields (D24, `samples/collections.vein`)
 
@@ -1198,3 +1208,38 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
   that did, and the console says why. A needed bundle outside the program's folder is not watched.
 - `Interp.Guesting(dir, budget, folderBytes)` is the guest's interpreter, `NetHttp.IsPublic` the address rule; tests:
   `src/Vein.Tests/GuestServeTests.cs`.
+
+### 17.18 A composition is a list: `.vss` files and `veinc connectome` (D39, 2026-12-02; `docs/VSS.md`)
+
+- A `.vss` file holds one shared **template** (D27) per line, and nothing else:
+  ```
+  // pit_walkers.vss
+  !LevelFile
+  !Seek
+  !Mortality
+  ```
+  - `!Name` is the one template of that name the file can see; `*Author.Bundle.Publicator.!Name` picks one when two
+    bundles share it.
+  - It becomes `bundle PitWalkers by you` (the file's name, PascalCase) holding `shard Seek from *vss.Seek.Travel.!Seek`
+    for each line. The copy is named after its template.
+  - The bundle needs each template's bundle AND that bundle's own `need`s, so a template's bare names resolve in the
+    copy (a hand-written `from` does not do this).
+- **Values** go in `vein.settings` as `[you.PitWalkers]` then `Seek.pace = 2.0`. There is no `tune` in a `.vss`.
+- **New code** goes in `shards/` (shards and fns) and `publicators/` (its own marks and events) beside the `.vss`:
+  the fragments every bundle has. A fragment cannot `need`; it reaches what the templates' bundles reach, the
+  registry's words, and the rest by full path: `do *Vein.Console.Io.print(…)`.
+- **Every command takes it** (`check run settings flow emit ir`), and so does a `.veinproj` "Principal".
+- **Refused:** anything but a template name (VS0432), a name two bundles share (VS0433), an unknown name (VS0386).
+  A template whose bundle runs its own shards brings them (VS0434, a warning). Kits and `need` lines are not
+  `.vss` lines (the owner, 2026-12-02): `need "fight.Fighters"` stays in a `.vein`.
+- **`veinc connectome <file> [--json]`** lists every template the file can see: its settings, and what it runs on,
+  needs, refuses (`not #M`), reads, writes, gives, takes and emits. Then the relations:
+  - `feeds`: A emits what B hears, or gives what B targets;
+  - `stops`: A gives a mark B refuses;
+  - `may clash`: both write a field with no fold;
+  - `alternative` and `unproduced`: registry words only.
+
+  All are **discovered, never tested**: a composition that checks itself (`vss/compositions`, `bash vss/check-all.sh`)
+  is what shows templates work together.
+- Example: `vss/compositions/pit_walkers_vss` (the `.vein` form is `vss/compositions/pit_walkers`). Tests:
+  `src/Vein.Tests/VssTests.cs`, `ConnectomeTests.cs`.

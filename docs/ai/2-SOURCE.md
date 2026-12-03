@@ -2,7 +2,7 @@
 
 > Part 2 of 3 — 1 the language (`docs/ai/1-LANGUAGE.md`) · **2 the source** (this file) · 3 the decisions
 > (`docs/ai/3-DECISIONS.md`). Read this before changing the compiler, a runtime, a host or an editor. It is a map,
-> not the territory: every path below was checked on 2026-11-04 (`df0f430`), the rules runner's on 2026-11-08; if one has moved, `grep` for the
+> not the territory: every path below was checked on 2026-11-04 (`df0f430`), the rules runner's on 2026-11-08, the `.vss` loader and the Connectome on 2026-12-02; if one has moved, `grep` for the
 > class name — the doc comments at the top of each file are written to be found and read.
 
 The repo's own rules are in `CLAUDE.md` (never recursive deletes; build, test and corpus commands). Read it first.
@@ -46,7 +46,7 @@ text ─► Lexer ─► Parser ─► BundleLoader ─► Lower ─► Semantic
 |---|---|---|
 | **Lex** | `Lexing/Lexer.cs` (`Keywords`, `KeywordNames`), `TokenKind.cs` | newline is a token (`Term`): statements end at newlines (D7). Sigils `$ # @ & ! * ~` lex into their own kinds (`ShapeRef`, `MarkRef`, `EventRef`, `ShardRef`…) |
 | **Parse** | `Parsing/Parser.cs` (recursive descent, one method per production of `docs/LANGUAGE.md` §7), `Ast.cs` | contextual words (`run once`, `every`, `order`, `group`, `carries`, `owns`…) are matched as `Ident` by TEXT, so they stay legal names. `InsteadOf` (Parser.cs:83) suggests a rename for every reserved word |
-| **Load** | `Project/BundleLoader.cs` | a bundle = its main file + `shards/`, `publicators/`, `formats/` fragments (merged BEFORE the main file). `TemplateExpand.cs` (D27) and `ViewDesugar.cs` (D26) rewrite into plain shards here |
+| **Load** | `Project/BundleLoader.cs` | a bundle = its main file + `shards/`, `publicators/`, `formats/` fragments (merged BEFORE the main file). A `.vss` main file becomes a bundle of template copies first (`Project/VssFile.cs`, D39; also called by `AppLinker.ParseUnit` and `VeinCompilerService`). `TemplateExpand.cs` (D27, run at the start of `Lower.LowerBundle`) and `ViewDesugar.cs` (D26) rewrite into plain shards |
 | **Lower** | `Ir/Lower.cs` (4.5k lines) + `Lower.Declared.cs`, `Lower.Lock.cs`, `Lower.Signatures.cs` | AST → HIR (`Ir/Hir.cs`). Desugars the IOP surface (`target`, `mark`, `emit`, folds…) and raises nearly every diagnostic. **One `Lower` per bundle** (state is per bundle). Loads the project files from `_projectDir` (`vein.settings`, `vein.marks`, `vein.order`) |
 | **Resolve** | `Semantics/Resolve.cs` | puts a `ResolvedType` on every expression; run from the end of `LowerBundle`, so nothing can skip it. `SamplesTests` demands ≥99% typed |
 | **Link** | `Ir/AppLinker.cs` | an `app` manifest, or one bundle that `need`s installed ones (`LinkNeeds`), becomes ONE module. Shards with clashing names get qualified. `HearRounds.Link` stamps every hear's round BEFORE the merge (it forgets which bundle a shard came from) |
@@ -82,7 +82,7 @@ Anything else that both runtimes do is written twice; `tools/check-backend.sh` i
 
 ## 3. How to change the language — recipes
 
-**A new diagnostic.** The next free code is **VS0432** (VS0431 is the highest on 2026-11-14;
+**A new diagnostic.** The next free code is **VS0435** (VS0434 is the highest on 2026-12-02;
 `grep -rhoE '"VS0[0-9]{3}"' src/Vein.Compiler | sort -u | tail -1`). Raise it in `Lower` with `_diag.Error` /
 `_diag.Warning` and a message that names the fix. Then: a test, a line in `docs/RULES.md` and/or the decision in
 `docs/SYNTAX-DECISIONS.md`, and a row in `docs/ai/1-LANGUAGE.md` §15 if a writer will meet it. Diagnostics about a
@@ -127,6 +127,8 @@ colour in all three (Workbench: a named colour in the `.xshd`, matched by role n
 | how a served program asks kits (`@AskRules`) | `Interp.DoRules` → `HostRequest`, set by `Vein.Cli/ServeCommand.cs` to `VeinRules.Answer`; the world in `Vein.Hosting/VeinRules.Set.cs` (`RulesSet`, lanes, the diff) |
 | how a stranger's site is held in (`veinc serve --guest`) | `Interp.Guest` / `Interp.Guesting` (env, peers, kits, folder cap), `NetHttp.Guarded` + `IsPublic` (public addresses only, checked where it connects), `ServeCommand.GuestLimits` (steps, seconds, answer size) and `ServeCommand.Fresh` (reload on change); `Vein.Tests/GuestServeTests.cs` |
 | which bundles a program links | `Project/AppResolver.cs`, `Project/BundleIndex.cs` (`bundles/` beside the program) |
+| what a `.vss` becomes, which template a `!Name` is | `Project/VssFile.cs` (`TryParse`, `Templates`); D39 in `docs/SYNTAX-DECISIONS.md`, `docs/VSS.md` |
+| what templates exist and how they relate | `Tooling/Connectome.cs` (`veinc connectome`), on `ExecutionModel.Analyze(bundle, outside)` |
 | what a frame costs | `VEIN_PROFILE=1` on a compiled run (`VeinWorld.ProfileReport`); `docs/PERF.md` |
 
 ---

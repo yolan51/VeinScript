@@ -1,0 +1,7 @@
+// vss/compositions/pit_walkers_vss — pit_walkers again, as a .vss (D39).   veinc run pit_walkers.vss --ticks 20
+//
+// What already exists, by name. The new part (the pit, the story) is in shards/ and its one mark in publicators/;
+// the values are in vein.settings, under [you.PitWalkers], each copy named after its template.
+!LevelFile
+!Seek
+!Mortality

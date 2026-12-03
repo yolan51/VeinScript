@@ -1,0 +1,28 @@
+// What is printed, and the checks: vein.settings sets one value of each kind of template (an existing stdlib one,
+// LevelFile.file, and a candidate's, Seek.pace), and both are proved to have taken effect.
+// No template's bundle needs Vein.Console, and a fragment cannot `need`: print and quit are named in full.
+shard Story {
+    var woven = 0
+    var fell = 0
+    var pitKills = 0
+    hear @Woven as w { woven = w.count }
+    hear @Died as d {
+        fell += 1
+        target $Name on d.who as v {
+            target $Name #Pit on d.killer as k {
+                pitKills += 1
+                do *Vein.Console.Io.print(v.Name.text + " fell into " + k.Name.text)
+            }
+        }
+    }
+    each tick as t {
+        if t.frame == 10 {
+            var bad = 0
+            if woven == 2 { do *Vein.Console.Io.print("ok   LevelFile.file from vein.settings: 2 things woven from walkers.json") } else { do *Vein.Console.Io.print("FAIL woven \(woven): LevelFile.file was not taken from vein.settings") bad += 1 }
+            if fell == 2 { do *Vein.Console.Io.print("ok   Seek.pace from vein.settings: both fell by frame 10") } else { do *Vein.Console.Io.print("FAIL \(fell) fell by frame 10: Seek.pace = 2.0 was not taken") bad += 1 }
+            if pitKills == fell { do *Vein.Console.Io.print("ok   every @Died names the pit as its killer") } else { do *Vein.Console.Io.print("FAIL a @Died did not name the pit") bad += 1 }
+            target $Name #Placed not #Dead as s { do *Vein.Console.Io.print("FAIL " + s.Name.text + " is still standing") bad += 1 }
+            if bad == 0 { do *Vein.Console.Io.quit(0) } else { do *Vein.Console.Io.quit(1) }
+        }
+    }
+}
