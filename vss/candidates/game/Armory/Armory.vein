@@ -1,0 +1,48 @@
+// vss/candidates/game/Armory/Armory.vein — CANDIDATE (VSS shard factory, 2026-12-04).
+//
+//   shard Arms from *vss.Armory.Arms.!Armory { tune perArmor = 1.0 }
+//   attach $Gear to sword { damage: 3.0 }   do ownedBy(sword, hero)   mark sword #Carried #Worn
+//
+// The registry says what a sword and a coat of plate are — $Gear { damage, armor, life, mana }, "what a thing adds to
+// its $Owner while it is #Worn" — and nothing reads it. So every program that wants armor writes a constant instead:
+// samples/hear_groups/bundles/Plate.vein takes a quarter off every @Blow and Might.vein adds 20 to every one, whoever
+// strikes and whatever they wear; samples/MyVeinTest's "You swing your sword" is a print line, not a stat.
+//
+// The ideas: a weapon or an armor is an identity the fighter wears (its numbers are the registry's $Gear, whose it is
+// is $Owner, worn is #Worn), so taking it off is `unmark sword #Worn` and a shop or a loot drop can hand it out; a hit
+// is Wounds' @Strike, whose amount folds, so the copied shard only CHANGES it on its way — the attacker's worn damage
+// on, the victim's worn armor off — and Wounds still lands it. $Gear's `life` and `mana` are not this shard's.
+bundle Armory by vss {
+    // @Strike is Wounds' shared event; this shard only changes its amount, a copied Wounds lands it.
+    need "vss.Wounds"
+
+    publicator Arms {
+        // A plain hear in group 5: it reads the amount as earlier rounds left it (a copied Spread rolls in group 3), and
+        // its one write is a contribution to the folded amount. One write per strike, computed first (3-DECISIONS §4).
+        shared("Copy it: a @Strike gains the attacker's #Worn $Gear damage and loses the victim's #Worn $Gear armor.")
+        shard Armory {
+            tune("Multiplies the attacker's worn damage: 0.0 makes weapons count for nothing.")
+            var perDamage: float = 1.0
+            tune("Multiplies the victim's worn armor: 0.5 makes armor stop half as much.")
+            var perArmor: float = 1.0
+            tune("The least a hit does after armor (never more than the hit itself): 1.0 means armor never stops a blow.")
+            var least: float = 0.0
+
+            hear @Strike as s {
+                var add = 0.0
+                var soak = 0.0
+                // A thing's owner is its $Owner, so the scan is over worn things; a carried spare is left out.
+                target $Gear $Owner #Worn as g {
+                    if not (s.attacker == 0) and g.Owner.ownerId == s.attacker { add += g.Gear.damage }
+                    if g.Owner.ownerId == s.victim { soak += g.Gear.armor }
+                }
+                if add > 0.0 or soak > 0.0 {
+                    let raw = s.amount + add * perDamage
+                    let bottom = *Vein.Math.Scalars.min(least, *Vein.Math.Scalars.max(raw, 0.0))
+                    let after = *Vein.Math.Scalars.max(raw - soak * perArmor, bottom)
+                    s.amount += after - s.amount
+                }
+            }
+        }
+    }
+}

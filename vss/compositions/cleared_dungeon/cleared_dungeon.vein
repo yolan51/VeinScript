@@ -1,0 +1,138 @@
+// vss/compositions/cleared_dungeon — samples/RpgDemoCopyPaste's dungeon, assembled from copied shards.
+//
+//   veinc run vss/compositions/cleared_dungeon/cleared_dungeon.vein --ticks 600
+//
+// The RPG writes its whole fight by hand: who hits whom (a scan for the first living foe), the landing (another scan
+// for both sides), the death check, the reward (`fn foeReward`, a third scan) and "is the dungeon cleared?" (a count
+// after every kill). Here each of those is a copied shard, and this file writes only the story:
+//   - the foes are placed in foes.json through the EXISTING template Vein.Editing LevelFile;
+//   - sides are the registry's $Team: the hero is side 1, the foes side 2;
+//   - the hero walks to the next living foe with the earlier candidate Seek ($Motion, #Moving, @Arrived);
+//   - the NEW candidate Melee picks who strikes whom, within `reach`, at each $Fighter's rate, as @Strike;
+//   - Wounds lands it, Mortality says who died and who killed them, Bounty pays the hero;
+//   - the NEW candidate Rout, copied twice, says when a side is gone: side 2 is the win, side 1 the loss.
+
+bundle ClearedDungeon by vsscomp {
+    need "Vein.Editing"
+    need "Vein.Transform"
+    need "Vein.Graphics"
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Seek"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+    need "vss.Rout"
+
+    mark #Hero
+    mark #Foe
+
+    shard Level from *Vein.Editing.Level.!LevelFile { tune file = "level.json"  tune movable = false }
+    shard Walk from *vss.Seek.Travel.!Seek
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Pay from *vss.Bounty.Reward.!Bounty
+    shard FoesDown from *vss.Rout.Sides.!Rout { tune side = 2 }
+    shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+
+    shard Hall {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Motion to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Speed to hero { value: 6.0 }
+            attach $Health to hero { hp: 60.0, max: 60.0 }
+            attach $Team to hero { side: 1 }
+            attach $Fighter to hero { power: 3.0, every: 0.2 }
+            attach $Purse to hero { coins: 0 }
+            mark hero #Hero
+        }
+
+        // The level's things are the foes, of rising menace down the hall (spawn order is file order).
+        hear @Woven as w {
+            target $Name #Placed as p {
+                attach $Health to p { hp: 6.0 + 6.0 * Index, max: 6.0 + 6.0 * Index }
+                attach $Team to p { side: 2 }
+                attach $Fighter to p { power: 1.0, every: 0.5 }
+                attach $Bounty to p { coins: 4 + 4 * Index }
+                mark p #Foe
+            }
+        }
+
+        // A hero standing still walks to the first living foe, unless he already stands where it is.
+        each tick {
+            target $Motion #Hero not #Moving not #Dead as h {
+                var picked = false
+                target $Position #Foe not #Dead as f {
+                    if not picked {
+                        picked = true
+                        if not (h.Motion.x == f.Position.x and h.Motion.z == f.Position.z) {
+                            h.Motion.x = f.Position.x
+                            h.Motion.z = f.Position.z
+                            mark h #Moving
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    shard Story {
+        var frame = 0
+        var woven = 0
+        var firstHeroBlow = 0
+        var blowFrom = 0.0
+        var heroKills = 0
+        var heroFell = false
+        var over = false
+
+        each tick as t { frame = t.frame }
+        hear @Woven as w { woven = w.count }
+        var arrivals = 0
+        hear @Arrived as a { arrivals += 1 }
+        hear @Strike settled as s {
+            if firstHeroBlow == 0 and s.attacker carries #Hero {
+                firstHeroBlow = frame
+                // How far the hero stood from the goblin (x = 3) when he first struck.
+                target $Position on s.attacker as h { blowFrom = 3.0 - h.Position.x }
+            }
+        }
+        hear @Died as d {
+            target $Name #Foe on d.who as v {
+                target $Name #Hero on d.killer as k {
+                    heroKills += 1
+                    do print(k.Name.text + " slew the " + v.Name.text)
+                }
+            }
+        }
+
+        hear @Routed as r {
+            if r.side == 1 { heroFell = true }
+            if r.side == 2 and not over {
+                over = true
+                do print("The dungeon is cleared (frame \(frame)).")
+                var bad = 0
+                if woven == 3 { do print("ok   Level.file from vein.settings: 3 foes placed from foes.json") } else { do print("FAIL woven \(woven): Level.file was not taken") bad += 1 }
+                // At the default reach (0.0) the hero strikes at frame 1, from 3 away.
+                if firstHeroBlow > 1 and blowFrom <= 1.5 { do print("ok   Fight.reach from vein.settings: the hero first struck from \(*Vein.Math.Round.roundTo(blowFrom, 2)) away (frame \(firstHeroBlow)), on his way in") } else { do print("FAIL first blow at frame \(firstHeroBlow) from \(blowFrom) away: Fight.reach = 1.5 was not taken") bad += 1 }
+                if arrivals >= 1 { do print("ok   Seek walked the hero down the hall (\(arrivals) arrivals)") } else { do print("FAIL the hero never arrived") bad += 1 }
+                if heroKills == 3 { do print("ok   all three foes died, and @Died names the hero each time") } else { do print("FAIL the hero is credited with \(heroKills) of 3") bad += 1 }
+                target $Purse #Hero as h {
+                    if h.Purse.coins == 12 { do print("ok   Pay.share from vein.settings: the hero holds 12 (half of 4 + 8 + 12)") } else { do print("FAIL the hero holds \(h.Purse.coins): Pay.share = 50 was not taken") bad += 1 }
+                }
+                target $Health #Hero not #Dead as h {
+                    if h.Health.hp < 60.0 { do print("ok   the foes struck back: the hero ends at \(h.Health.hp) of 60") } else { do print("FAIL the hero was never struck") bad += 1 }
+                }
+                if heroFell { do print("FAIL side 1 was routed too") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+
+        each tick as t {
+            if t.frame == 500 and not over { do print("FAIL the dungeon was not cleared in 500 frames") do quit(1) }
+        }
+    }
+}

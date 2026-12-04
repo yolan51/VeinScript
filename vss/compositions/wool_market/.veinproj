@@ -1,0 +1,4 @@
+{
+  "Principal": "wool_market.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/economy" ]
+}

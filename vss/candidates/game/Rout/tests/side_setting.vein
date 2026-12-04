@@ -1,0 +1,45 @@
+// Rout's setting at the copy: `tune side = 1` watches the heroes, so the hero's fall is @Routed { side: 1 }; a copy
+// told `side = 0` ("nobody's") stays silent when every side-0 bystander falls.
+//   veinc run vss/candidates/game/Rout/tests/side_setting.vein --ticks 12
+bundle SideSetting by vsstest {
+    need "vss.Rout"
+    need "Vein.Console"
+
+    mark #Hero
+
+    shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+    shard NobodysDown from *vss.Rout.Sides.!Rout { tune side = 0 }
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 10.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Hero
+            let crate = spawn()
+            attach $Health to crate { hp: 1.0 }
+            attach $Team to crate { side: 0 }
+            let foe = spawn()
+            attach $Health to foe { hp: 10.0 }
+            attach $Team to foe { side: 2 }
+        }
+        each tick as t {
+            if t.frame == 2 { target $Health $Team not #Hero as b { if b.Team.side == 0 { mark b #Dead } } }
+            if t.frame == 4 { target $Health #Hero as h { mark h #Dead } }
+        }
+    }
+
+    shard Check {
+        var ones = 0
+        var others = 0
+        hear @Routed as r { if r.side == 1 { ones += 1 } else { others += 1 } }
+        each tick as t {
+            if t.frame == 8 {
+                var bad = 0
+                if ones == 1 { do print("ok   side = 1: the hero's fall is @Routed { side: 1 }") } else { do print("FAIL \(ones) routs of side 1: tune side = 1 was not taken") bad += 1 }
+                if others == 0 { do print("ok   side = 0 is nobody's: no @Routed when the crate fell, none for side 2") } else { do print("FAIL \(others) other routs") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

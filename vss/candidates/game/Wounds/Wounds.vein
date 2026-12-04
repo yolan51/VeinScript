@@ -1,0 +1,50 @@
+// vss/candidates/game/Wounds/Wounds.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard Hurt from *vss.Wounds.Blows.!Wounds { tune scale = 1.0 }
+//   emit @Strike { victim: v, attacker: a, amount: 4.0 }
+//
+// Every program that hits something writes the landing by hand: `s.Health.hp -= bite` plus `attach $Struck`
+// (vss/compositions/two_wolves, Mortality's tests), the RPG's @Attack that finds both sides by scanning
+// (samples/RpgDemoCopyPaste), hear_groups' Wounds landing its own @Blow. And the registry's $Shield ("points that
+// soak damage before $Health does") has no shard that soaks: samples/hear_groups/bundles/Shield.vein soaks a
+// constant 20, whatever the body carries. Vein.Game.Combat.@Damaged cannot carry this: it names no attacker.
+//
+// The ideas: a hit is an EVENT (@Strike) whose amount folds, so any bundle may change it on the way (a curse, rage,
+// armor: hear_groups' rounds); the copied shard LANDS it in `settled` — $Shield first, the rest off $Health — and
+// writes $Struck, so a copied Mortality names the attacker when the body dies.
+
+bundle Wounds by vss {
+    // $Struck is Mortality's shared shape, not a second one: this need links it, so a copier that only needs
+    // vss.Wounds still writes the $Struck a copied Mortality reads (checked: a test with no other need, 2026-12-03).
+    need "vss.Mortality"
+
+    publicator Blows {
+        shared("A hit on its way to `victim`: every hear may change `amount`; a copied Wounds lands what is left.")
+        event @Strike { victim: Entity, attacker: Entity = 0, amount: float folds sum }
+
+        // Settled: it reads the amount after every round of hears changed it, and lands it once.
+        shared("Copy it: a @Strike's amount comes off the victim's $Shield, then its $Health; $Struck names the attacker.")
+        shard Wounds {
+            tune("Multiplies every strike: 0.5 halves all damage, 2.0 doubles it.")
+            var scale: float = 1.0
+            tune("Part of each strike (0.0 to 1.0) that goes past $Shield straight to $Health.")
+            var pierce: float = 0.0
+
+            hear @Strike settled as s {
+                let total = s.amount * scale
+                let past = total * pierce
+                let rest = total - past
+                // One identity, one target (RULES-OF-THUMB 4): a shielded body and a bare one are two heads.
+                target $Health $Shield not #Dead on s.victim as h {
+                    let soak = *Vein.Math.Scalars.min(rest, *Vein.Math.Scalars.max(h.Shield.sp, 0.0))
+                    h.Shield.sp -= soak
+                    h.Health.hp -= past + rest - soak
+                }
+                target $Health not #Dead on s.victim as h {
+                    if not (h carries $Shield) { h.Health.hp -= total }
+                    if not (s.attacker == 0) { attach $Struck to h { striker: s.attacker } }
+                }
+            }
+        }
+    }
+}

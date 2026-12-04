@@ -1,0 +1,72 @@
+// Chronicle's settings at the copy: its words (slew, fell, hit, nobody), hits = true tells strikes too, echo = false
+// prints nothing. A program cannot hear @Print (VS0362), so the echo check is a tripwire: `nobody` is set to a text
+// beginning "FAIL", so if echo = false were not taken, a line beginning FAIL would be printed and the run would fail
+// (vss/check-all.sh fails any run printing a line that begins FAIL).
+//   veinc run vss/candidates/game/Chronicle/tests/words.vein --ticks 10
+bundle Words by vsstest {
+    need "vss.Chronicle"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    mark #Tom
+    mark #Grey
+
+    shard Tale from *vss.Chronicle.Story.!Chronicle {
+        tune slew = "took"
+        tune fell = "dropped"
+        tune hit = "bites"
+        tune nobody = "FAIL echo = false was not taken, this was printed:"
+        tune hits = true
+        tune echo = false
+    }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Seed {
+        run once {
+            let tom = spawn()
+            attach $Name to tom { text: "Tom" }
+            attach $Health to tom { hp: 10.0 }
+            mark tom #Tom
+            let grey = spawn()
+            attach $Name to grey { text: "Grey" }
+            attach $Health to grey { hp: 4.0 }
+            mark grey #Grey
+            // No $Name and no striker: "<nobody> dropped".
+            let crate = spawn()
+            attach $Health to crate { hp: 0.0 }
+        }
+    }
+
+    shard Strike {
+        each tick as t {
+            if t.frame == 2 {
+                target $Health #Tom as a {
+                    target $Health #Grey as b { emit @Strike { victim: a, attacker: b, amount: 2.0 } }
+                }
+            }
+            if t.frame == 3 {
+                target $Health #Tom as a {
+                    target $Health #Grey as b { emit @Strike { victim: b, attacker: a, amount: 4.0 } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var told: list<string> = []
+        hear @Told as t { told += t.line }
+        each tick as t {
+            if t.frame == 7 {
+                var bad = 0
+                let all = join(told, " | ")
+                if contains(all, "Tom took Grey") { do print("ok   slew = \"took\": \"Tom took Grey\"") } else { do print("FAIL slew = \"took\" was not taken: \(all)") bad += 1 }
+                if contains(all, "Grey bites Tom for 2") and contains(all, "Tom bites Grey for 4") { do print("ok   hits = true, hit = \"bites\": both strikes told") } else { do print("FAIL hits/hit not taken: \(all)") bad += 1 }
+                if contains(all, "this was printed: dropped") { do print("ok   nobody and fell: the unnamed crate \"dropped\"") } else { do print("FAIL nobody/fell not taken: \(all)") bad += 1 }
+                if len(told) == 4 { do print("ok   4 lines told as @Told, none printed (echo = false)") } else { do print("FAIL \(len(told)) lines: \(all)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

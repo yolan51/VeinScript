@@ -1,0 +1,115 @@
+// vss/compositions/spike_road — a road of spike traps, assembled: no movement, overlap, wound or death written.
+//
+//   veinc run vss/compositions/spike_road/spike_road.vein --ticks 240
+//
+// samples/game_collision.vein shows what a headless game writes today to know two boxes meet: two nested scans, its
+// own `abs`, every overlap printed again every frame, and no way to say "stepped ON the trap" once. Here:
+//   - the NEW candidate Contact says @Collided once when a walker's box meets a trap's, @Separated when it leaves —
+//     and when it dies standing in one;
+//   - the earlier candidates Seek (walks each #Moving body to its $Motion, says @Arrived), Wounds (lands a @Strike)
+//     and Mortality (#Dead at 0 hp, @Died naming the trap that struck last) do the rest.
+// The game's own rule is one hear: a trap that a living body touches strikes it for `spike`.
+
+bundle SpikeRoad by vsscomp {
+    need "Vein.Game"
+    need "Vein.Console"
+    need "vss.Contact"
+    need "vss.Seek"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Hero
+    mark #Squire
+    mark #Trap
+
+    shard Touch from *vss.Contact.Touch.!Contact
+    shard Walk from *vss.Seek.Travel.!Seek
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    SF trap(name: string, x: float, y: float) {
+        let t = spawn()
+        attach $Name to t { text: name }
+        attach $Position to t { x: x, y: y, z: 0.0 }
+        attach $Collider to t { width: 0.5, height: 0.5 }
+        mark t #Trap
+    }
+
+    shard Road {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to hero { width: 0.5, height: 0.5 }
+            attach $Motion to hero { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Speed to hero { value: 10.0 }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            mark hero #Moving #Hero
+            let squire = spawn()
+            attach $Name to squire { text: "Squire" }
+            attach $Position to squire { x: -3.0, y: 0.0, z: 0.0 }
+            attach $Collider to squire { width: 0.5, height: 0.5 }
+            attach $Motion to squire { x: 18.0, y: 0.0, z: 0.0 }
+            attach $Speed to squire { value: 10.0 }
+            attach $Health to squire { hp: 20.0, max: 20.0 }
+            mark squire #Moving #Squire
+            do trap("first", 5.0, 0.0)
+            do trap("beside", 10.0, 1.4)
+            do trap("last", 15.0, 0.0)
+        }
+    }
+
+    // The game's one rule.
+    shard Spikes {
+        tune("Damage a trap deals each time a living body steps on it.")
+        var spike: float = 8.0
+        hear *Vein.Game.Collision.@Collided as c {
+            if c.a carries #Trap and c.b carries $Health { emit @Strike { victim: c.b, attacker: c.a, amount: spike } }
+            if c.b carries #Trap and c.a carries $Health { emit @Strike { victim: c.a, attacker: c.b, amount: spike } }
+        }
+    }
+
+    shard Story {
+        var heroArrived = false
+        var squireArrived = false
+        var squireKiller = ""
+        var squireLeft = 0
+        var besideHits = 0
+        var bad = 0
+
+        hear *Vein.Game.Collision.@Collided as c {
+            target $Name #Trap on c.b as t { if t.Name.text == "beside" { besideHits += 1 } }
+        }
+        hear *Vein.Game.Collision.@Separated as s {
+            if s.a carries #Squire { squireLeft += 1 }
+        }
+        hear @Arrived as a {
+            if a.who carries #Hero { heroArrived = true }
+            if a.who carries #Squire { squireArrived = true }
+        }
+        hear @Died as d {
+            if d.who carries #Squire {
+                target $Name #Trap on d.killer as k { squireKiller = k.Name.text }
+                do print("The squire falls on the \(squireKiller) trap.")
+            }
+        }
+
+        each tick as t {
+            if t.frame == 200 {
+                // 3 traps × 8 from 30 = 6 (skin 0.3 from vein.settings); bare, the beside trap is missed: 14.
+                target $Health #Hero as h {
+                    if heroArrived and h.Health.hp == 6.0 { do print("ok   Touch.skin from vein.settings: the hero met all three traps and arrived on 6 hp") } else { do print("FAIL hero hp \(h.Health.hp), arrived \(heroArrived): Touch.skin = 0.3 was not taken") bad += 1 }
+                }
+                if besideHits == 2 { do print("ok   Contact: the trap beside the road caught both walkers, once each") } else { do print("FAIL the beside trap was met \(besideHits) times") bad += 1 }
+                // 20 − 8 − 8 − 8: dead on the last trap, struck by it, so Seek leaves it there.
+                target $Name #Squire #Dead as s {
+                    if squireKiller == "last" and not squireArrived { do print("ok   Wounds + Mortality: the squire died on the last trap, named as killer; Seek left him there") } else { do print("FAIL squire killer '\(squireKiller)', arrived \(squireArrived)") bad += 1 }
+                }
+                target $Name #Squire not #Dead as s { do print("FAIL the squire lives") bad += 1 }
+                // first and beside parted as he walked on; last parted because he died standing in it.
+                if squireLeft == 3 { do print("ok   Contact: the squire was @Separated from all three traps, the last as he died in it") } else { do print("FAIL the squire left \(squireLeft) traps") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

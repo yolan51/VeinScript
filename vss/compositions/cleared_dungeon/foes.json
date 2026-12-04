@@ -1,0 +1,3 @@
+[{"text":"Goblin","x":3,"y":0,"z":0,"source":"goblin.tscn"},
+ {"text":"Orc","x":6,"y":0,"z":0,"source":"orc.tscn"},
+ {"text":"Dragon","x":9,"y":0,"z":0,"source":"dragon.tscn"}]

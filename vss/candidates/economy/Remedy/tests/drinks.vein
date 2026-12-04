@@ -1,0 +1,112 @@
+// Remedy: @Used of a carried potion by its owner heals up to max and spends one; an empty stack or a full drinker is
+// @Refused and spends nothing; someone else's flask, one on the ground, another kind and a dead drinker do nothing.
+//   veinc run vss/candidates/economy/Remedy/tests/drinks.vein --ticks 8
+bundle Drinks by vsstest {
+    need "vss.Remedy"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Thief
+    mark #Ghost
+    mark #Flask
+    mark #Spare
+    mark #Ground
+    mark #Rock
+    mark #GhostFlask
+
+    shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 12.0 }
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 10.0, max: 30.0 }
+            mark hero #Hero
+            let thief = spawn()
+            attach $Health to thief { hp: 1.0, max: 30.0 }
+            mark thief #Thief
+            let ghost = spawn()
+            attach $Health to ghost { hp: 0.0, max: 30.0 }
+            mark ghost #Ghost #Dead
+            let flask = spawn()
+            attach $Item to flask { kind: "potion", qty: 2 }
+            do ownedBy(flask, hero)
+            mark flask #Carried #Flask
+            let spare = spawn()
+            attach $Item to spare { kind: "potion", qty: 1 }
+            do ownedBy(spare, hero)
+            mark spare #Carried #Spare
+            let ground = spawn()
+            attach $Item to ground { kind: "potion", qty: 5 }
+            do ownedBy(ground, hero)
+            mark ground #Ground
+            let rock = spawn()
+            attach $Item to rock { kind: "rock", qty: 1 }
+            do ownedBy(rock, hero)
+            mark rock #Carried #Rock
+            let gf = spawn()
+            attach $Item to gf { kind: "potion", qty: 1 }
+            do ownedBy(gf, ghost)
+            mark gf #Carried #GhostFlask
+        }
+        each tick as t {
+            target $Health #Hero as h {
+                if t.frame == 1 {
+                    // Three drinks in one frame from a stack of 2: 10 → 22 → 30 (capped), then "none left".
+                    target $Item #Flask as f {
+                        emit @Used { who: h, what: f }
+                        emit @Used { who: h, what: f }
+                        emit @Used { who: h, what: f }
+                        target $Health #Thief as th { emit @Used { who: th, what: f } }
+                    }
+                    target $Item #Ground as g { emit @Used { who: h, what: g } }
+                    target $Item #Rock as r { emit @Used { who: h, what: r } }
+                    target $Item #GhostFlask as gf { target $Health #Ghost as gh { emit @Used { who: gh, what: gf } } }
+                }
+                if t.frame == 2 {
+                    // Full: refused, and the spare is kept.
+                    target $Item #Spare as s { emit @Used { who: h, what: s } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var noneLeft = 0
+        var full = 0
+        var other = 0
+        var bad = 0
+        hear @Refused as r {
+            if r.why == "none left" and r.what carries #Flask { noneLeft += 1 } else if r.why == "already full" and r.what carries #Spare { full += 1 } else { other += 1 }
+        }
+        each tick as t {
+            if t.frame == 4 {
+                target $Health #Hero as h {
+                    if h.Health.hp == 30.0 { do print("ok   two drinks: 10 + 12 + 8, capped at max 30") } else { do print("FAIL hero hp \(h.Health.hp)") bad += 1 }
+                }
+                target $Item #Flask as f {
+                    if f.Item.qty == 0 { do print("ok   the stack of 2 is spent, and stays carried at 0") } else { do print("FAIL flask qty \(f.Item.qty)") bad += 1 }
+                }
+                if noneLeft == 1 { do print("ok   the third drink: @Refused \"none left\"") } else { do print("FAIL \(noneLeft) none-left refusals") bad += 1 }
+                if full == 1 { do print("ok   a full hero: @Refused \"already full\"") } else { do print("FAIL \(full) already-full refusals") bad += 1 }
+                target $Item #Spare as s {
+                    if s.Item.qty == 1 { do print("ok   refused at full: the spare is kept") } else { do print("FAIL spare qty \(s.Item.qty)") bad += 1 }
+                }
+                target $Health #Thief as th {
+                    if th.Health.hp == 1.0 { do print("ok   someone else's flask heals nobody") } else { do print("FAIL thief hp \(th.Health.hp)") bad += 1 }
+                }
+                target $Item #Ground as g {
+                    if g.Item.qty == 5 { do print("ok   a potion on the ground (not #Carried) is not drunk") } else { do print("FAIL ground qty \(g.Item.qty)") bad += 1 }
+                }
+                target $Item #Rock as r {
+                    if r.Item.qty == 1 { do print("ok   another kind is not this remedy's") } else { do print("FAIL rock qty \(r.Item.qty)") bad += 1 }
+                }
+                target $Item #GhostFlask as gf {
+                    if gf.Item.qty == 1 { do print("ok   the dead drink nothing") } else { do print("FAIL ghost flask qty \(gf.Item.qty)") bad += 1 }
+                }
+                if other == 0 { do print("ok   no other refusal") } else { do print("FAIL \(other) unexpected refusals") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

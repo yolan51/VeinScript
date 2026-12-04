@@ -1,0 +1,102 @@
+// vss/compositions/slime_road — samples/MyVeinTest's slime fight, assembled: no blow, death, reward or potion written.
+//
+//   veinc run vss/compositions/slime_road/slime_road.vein --ticks 600
+//
+// samples/MyVeinTest writes VEIN QUEST by hand: shard vars `heroHp`, `slimeHp`, `potions`, `gold`, an SF per action,
+// `heroHp = heroHp + 12` with no ceiling, its own "Your bag is empty!". Here the hero and the slime are identities
+// with the registry's $Health and $Team, and every rule is a copied shard:
+//   - the earlier candidates Melee (who strikes, how often), Wounds (lands it) and Mortality (#Dead, @Died) fight;
+//   - the earlier candidate Bounty pays the slime's 15 gold into the killer's $Purse;
+//   - the NEW candidate Remedy drinks: the potions are a carried $Item stack of 2, owned by the hero; it heals up to
+//     max, spends one, and says @Refused in MyVeinTest's own words when the bag is empty.
+// The only lines of the game's own are the player's hand: three @Used at fixed frames, as a key press would say them.
+
+bundle SlimeRoad by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Remedy"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+
+    mark #Hero
+    mark #Slime
+    mark #Bag
+
+    shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 6.0  tune noneLeft = "Your bag is empty!" }
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Loot from *vss.Bounty.Reward.!Bounty
+
+    shard Road {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Fighter to hero { power: 5.0, every: 1.0 }
+            attach $Purse to hero { coins: 0 }
+            mark hero #Player #Hero
+            let bag = spawn()
+            attach $Item to bag { kind: "potion", qty: 2 }
+            do ownedBy(bag, hero)
+            mark bag #Carried #Bag
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 40.0, max: 40.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 6.0, every: 1.0 }
+            attach $Bounty to slime { coins: 15 }
+            mark slime #Enemy #Slime
+        }
+    }
+
+    // The player's hand: drink at 2.5 s and 3.5 s (between the slime's bites at each whole second), and once more
+    // at 6.5 s, when the bag is empty.
+    shard Hand {
+        each tick as t {
+            if t.frame == 150 or t.frame == 210 or t.frame == 390 {
+                target $Health #Hero not #Dead as h {
+                    target $Item #Bag as b { emit @Used { who: h, what: b } }
+                }
+            }
+        }
+    }
+
+    shard Story {
+        var slimeDown = false
+        var heroDown = false
+        var emptyBag = 0
+        var bad = 0
+
+        hear @Died as d {
+            if d.who carries #Slime and d.killer carries #Hero {
+                slimeDown = true
+                do print("The Slime melts away.")
+            }
+            if d.who carries #Hero { heroDown = true  do print("You collapse... GAME OVER.") }
+        }
+        hear @Refused as r {
+            if r.what carries #Bag { emptyBag += 1  do print(r.why) }
+        }
+
+        each tick as t {
+            if t.frame == 540 {
+                if slimeDown { do print("ok   Melee + Wounds + Mortality: the hero killed the slime") } else { do print("FAIL the slime lives") bad += 1 }
+                // 30 − 3 bites (18) + 12 − 1 bite + 12 (to max 30) − 4 bites (24) = 6. At the copy's heal 6 he dies at 6 s.
+                target $Health #Hero as h {
+                    if not heroDown and h.Health.hp == 6.0 { do print("ok   Potions.heal from vein.settings: 12 a drink, the hero stands on 6 hp") } else { do print("FAIL hero hp \(h.Health.hp), down \(heroDown): Potions.heal = 12.0 was not taken") bad += 1 }
+                }
+                target $Item #Bag as b {
+                    if b.Item.qty == 0 and emptyBag == 1 { do print("ok   Remedy: two drinks spent the bag; the third was refused") } else { do print("FAIL bag \(b.Item.qty), \(emptyBag) refusals") bad += 1 }
+                }
+                target $Purse #Hero as p {
+                    if p.Purse.coins == 15 { do print("ok   Bounty: the slime's 15 gold went to its killer") } else { do print("FAIL hero holds \(p.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

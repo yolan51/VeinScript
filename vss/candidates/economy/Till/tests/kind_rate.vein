@@ -1,0 +1,50 @@
+// Till's settings at two copies: a wool store paying half (rate 50, rounded down) and a dairy taking only milk; a
+// kind neither buys (stone) is sold to nobody.
+//   veinc run vss/candidates/economy/Till/tests/kind_rate.vein --ticks 6
+bundle KindRate by vsstest {
+    need "vss.Till"
+    need "Vein.Console"
+
+    mark #Farmer
+
+    shard Wool from *vss.Till.Store.!Till { tune kind = "wool"  tune rate = 50 }
+    shard Dairy from *vss.Till.Store.!Till { tune kind = "milk" }
+
+    shard Seed {
+        run once {
+            let f = spawn()
+            attach $Purse to f { coins: 0 }
+            mark f #Farmer
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Purse #Farmer as f {
+                    emit @Produced { kind: "wool", qty: 3, price: 3, maker: f, who: f }
+                    emit @Produced { kind: "milk", qty: 2, price: 5, maker: f, who: f }
+                    emit @Produced { kind: "stone", qty: 9, price: 9, maker: f, who: f }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var wool = 0
+        var milk = 0
+        var other = 0
+        var bad = 0
+        hear @Sold as s {
+            if s.kind == "wool" { wool += s.coins } else if s.kind == "milk" { milk += s.coins } else { other += 1 }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                if wool == 4 { do print("ok   wool at rate 50: 3 x 3 = 9, half rounded down = 4") } else { do print("FAIL wool paid \(wool)") bad += 1 }
+                if milk == 10 { do print("ok   the dairy bought the milk only, in full: 2 x 5 = 10") } else { do print("FAIL milk paid \(milk)") bad += 1 }
+                if other == 0 { do print("ok   no store bought the stone") } else { do print("FAIL \(other) other sales") bad += 1 }
+                target $Purse #Farmer as f {
+                    if f.Purse.coins == 14 { do print("ok   the farmer holds 14") } else { do print("FAIL farmer holds \(f.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,67 @@
+// Roster at its defaults (strikes 1, takeOwned, say off): Ann and Bob speak in one frame and join with seats 0 and 1;
+// Ann speaking again joins nobody; one undelivered line to Bob and he leaves, his owned avatar with him, Ann's kept;
+// a line to Cy, who never spoke, changes nothing; Bob speaks again and joins anew, in seat 1.
+//   veinc run vss/candidates/net/Roster/tests/joins_leaves.vein --ticks 20
+bundle RosterJoinsLeaves by vsstest {
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Cy
+    mark #Avatar
+
+    shard Door from *vss.Roster.Peers.!Roster
+
+    shard Game {
+        // The game's own rule: whoever joins gets an avatar it owns.
+        hear *vss.Roster.Peers.@Joined as j {
+            let a = spawn()
+            attach $Name to a { text: "\(j.addr)" }
+            attach $Owner to a { ownerId: j.who }
+            mark a #Avatar
+        }
+    }
+
+    shard Check {
+        var joins = ""
+        var lefts = ""
+        var bad = 0
+        hear *vss.Roster.Peers.@Joined as j { joins += "\(j.addr)\(j.seat);" }
+        hear *vss.Roster.Peers.@Left as l { lefts += "\(l.addr);" }
+
+        fn peers() return string {
+            var s = ""
+            target $Peer as p { s += "\(p.Peer.addr);" }
+            return s
+        }
+        fn avatars() return string {
+            var s = ""
+            target $Name #Avatar as a { s += a.Name.text + ";" }
+            return s
+        }
+
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "yo" }
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "again" }
+            }
+            if t.frame == 3 {
+                emit *Vein.Net.Peer.@Undelivered { to: #Bob, text: "x" }
+                emit *Vein.Net.Peer.@Undelivered { to: #Cy, text: "x" }
+            }
+            if t.frame == 5 {
+                if joins == "Ann0;Bob1;" { do print("ok   two join once each, seats 0 and 1") } else { do print("FAIL joins: \(joins)") bad += 1 }
+                if lefts == "Bob;" { do print("ok   one undelivered line and Bob leaves; Cy, never a peer, changes nothing") } else { do print("FAIL lefts: \(lefts)") bad += 1 }
+                if peers() == "Ann;" { do print("ok   Ann is the only $Peer left") } else { do print("FAIL peers: \(peers())") bad += 1 }
+                if avatars() == "Ann;" { do print("ok   Bob's owned avatar left with him") } else { do print("FAIL avatars: \(avatars())") bad += 1 }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "back" }
+            }
+            if t.frame == 8 {
+                if joins == "Ann0;Bob1;Bob1;" { do print("ok   Bob speaks again and joins anew, seat 1") } else { do print("FAIL rejoin: \(joins)") bad += 1 }
+                if peers() == "Ann;Bob;" { do print("ok   two peers again") } else { do print("FAIL peers after rejoin: \(peers())") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

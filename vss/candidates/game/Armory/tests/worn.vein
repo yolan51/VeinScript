@@ -1,0 +1,86 @@
+// Armory at its defaults: worn damage is added to the wearer's hits, worn armor taken off hits on the wearer (never
+// below 0); a carried spare, another body's armor and a taken-off sword count for nothing.
+//   veinc run vss/candidates/game/Armory/tests/worn.vein --ticks 10
+bundle ArmoryWorn by vsstest {
+    need "vss.Armory"
+    need "vss.Wounds"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Knight
+    mark #Goblin
+    mark #Dummy
+    mark #Sword
+
+    shard Arms from *vss.Armory.Arms.!Armory
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        run once {
+            let knight = spawn()
+            attach $Health to knight { hp: 30.0, max: 30.0 }
+            mark knight #Knight
+            let sword = spawn()
+            attach $Gear to sword { damage: 3.0 }
+            do ownedBy(sword, knight)
+            mark sword #Carried #Worn #Sword
+            let plate = spawn()
+            attach $Gear to plate { armor: 2.0 }
+            do ownedBy(plate, knight)
+            mark plate #Carried #Worn
+            let axe = spawn()
+            attach $Gear to axe { damage: 10.0 }
+            do ownedBy(axe, knight)
+            mark axe #Carried
+
+            let goblin = spawn()
+            attach $Health to goblin { hp: 20.0, max: 20.0 }
+            mark goblin #Goblin
+            let helm = spawn()
+            attach $Gear to helm { armor: 1.0 }
+            do ownedBy(helm, goblin)
+            mark helm #Worn
+
+            let dummy = spawn()
+            attach $Health to dummy { hp: 50.0, max: 50.0 }
+            mark dummy #Dummy
+            let tower = spawn()
+            attach $Gear to tower { armor: 50.0 }
+            mark tower #Worn
+        }
+        each tick as t {
+            target $Health #Knight as k {
+                target $Health #Goblin as g {
+                    target $Health #Dummy as d {
+                        if t.frame == 1 {
+                            emit @Strike { victim: g, attacker: k, amount: 4.0 }     // 4 + 3 sword − 1 helm = 6
+                            emit @Strike { victim: k, attacker: g, amount: 1.0 }     // 1 − 2 plate: nothing, not a heal
+                            emit @Strike { victim: k, amount: 5.0 }                  // a pit: 5 − 2 = 3
+                            emit @Strike { victim: d, attacker: k, amount: 2.0 }     // 2 + 3 (the axe is only carried) = 5
+                        }
+                        if t.frame == 2 { target $Gear #Sword as s { unmark s #Worn } }
+                        if t.frame == 4 { emit @Strike { victim: d, attacker: k, amount: 2.0 } }  // sword off: 2
+                    }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        each tick as t {
+            if t.frame == 6 {
+                target $Health #Goblin as g {
+                    if g.Health.hp == 14.0 { do print("ok   the knight's worn sword adds 3, the goblin's helm takes 1 off") } else { do print("FAIL goblin hp \(g.Health.hp)") bad += 1 }
+                }
+                target $Health #Knight as k {
+                    if k.Health.hp == 27.0 { do print("ok   plate stops a weak hit whole (no heal) and 2 of a pit's 5") } else { do print("FAIL knight hp \(k.Health.hp)") bad += 1 }
+                }
+                target $Health #Dummy as d {
+                    if d.Health.hp == 43.0 { do print("ok   a carried axe adds nothing; the sword taken off adds nothing") } else { do print("FAIL dummy hp \(d.Health.hp)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,163 @@
+// vss/compositions/wolf_field — a pack runs at the flock, and the shepherd runs at the pack: no chase written by hand.
+//
+//   veinc run vss/compositions/wolf_field/wolf_field.vein --ticks 900
+//
+// vss/compositions/cleared_dungeon still wrote one piece of the fight by hand: "a hero standing still walks to the first
+// living foe" (pick it, copy its place into $Motion, mark #Moving). A chase after something that MOVES (a wolf after
+// a sheep, a shepherd after the wolf) needed those lines every tick for both sides. Here:
+//   - the pack is placed in pack.json through the EXISTING template Vein.Editing LevelFile;
+//   - sides are the registry's $Team: the flock and Tom are side 1, the wolves side 2;
+//   - the NEW candidate Pursue picks each #Pursuer's quarry (the first living body of the other side) and sets its
+//     $Motion, halting `stop` short; the earlier candidate Seek walks it there;
+//   - Melee (within `reach`) picks who strikes whom, Wounds lands it, Mortality says who died and who killed them;
+//   - the NEW candidate Chronicle tells each kill in words, as a line and an @Told;
+//   - Rout says when the pack is gone.
+// The wolves are not told to hunt the sheep, nor Tom to hunt the wolves: spawn order and sides decide (the flock is
+// spawned before Tom, so the wolves go for Dolly; the wolves are Tom's only foes). Tom starts far off, so the pack
+// reaches Dolly, halts `stop` short of her and bites, before he comes running.
+
+bundle WolfField by vsscomp {
+    need "Vein.Editing"
+    need "Vein.Transform"
+    need "Vein.Graphics"
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Seek"
+    need "vss.Pursue"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Chronicle"
+    need "vss.Rout"
+
+    mark #Tom
+    mark #Sheep
+    mark #Wolf
+
+    shard Level from *Vein.Editing.Level.!LevelFile { tune file = "level.json"  tune movable = false }
+    shard Chase from *vss.Pursue.Hunt.!Pursue
+    shard Walk from *vss.Seek.Travel.!Seek
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Tale from *vss.Chronicle.Story.!Chronicle
+    shard PackGone from *vss.Rout.Sides.!Rout { tune side = 2 }
+
+    shard Field {
+        run once {
+            let dolly = spawn()
+            attach $Name to dolly { text: "Dolly" }
+            attach $Position to dolly { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to dolly { hp: 40.0, max: 40.0 }
+            attach $Team to dolly { side: 1 }
+            mark dolly #Sheep
+            let molly = spawn()
+            attach $Name to molly { text: "Molly" }
+            attach $Position to molly { x: -1.0, y: 0.0, z: 2.0 }
+            attach $Health to molly { hp: 40.0, max: 40.0 }
+            attach $Team to molly { side: 1 }
+            mark molly #Sheep
+            let tom = spawn()
+            attach $Name to tom { text: "Tom" }
+            attach $Position to tom { x: -30.0, y: 0.0, z: 0.0 }
+            attach $Motion to tom { x: -30.0, y: 0.0, z: 0.0 }
+            attach $Speed to tom { value: 5.0 }
+            attach $Health to tom { hp: 30.0, max: 30.0 }
+            attach $Team to tom { side: 1 }
+            attach $Fighter to tom { power: 3.0, every: 0.25 }
+            mark tom #Tom #Pursuer
+        }
+
+        // The level's things are the pack.
+        hear @Woven as w {
+            target $Name $Position #Placed as p {
+                attach $Motion to p { x: p.Position.x, y: p.Position.y, z: p.Position.z }
+                attach $Speed to p { value: 4.0 }
+                attach $Health to p { hp: 6.0, max: 6.0 }
+                attach $Team to p { side: 2 }
+                attach $Fighter to p { power: 1.0, every: 0.5 }
+                mark p #Wolf #Pursuer
+            }
+        }
+    }
+
+    shard Story {
+        var frame = 0
+        var woven = 0
+        var strikes = 0
+        var farthest = 0.0
+        var tomTook = 0
+        var lastWolf: Entity = 0
+        var firstHalt = -1.0
+        var tookLine = false
+        var over = false
+
+        each tick as t { frame = t.frame }
+        hear @Woven as w { woven = w.count }
+
+        // How far apart striker and victim stood at each blow.
+        hear @Strike settled as s {
+            strikes += 1
+            target $Position on s.attacker as a {
+                target $Position on s.victim as v {
+                    let dx = a.Position.x - v.Position.x
+                    let dz = a.Position.z - v.Position.z
+                    let gap = *Vein.Math.Roots.sqrt(dx * dx + dz * dz)
+                    if gap > farthest { farthest = gap }
+                }
+            }
+        }
+        // Where the first wolf to arrive stands from Dolly.
+        hear @Arrived as a {
+            if firstHalt < 0.0 and a.who carries #Wolf {
+                target $Position on a.who as w {
+                    target $Position $Name #Sheep as s {
+                        if s.Name.text == "Dolly" {
+                            let dx = w.Position.x - s.Position.x
+                            let dz = w.Position.z - s.Position.z
+                            firstHalt = *Vein.Math.Roots.sqrt(dx * dx + dz * dz)
+                        }
+                    }
+                }
+            }
+        }
+        hear @Died as d {
+            if d.killer carries #Tom and d.who carries #Wolf {
+                tomTook += 1
+                lastWolf = d.who
+            }
+        }
+        hear @Told as t {
+            if startsWith(t.line, "Tom took ") and t.who carries #Tom { tookLine = true }
+        }
+
+        hear @Routed as r {
+            if r.side == 2 and not over {
+                over = true
+                do print("The pack is gone (frame \(frame)).")
+                var bad = 0
+                if woven == 2 { do print("ok   Level.file from vein.settings: 2 wolves placed from pack.json") } else { do print("FAIL woven \(woven): Level.file was not taken") bad += 1 }
+                if tomTook == 2 { do print("ok   Tom ran down and took both wolves (Pursue + Seek + Melee, nothing hand-written)") } else { do print("FAIL Tom took \(tomTook) of 2") bad += 1 }
+                if tookLine { do print("ok   Tale.slew from vein.settings: a kill was told \"Tom took …\"") } else { do print("FAIL no \"Tom took\" line: Tale.slew = \"took\" was not taken") bad += 1 }
+                // Melee measures where things stood at the last commit; one frame of walking (5 × 1/60) is allowed.
+                if strikes > 0 and farthest <= 1.6 { do print("ok   Fight.reach from vein.settings: \(strikes) blows, none from farther than \(*Vein.Math.Round.roundTo(farthest, 2))") } else { do print("FAIL \(strikes) blows, one from \(farthest) away: Fight.reach = 1.5 was not taken") bad += 1 }
+                // Dolly stands still, so the first wolf to arrive halted exactly `stop` short of her.
+                if firstHalt >= 0.95 and firstHalt <= 1.05 { do print("ok   Chase.stop from vein.settings: the first wolf halted \(*Vein.Math.Round.roundTo(firstHalt, 2)) short of Dolly") } else { do print("FAIL the first wolf halted \(firstHalt) from Dolly: Chase.stop = 1.0 was not taken") bad += 1 }
+                target $Position #Tom as tom {
+                    target $Position on lastWolf as w {
+                        let dx = tom.Position.x - w.Position.x
+                        let dz = tom.Position.z - w.Position.z
+                        let gap = *Vein.Math.Roots.sqrt(dx * dx + dz * dz)
+                        if gap >= 0.9 and gap <= 1.1 { do print("ok   Chase.stop: Tom too halted \(*Vein.Math.Round.roundTo(gap, 2)) from the last wolf") } else { do print("FAIL Tom stands \(gap) from the last wolf: Chase.stop = 1.0 was not taken") bad += 1 }
+                    }
+                }
+                target $Health #Sheep #Dead as s { do print("FAIL a sheep died before Tom came") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+
+        each tick as t {
+            if t.frame == 800 and not over { do print("FAIL the pack was not gone in 800 frames (\(woven) wolves placed: Level.file = \"pack.json\" is what places them)") do quit(1) }
+        }
+    }
+}

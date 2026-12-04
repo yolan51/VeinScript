@@ -1,0 +1,66 @@
+// Yield: each living $Yield says @Produced every `every` seconds, with its kind, qty and price, for its $Owner
+// (0 with none); the dead and a zero `every` make nothing.
+//   veinc run vss/candidates/economy/Yield/tests/yields.vein --ticks 70
+bundle Yields by vsstest {
+    need "vss.Yield"
+    need "Vein.Console"
+    need "Vein.Core"
+
+    mark #Shepherd
+    mark #Ewe
+    mark #Crop
+    mark #Carcass
+    mark #Idle
+
+    shard Grow from *vss.Yield.Produce.!Yield
+
+    shard Seed {
+        run once {
+            let shepherd = spawn()
+            attach $Purse to shepherd { coins: 0 }
+            mark shepherd #Shepherd
+            let ewe = spawn()
+            attach $Yield to ewe { kind: "wool", qty: 2, price: 3, every: 0.5 }
+            do ownedBy(ewe, shepherd)
+            mark ewe #Ewe
+            let crop = spawn()
+            attach $Yield to crop { kind: "wheat", qty: 5, price: 1, every: 1.0 }
+            mark crop #Crop
+            let carcass = spawn()
+            attach $Yield to carcass { kind: "wool", every: 0.25 }
+            mark carcass #Carcass
+            mark carcass #Dead
+            let idle = spawn()
+            attach $Yield to idle { kind: "stone", every: 0.0 }
+            mark idle #Idle
+        }
+    }
+
+    shard Count {
+        var ewe = 0
+        var crop = 0
+        var other = 0
+        var bad = 0
+
+        hear @Produced as p {
+            if p.kind == "wool" and p.qty == 2 and p.price == 3 {
+                target $Yield #Ewe on p.maker as e {
+                    target $Purse #Shepherd on p.who as s { ewe += 1 }
+                }
+            } else if p.kind == "wheat" and p.qty == 5 and p.price == 1 and p.who == 0 {
+                target $Yield #Crop on p.maker as c { crop += 1 }
+            } else {
+                other += 1
+            }
+        }
+
+        each tick as t {
+            if t.frame == 62 {
+                if ewe == 2 { do print("ok   the ewe yielded twice in a second, wool x2 at 3, for its owner") } else { do print("FAIL ewe yields \(ewe)") bad += 1 }
+                if crop == 1 { do print("ok   the unowned crop yielded once, wheat x5 at 1, for nobody") } else { do print("FAIL crop yields \(crop)") bad += 1 }
+                if other == 0 { do print("ok   the dead and the zero-every made nothing") } else { do print("FAIL \(other) other yields") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

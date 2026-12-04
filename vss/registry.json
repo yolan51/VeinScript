@@ -62,7 +62,11 @@
       ],
       "compositions": [
         "vss/compositions/pit_walkers",
+<<<<<<< HEAD
         "vss/compositions/pit_walkers_vss"
+=======
+        "vss/compositions/peer_walk"
+>>>>>>> origin/claude/vss-factory
       ],
       "tests": [
         "vss/candidates/game/Seek/tests/arrives.vein",
@@ -74,10 +78,504 @@
       ],
       "differsFrom": "kit.Movement's Drift moves by its own $Mover { dx, dy } per tick and never arrives; motion.vein integrates $Velocity. Seek goes TO a place ($Motion) at a rate per second ($Speed × delta), stops exactly there and says @Arrived — the registry's own contract, which nothing produced: no file in the repo emits @Arrived.",
       "reason": "The registry declares $Motion/$Speed/#Moving/@Arrived as one movement contract with no shard carrying it out, so a bundle hearing @Arrived has nothing to hear."
+    },
+    {
+      "bundle": "vss.Wounds",
+      "shard": "*vss.Wounds.Blows.!Wounds",
+      "path": "vss/candidates/game/Wounds/Wounds.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0036Z",
+      "uses": [
+        "$Health (registry)",
+        "$Shield (registry) — its first consumer",
+        "#Dead (registry)",
+        "$Struck (vss.Mortality, earlier candidate)",
+        "hear @E settled (D31) + payload folds: other bundles change a strike in rounds (D33)",
+        "Vein.Math.Scalars.min/max"
+      ],
+      "declares": [
+        "@Strike { victim: Entity, attacker: Entity = 0, amount: float folds sum } (shared)"
+      ],
+      "settings": [
+        "scale: float = 1.0 — multiplies every strike",
+        "pierce: float = 0.0 — part of each strike that goes past $Shield"
+      ],
+      "compositions": [
+        "vss/compositions/guarded_flock"
+      ],
+      "tests": [
+        "vss/candidates/game/Wounds/tests/lands.vein",
+        "vss/candidates/game/Wounds/tests/scale_pierce.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/two_wolves (hp -= bite + attach $Struck by hand)",
+        "vss/candidates/game/Mortality/tests/dies_once.vein (same)",
+        "vss/compositions/pit_walkers (the pit: hp -= 100 + $Struck)",
+        "samples/RpgDemoCopyPaste (@Attack: both sides found by scanning, hp -= atk)",
+        "samples/hear_groups/bundles/Blows.vein (Wounds lands its own @Blow)",
+        "samples/hear_groups/bundles/Shield.vein (soaks a constant 20, ignoring any $Shield)"
+      ],
+      "differsFrom": "Vein.Game.Combat.@Damaged { target, amount: int } names no attacker and nothing lands it; hear_groups' @Blow is a sample's own event with no shield and no attacker. Wounds lands a strike on $Shield then $Health and records the attacker in $Struck, the link Mortality reads.",
+      "reason": "Every program that hits writes the landing (and, since Mortality, the $Struck) by hand; the registry's $Shield has no shard that soaks with it."
+    },
+    {
+      "bundle": "vss.Bounty",
+      "shard": "*vss.Bounty.Reward.!Bounty",
+      "path": "vss/candidates/game/Bounty/Bounty.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0036Z",
+      "uses": [
+        "@Died { who, killer } (registry)",
+        "$Purse (registry, folds sum)",
+        "target … on (D22)"
+      ],
+      "declares": [
+        "$Bounty { coins: int = 0 } (shared)"
+      ],
+      "settings": [
+        "share: int = 100 — percent of a $Bounty the killer is paid"
+      ],
+      "compositions": [
+        "vss/compositions/guarded_flock"
+      ],
+      "tests": [
+        "vss/candidates/game/Bounty/tests/pays_killer.vein",
+        "vss/candidates/game/Bounty/tests/share_half.vein"
+      ],
+      "handRolledIn": [
+        "samples/registry.vein ($Loot { coins } → killer's $Purse in its own hear @Died)",
+        "samples/RpgDemoCopyPaste ($Foe { reward } found again by a scan, fn foeReward, added to a world gold field)"
+      ],
+      "differsFrom": "samples/three_devs' Market pays a fixed tune amount to every #Player when a #Wolf kills (a loss, not a reward); event_flow's Loot drops an item. Bounty pays what the BODY carries to the one @Died names. `veinc vocab bounty reward loot`: no registry word.",
+      "reason": "The registry has both ends of a kill reward (@Died's killer, $Purse) and nothing between; two samples write it, one by a scan."
+    },
+    {
+      "bundle": "vss.Melee",
+      "shard": "*vss.Melee.Fight.!Melee",
+      "path": "vss/candidates/game/Melee/Melee.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0636Z",
+      "uses": [
+        "$Team (registry) — its first producer/consumer in the repo",
+        "$Health (registry)",
+        "#Dead (registry)",
+        "$Position (registry, with reach)",
+        "@Strike (vss.Wounds, earlier candidate) — its first producer that is a shard",
+        "target … on near(f, reach) (D35)",
+        "each tick as t (t.delta)",
+        "Vein.Math.Scalars.max"
+      ],
+      "declares": [
+        "$Fighter { power: float = 1.0, every: float = 1.0, wait: float = 0.0 } (shared)"
+      ],
+      "settings": [
+        "pace: float = 1.0 — how fast every fighter's wait runs down (0 never strikes)",
+        "reach: float = 0.0 — how near a victim must be; 0 reaches anyone"
+      ],
+      "compositions": [
+        "vss/compositions/cleared_dungeon"
+      ],
+      "tests": [
+        "vss/candidates/game/Melee/tests/strikes.vein",
+        "vss/candidates/game/Melee/tests/reach_pace.vein"
+      ],
+      "handRolledIn": [
+        "samples/RpgDemoCopyPaste (Combat: first living foe each tick; Resolve: every foe strikes the hero in settled)",
+        "samples/three_devs/bundles/Wolves.vein (Hunt bites every weak sheep every tick)",
+        "vss/compositions/guarded_flock (wolves bite the first woolly sheep, Tom strikes the first living wolf: `if Index == 0` in nested targets, every frame)",
+        "vss/compositions/two_wolves (the hungry wolf bites, every frame)"
+      ],
+      "differsFrom": "Wounds lands a strike but never chooses one; Vein.Game.Combat.@Damaged has no attacker and no producer; three_devs' Hunt is ben's own wolves-vs-#Sheep rule. Melee CHOOSES: by $Team side (no game mark needed), at a per-body rate ($Fighter.every), optionally within a distance (near), and says @Strike.",
+      "reason": "Four programs write 'who hits whom' by their own marks and strike every frame because a rate means a hand-written timer; the registry's $Team had no shard reading it."
+    },
+    {
+      "bundle": "vss.Rout",
+      "shard": "*vss.Rout.Sides.!Rout",
+      "path": "vss/candidates/game/Rout/Rout.vein",
+      "status": "candidate",
+      "run": "2026-12-03T0636Z",
+      "uses": [
+        "$Team (registry)",
+        "$Health (registry)",
+        "#Dead (registry, as set by vss.Mortality)",
+        "settled",
+        "copied more than once in one bundle (one copy per side)"
+      ],
+      "declares": [
+        "@Routed { side: int } (shared)"
+      ],
+      "settings": [
+        "side: int = 2 — the $Team side this copy watches (0 never routs)"
+      ],
+      "compositions": [
+        "vss/compositions/cleared_dungeon"
+      ],
+      "tests": [
+        "vss/candidates/game/Rout/tests/routed_once.vein",
+        "vss/candidates/game/Rout/tests/side_setting.vein"
+      ],
+      "handRolledIn": [
+        "samples/RpgDemoCopyPaste (@Slain: counts `target $Foe #Alive` after each kill for 'The dungeon is cleared!'; Resolve: 'Game over' for the hero)",
+        "vss/compositions/guarded_flock (Story checks each wolf 'still hunts')"
+      ],
+      "differsFrom": "Nothing in stdlib/, vein-registry/ or samples/ says a side is gone. (VeinScriptBundle's game.Collect @WaveCleared, not in this repo, is about items collected, not bodies standing.) Rout watches one $Team side by an int setting, so the template needs no mark of the game's — the blocker the 2026-12-03T0036Z run named.",
+      "reason": "The RPG counts living foes by hand after each kill; the last run parked a 'cleared' shard because a tune cannot hold a mark, and $Team.side (an int) can."
+    },
+    {
+      "bundle": "vss.Pursue",
+      "shard": "*vss.Pursue.Hunt.!Pursue",
+      "path": "vss/candidates/game/Pursue/Pursue.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1236Z",
+      "uses": [
+        "$Team (registry) — the same quarry rule as vss.Melee",
+        "$Position, $Motion, #Moving (registry)",
+        "$Health, #Dead (registry)",
+        "vss.Seek (earlier candidate) does the walking: Pursue only writes $Motion and #Moving",
+        "target … on near(p, sight) (D35)",
+        "*Vein.Math.Roots.sqrt (qualified, COMPILER-LIMITS L1)"
+      ],
+      "declares": [
+        "#Pursuer (shared mark: the role 'runs after the other side')"
+      ],
+      "settings": [
+        "stop: float = 0.0 — how far short of its quarry a pursuer halts",
+        "sight: float = 0.0 — how near a quarry must be to be seen; 0 sees anyone"
+      ],
+      "compositions": [
+        "vss/compositions/wolf_field"
+      ],
+      "tests": [
+        "vss/candidates/game/Pursue/tests/chases.vein",
+        "vss/candidates/game/Pursue/tests/stop_sight.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/cleared_dungeon (Hall: each tick, a hero not #Moving finds the first living #Foe, copies its place into $Motion, marks #Moving)",
+        "samples/RpgDemoCopyPaste (Combat: 'find the current foe (first living one)' — the choice without the walk)"
+      ],
+      "differsFrom": "vss.Seek walks a body to a $Motion someone else set and never chooses it; vss.Melee chooses a victim but never moves. Pursue chooses the quarry by $Team (the rule Melee uses, so a pursuer walks to the body it will strike), follows it while it moves, and halts `stop` short so Melee's reach can take over. samples/near.vein's guard only spots. `veinc vocab chase pursue hunt follow`: no word.",
+      "reason": "Seek gave the registry's $Motion/#Moving/@Arrived a walker but nothing set a $Motion toward a foe; cleared_dungeon hand-wrote it for one side only, and a chase after a moving quarry needs it every tick for both sides."
+    },
+    {
+      "bundle": "vss.Chronicle",
+      "shard": "*vss.Chronicle.Story.!Chronicle",
+      "path": "vss/candidates/game/Chronicle/Chronicle.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1236Z",
+      "uses": [
+        "@Died { who, killer } (registry)",
+        "$Name (registry)",
+        "@Strike (vss.Wounds) heard settled, by its full name",
+        "*Vein.Console.Io.@Print",
+        "a shard fn reading the shard's own tune var (nobody)"
+      ],
+      "declares": [
+        "@Told { line: string, who: Entity = 0, what: Entity = 0 } (shared)"
+      ],
+      "settings": [
+        "slew: string = \"slew\"",
+        "fell: string = \"fell\"",
+        "hit: string = \"hits\"",
+        "nobody: string = \"someone\"",
+        "hits: bool = false — tell every strike too",
+        "echo: bool = true — also print each line"
+      ],
+      "compositions": [
+        "vss/compositions/wolf_field"
+      ],
+      "tests": [
+        "vss/candidates/game/Chronicle/tests/tells.vein",
+        "vss/candidates/game/Chronicle/tests/words.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/cleared_dungeon (Story: hear @Died, two nested target $Name on, 'Hero slew the Goblin')",
+        "vss/compositions/guarded_flock (Story: same, 'Tom took Grey')",
+        "vss/compositions/pit_walkers (Story: same, 'Ann fell into the pit')",
+        "samples/RpgDemoCopyPaste ('You slew the Goblin!' in @Slain; 'Hero hits Goblin for 6' in @Attack)"
+      ],
+      "differsFrom": "samples/event_flow's Hud and Telemetry hear their own string-named events (no identities, no $Name); nothing in stdlib/, vein-registry/ or samples/ turns @Died into words. Chronicle names both sides by the registry's $Name, takes its words from settings, and says each line as an event (@Told) so a HUD or engine label shows it; printing is a setting.",
+      "reason": "Every composition so far, and the RPG, ends its fight with the same two-$Name lookup to print who killed whom."
+    },
+    {
+      "bundle": "vss.Yield",
+      "shard": "*vss.Yield.Produce.!Yield",
+      "path": "vss/candidates/economy/Yield/Yield.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1836Z",
+      "uses": [
+        "@Produced { kind, qty, price, maker, who } (registry) — its first producer",
+        "$Owner (registry, Vein.Core ownedBy) as @Produced's who",
+        "#Dead (registry): the dead yield nothing, so a copied Mortality ends a producer",
+        "*Vein.Time.Clock delta (each tick as t)"
+      ],
+      "declares": [
+        "$Yield { kind: string = \"\", qty: int = 1, price: int = 1, every: float = 1.0, grown: float = 0.0 } (shared)"
+      ],
+      "settings": [
+        "pace: float = 1.0 — multiplies how fast everything grows",
+        "plenty: int = 1 — goods per yield are qty × plenty"
+      ],
+      "compositions": [
+        "vss/compositions/wool_market"
+      ],
+      "tests": [
+        "vss/candidates/economy/Yield/tests/yields.vein",
+        "vss/candidates/economy/Yield/tests/pace_plenty.vein"
+      ],
+      "handRolledIn": [
+        "samples/three_devs/bundles/Herd.vein (Pasture: a tick counter to `lambAt`, a scan for $Name \"Dolly\", its own @Lambed — once, one ewe)"
+      ],
+      "differsFrom": "Melee's $Fighter also counts time down per body, but says @Strike at a victim; Yield says @Produced for an owner and needs no other body. VeinScriptBundle's core.Timers ($Timer → @TimerDone) is a generic timer outside this repo: it says a tag fired, not what was made, how many, what it is worth or whose it is, so a store could not hear it.",
+      "reason": "@Produced is in the registry ('a store hears it') and nothing in the repo says it; the one program that produces on its own hand-rolls a timer and a name scan."
+    },
+    {
+      "bundle": "vss.Till",
+      "shard": "*vss.Till.Store.!Till",
+      "path": "vss/candidates/economy/Till/Till.vein",
+      "status": "candidate",
+      "run": "2026-12-03T1836Z",
+      "uses": [
+        "@Produced (registry) — its first consumer",
+        "$Purse (registry, folds sum)",
+        "@Sold { kind, qty, coins, at } (registry) — its first producer in vss/"
+      ],
+      "declares": [],
+      "settings": [
+        "kind: string = \"\" — the kind of goods it buys; empty buys every kind",
+        "rate: int = 100 — percent of the price paid"
+      ],
+      "compositions": [
+        "vss/compositions/wool_market"
+      ],
+      "tests": [
+        "vss/candidates/economy/Till/tests/sells.vein",
+        "vss/candidates/economy/Till/tests/kind_rate.vein"
+      ],
+      "handRolledIn": [
+        "samples/three_devs/bundles/Market.vein (Stall: hear @Lambed → `target $Purse #Player` pays every player found, lambPrice from a setting, not from the goods)",
+        "samples/kit_fill/game.vein (Till prints each @Sold, pays nobody)"
+      ],
+      "differsFrom": "vss.Bounty also fills a $Purse, but on @Died from the dead body's $Bounty to the killer; Till hears @Produced, takes the value from the payload (qty × price), pays the goods' owner, filters by kind and says @Sold. kit.Shop (samples/kit_fill) declares its own @Sold { $Price, item } and has no shard.",
+      "reason": "Every sale in the repo is the same hear-and-add written by hand, and the one that pays someone pays every #Player; two copies with different `kind` are two stores with no new code."
+    },
+    {
+      "bundle": "vss.Remedy",
+      "shard": "*vss.Remedy.Supplies.!Remedy",
+      "path": "vss/candidates/economy/Remedy/Remedy.vein",
+      "status": "candidate",
+      "run": "2026-12-04T0032Z",
+      "uses": [
+        "@Used (registry) — its first consumer",
+        "$Item (registry) — its first reader in vss/",
+        "#Carried (registry)",
+        "$Owner (registry / Vein.Core ownedBy)",
+        "$Health (registry)",
+        "$Mana (registry) — its first consumer",
+        "#Dead (registry)",
+        "@Refused (registry) — its first producer",
+        "Vein.Math.Scalars.min/max"
+      ],
+      "declares": [],
+      "settings": [
+        "kind: string = \"\" — the $Item kind this copy is (\"\" every kind)",
+        "heal: float = 0.0 — hp one use restores, never past $Health.max",
+        "refill: float = 0.0 — mp one use restores, never past $Mana.max",
+        "noneLeft: string = \"none left\" — @Refused why for an empty stack",
+        "noNeed: string = \"already full\" — @Refused why when nothing would be restored (nothing spent)"
+      ],
+      "compositions": [
+        "vss/compositions/slime_road"
+      ],
+      "tests": [
+        "vss/candidates/economy/Remedy/tests/drinks.vein",
+        "vss/candidates/economy/Remedy/tests/ether_words.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (drinkPotion: a `potions` shard var, `heroHp = heroHp + 12` with no ceiling, its own \"Your bag is empty!\")"
+      ],
+      "differsFrom": "Nothing in stdlib/, vein-registry/, samples/ or vss/ hears @Used or reads $Item.qty/#Carried (grep: zero). game.Collect picks things UP (@Collided → @Collected); Till sells @Produced goods for coins. Remedy uses a held stack ON its owner: restores up to max, spends one, refuses with no cost.",
+      "reason": "The registry declares the whole 'use a carried thing' contract ($Item, #Carried, $Owner, @Used, @Refused) with no shard carrying it out; MyVeinTest hand-rolls the potion as shard vars and overheals."
+    },
+    {
+      "bundle": "vss.Armory",
+      "shard": "*vss.Armory.Arms.!Armory",
+      "path": "vss/candidates/game/Armory/Armory.vein",
+      "status": "candidate",
+      "run": "2026-12-04T0636Z",
+      "uses": [
+        "$Gear (registry) — its first reader anywhere",
+        "#Worn (registry) — its first reader anywhere",
+        "$Owner (registry / Vein.Core ownedBy)",
+        "#Carried (registry, as a spare that does not count)",
+        "@Strike (vss.Wounds, shared; amount folds sum)",
+        "*vss.Wounds.Blows.!Wounds (lands what Armory leaves)",
+        "Vein.Math.Scalars.min/max"
+      ],
+      "declares": [],
+      "settings": [
+        "perDamage: float = 1.0 — multiplies the attacker's worn $Gear.damage",
+        "perArmor: float = 1.0 — multiplies the victim's worn $Gear.armor",
+        "least: float = 0.0 — the least a hit does after armor (never more than the hit)"
+      ],
+      "compositions": [
+        "vss/compositions/sword_road"
+      ],
+      "tests": [
+        "vss/candidates/game/Armory/tests/worn.vein",
+        "vss/candidates/game/Armory/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/hear_groups/bundles/Plate.vein (Armor: a quarter off every @Blow, whoever is hit and whatever they wear)",
+        "samples/hear_groups/bundles/Might.vein (Rage: +20 on every @Blow, whoever strikes)",
+        "samples/MyVeinTest/MyVeinTest.vein (\"You swing your sword\": a print line, the sword is no stat)"
+      ],
+      "differsFrom": "Wounds' $Shield is a pool that is used up; Armory's armor is a per-hit reduction that lasts while the thing is #Worn, and it adds the attacker's weapon. hear_groups' Plate/Might change every blow by a constant; Armory reads what each side wears. Nothing in stdlib/, vein-registry/, samples/ or vss/ reads $Gear or #Worn (grep: zero).",
+      "reason": "The registry declares weapons and armor ($Gear, #Worn, $Owner) with no reader; programs that want armor hard-code a constant modifier. Not covered: $Gear.life and $Gear.mana."
+    },
+    {
+      "bundle": "vss.Spread",
+      "shard": "*vss.Spread.Dice.!Spread",
+      "path": "vss/candidates/game/Spread/Spread.vein",
+      "status": "candidate",
+      "run": "2026-12-04T0636Z",
+      "uses": [
+        "@Strike (vss.Wounds, shared; amount folds sum)",
+        "hear group 3 (D33: before group-5 modifiers such as Armory)",
+        "*vss.Wounds.Blows.!Wounds",
+        "*vss.Melee.Fight.!Melee (its fixed $Fighter.power becomes a roll)",
+        "random() (seeded)",
+        "Vein.Math.Round.round, Vein.Math.Scalars.max"
+      ],
+      "declares": [],
+      "settings": [
+        "spread: float = 0.25 — how far a hit may stray, as a part of it (0.0 rolls nothing)",
+        "whole: bool = false — round each rolled hit to whole points"
+      ],
+      "compositions": [
+        "vss/compositions/sword_road"
+      ],
+      "tests": [
+        "vss/candidates/game/Spread/tests/rolls.vein",
+        "vss/candidates/game/Spread/tests/before_armor.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (fn roll(lo, hi) from chance 50% steps: roll(3, 8) for the sword, roll(2, 6) for the bite)"
+      ],
+      "differsFrom": "Wounds' `scale` multiplies every hit by one fixed number; Spread draws a different factor per hit. Melee's $Fighter.power is fixed. No shard or stdlib word rolls a hit (grep random|roll in stdlib/ and vss/: none).",
+      "reason": "Every copied fight (slime_road, cleared_dungeon, wolf_field) is the same fight frame for frame; MyVeinTest hand-rolls dice for each blow."
+    },
+    {
+      "bundle": "vss.Contact",
+      "shard": "*vss.Contact.Touch.!Contact",
+      "path": "vss/candidates/game/Contact/Contact.vein",
+      "status": "candidate",
+      "run": "2026-12-04T1236Z",
+      "uses": [
+        "$Collider, @Collided, @Separated (stdlib Vein.Game.Collision: first producer outside a host)",
+        "$Position, #Dead (registry)",
+        "target ... on near(a, reach) (D35)",
+        "~<set> of Entity (D24) with a flat walk",
+        "Vein.Math.Scalars.abs",
+        "*vss.Seek.Travel.!Seek, *vss.Wounds.Blows.!Wounds, *vss.Mortality.Death.!Mortality (spike_road)"
+      ],
+      "declares": [
+        "$Touching { ~<set> with: Entity } (shared; kept on the lower id of each touching pair)"
+      ],
+      "settings": [
+        "reach: float = 6.0 — centres farther apart are never compared (keep above the two largest half-diagonals)",
+        "skin: float = 0.0 — added to every half-extent, so boxes touch before they meet"
+      ],
+      "compositions": [
+        "vss/compositions/spike_road"
+      ],
+      "tests": [
+        "vss/candidates/game/Contact/tests/touches.vein",
+        "vss/candidates/game/Contact/tests/skin_reach.vein"
+      ],
+      "handRolledIn": [
+        "samples/game_collision.vein (two nested scans of every $Collider, its own abs, the pair ordered by x; every overlap printed again each frame, no start or end)"
+      ],
+      "differsFrom": "stdlib Vein.Game only declares $Collider/@Collided/@Separated (a host with physics raises them); nothing in stdlib/, vein-registry/, samples/ or vss/ emits them headless. Melee and Pursue measure reach between bodies' centres to fight or chase; Contact compares boxes and says when a touch starts and ends.",
+      "reason": "Without a host nothing says @Collided, so a trap, pickup or door bundle has nothing to hear and every program writes its own broad phase (samples/game_collision.vein)."
+    },
+    {
+      "bundle": "vss.Roster",
+      "shard": "*vss.Roster.Peers.!Roster",
+      "path": "vss/candidates/net/Roster/Roster.vein",
+      "status": "candidate",
+      "run": "2026-12-04T1836Z",
+      "uses": [
+        "*Vein.Net.Peer.@Message",
+        "*Vein.Net.Peer.@Undelivered",
+        "*Vein.Console.Io.@Print",
+        "$Owner (registry)"
+      ],
+      "declares": [
+        "$Peer { addr: Mark, missed: int = 0 } (shared)",
+        "@Joined { who: Entity, addr: Mark, seat: int = 0 } (shared)",
+        "@Left { who: Entity, addr: Mark } (shared)"
+      ],
+      "settings": [
+        "strikes: int = 1 — undelivered lines in a row before a peer counts as gone",
+        "takeOwned: bool = true — destroy what a leaving peer owns",
+        "say: bool = false — print '* x joined' / '* x left'"
+      ],
+      "compositions": [
+        "vss/compositions/peer_walk"
+      ],
+      "tests": [
+        "vss/candidates/net/Roster/tests/joins_leaves.vein",
+        "vss/candidates/net/Roster/tests/strikes.vein"
+      ],
+      "handRolledIn": [
+        "samples/chat/server.vein (Relay: known-scan + spawn on @Message; Reachability: destroy on @Undelivered)",
+        "samples/arena/server.vein (Lobby: the same, plus a seat count for the starting square)"
+      ],
+      "differsFrom": "stdlib Vein.Net declares the peer vocabulary and deliberately no behaviour; nothing in stdlib/, vein-registry/, samples/ or vss/ keeps a roster as a reusable shard. Registry $Member is a party, not a network peer.",
+      "reason": "Two servers hand-roll the same join/leave roster; Roster says it once as @Joined/@Left, adds a forgiving strike count, and takes what the peer owns with it."
+    },
+    {
+      "bundle": "vss.Roster",
+      "shard": "*vss.Roster.Peers.!Relay",
+      "path": "vss/candidates/net/Roster/Roster.vein",
+      "status": "candidate",
+      "run": "2026-12-04T1836Z",
+      "uses": [
+        "*Vein.Net.Peer.@Message",
+        "*Vein.Net.Peer.@Send",
+        "$Peer (vss.Roster)"
+      ],
+      "declares": [],
+      "settings": [
+        "only: string = \"\" — relay only lines starting with this word, without it",
+        "named: bool = true — prefix '<from>: '",
+        "echo: bool = false — send back to the sender too"
+      ],
+      "compositions": [
+        "vss/compositions/peer_walk"
+      ],
+      "tests": [
+        "vss/candidates/net/Roster/tests/relay_only.vein",
+        "vss/candidates/net/Roster/tests/relay_echo.vein"
+      ],
+      "handRolledIn": [
+        "samples/chat/server.vein (Relay step 3: send to every $Client but the sender)"
+      ],
+      "differsFrom": "Nothing else relays; arena's Broadcast sends a drawn board, not a peer's line. Relay works on any $Peer, with or without the Roster copy.",
+      "reason": "The chat server's relay, with the one choice a game mixing chat and commands needs: relay only `say …` lines."
     }
   ],
   "gates": {
     "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/.",
+<<<<<<< HEAD
     "2026-12-03": "D39 (.vss files, veinc connectome). vss/check-all.sh: all pass, with vss/compositions/pit_walkers_vss (both candidates as .vss lines). On Windows: dotnet test src/Vein.Tests 2623/2623 (baseline 2601/2601 + 22 new), check-ir all pass, check-corpus identical before and after. Relations in `veinc connectome` are discovered from metadata; the compositions listed above are what is tested."
+=======
+    "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies.",
+    "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies.",
+    "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures.",
+    "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+>>>>>>> origin/claude/vss-factory
   }
 }

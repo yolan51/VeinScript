@@ -1,0 +1,54 @@
+// Melee's settings at the copy: reach = 2.0 strikes only a foe within 2 (the far one is first in spawn order, so
+// without reach it would be the victim); pace = 2.0 runs every wait down twice as fast.
+//   veinc run vss/candidates/game/Melee/tests/reach_pace.vein --ticks 40
+bundle ReachPace by vsstest {
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Far
+    mark #Near
+
+    shard Fight from *vss.Melee.Fight.!Melee { tune reach = 2.0  tune pace = 2.0 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        run once {
+            let far = spawn()
+            attach $Health to far { hp: 100.0 }
+            attach $Team to far { side: 2 }
+            attach $Position to far { x: 10.0, y: 0.0, z: 0.0 }
+            mark far #Far
+            let hero = spawn()
+            attach $Health to hero { hp: 100.0 }
+            attach $Team to hero { side: 1 }
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Fighter to hero { power: 1.0, every: 0.2 }
+            mark hero #Hero
+            let near = spawn()
+            attach $Health to near { hp: 100.0 }
+            attach $Team to near { side: 2 }
+            attach $Position to near { x: 1.0, y: 0.0, z: 1.0 }
+            mark near #Near
+        }
+    }
+
+    shard Check {
+        var onNear = 0
+        var onFar = 0
+        hear @Strike settled as s {
+            if s.victim carries #Near { onNear += 1 }
+            if s.victim carries #Far { onFar += 1 }
+        }
+        each tick as t {
+            if t.frame == 31 {
+                var bad = 0
+                if onFar == 0 and onNear > 0 { do print("ok   reach 2.0: only the near foe is struck") } else { do print("FAIL near \(onNear), far \(onFar): reach = 2.0 was not taken") bad += 1 }
+                // every 0.2 s at pace 2.0 is every 0.1 s: 5 or 6 strikes in 30 frames (at pace 1.0, 3).
+                if onNear >= 4 and onNear <= 6 { do print("ok   pace 2.0: \(onNear) strikes in half a second") } else { do print("FAIL \(onNear) strikes: pace = 2.0 was not taken") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

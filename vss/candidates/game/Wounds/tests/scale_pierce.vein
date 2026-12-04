@@ -1,0 +1,36 @@
+// Wounds settings at the copy: scale doubles every strike; pierce sends half of it past the shield.
+//   veinc run vss/candidates/game/Wounds/tests/scale_pierce.vein --ticks 5
+bundle ScalePierce by vsstest {
+    need "vss.Wounds"
+    need "Vein.Console"
+
+    mark #Knight
+
+    shard Hurt from *vss.Wounds.Blows.!Wounds { tune scale = 2.0  tune pierce = 0.5 }
+
+    shard Seed {
+        run once {
+            let k = spawn()
+            attach $Health to k { hp: 20.0 }
+            attach $Shield to k { sp: 10.0 }
+            mark k #Knight
+        }
+        each tick as t {
+            if t.frame == 1 { target $Health #Knight as k { emit @Strike { victim: k, amount: 4.0 } } }
+        }
+    }
+
+    shard Check {
+        each tick as t {
+            if t.frame == 3 {
+                var bad = 0
+                // 4 × 2 = 8: 4 pierces to health, 4 is soaked by the shield.
+                target $Health $Shield #Knight as k {
+                    if k.Health.hp == 16.0 { do print("ok   scale 2.0 and pierce 0.5: 4 of 8 went past the shield") } else { do print("FAIL hp \(k.Health.hp)") bad += 1 }
+                    if k.Shield.sp == 6.0 { do print("ok   the shield soaked the other 4") } else { do print("FAIL sp \(k.Shield.sp)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,35 @@
+// vss/candidates/game/Bounty/Bounty.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard Pay from *vss.Bounty.Reward.!Bounty { tune share = 100 }
+//
+// "Whoever kills it gets what it carries" is written by hand wherever a kill pays: samples/registry.vein gives the
+// wolf a `$Loot { coins }` and adds it to the killer's $Purse in its own `hear @Died`; samples/RpgDemoCopyPaste
+// gives each foe `$Foe { reward }`, finds it again with a scan (`fn foeReward`: `target $Foe as f { if f == e … }`)
+// and adds it to a world-wide gold field. Neither can be reused, and the second pays nobody in particular. The
+// registry has both ends — @Died names the `killer`, $Purse is "coins held; many sales add up" — and nothing
+// between them.
+//
+// The ideas: what a body is worth is DATA on the body ($Bounty); who killed it is @Died's (a copied Mortality
+// fills it from $Struck); the copied shard only moves coins from one to the other. A body with no $Bounty, a
+// killer with no $Purse, and a death by nobody (killer 0) pay nothing.
+
+bundle Bounty by vss {
+
+    publicator Reward {
+        shared("Coins this body pays whoever kills it (@Died's killer), into their $Purse.")
+        shape $Bounty { coins: int = 0 }
+
+        // A plain hear: a copy changes no payload, it adds to a $Purse, which folds (sum) with every other sale.
+        shared("Copy it: on @Died, the body's $Bounty goes into the killer's $Purse (times `share` percent).")
+        shard Bounty {
+            tune("Percent of a $Bounty the killer is paid: 100 all of it, 50 half (rounded down), 0 nothing.")
+            var share: int = 100
+
+            hear @Died as d {
+                target $Bounty on d.who as b {
+                    target $Purse on d.killer as p { p.Purse.coins += b.Bounty.coins * share / 100 }
+                }
+            }
+        }
+    }
+}

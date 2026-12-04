@@ -1,0 +1,95 @@
+// Pursue with a copied Seek: a #Pursuer walks to the first living body of another side and follows it when it moves;
+// it never heads for a side-0 bystander, an ally or a #Dead foe; a side-0 pursuer, a #Dead pursuer and a body that is
+// not a #Pursuer stay put.
+//   veinc run vss/candidates/game/Pursue/tests/chases.vein --ticks 120
+bundle Chases by vsstest {
+    need "vss.Pursue"
+    need "vss.Seek"
+    need "Vein.Console"
+
+    mark #Hunter
+    mark #Quarry
+    mark #Idle
+
+    shard Chase from *vss.Pursue.Hunt.!Pursue
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    shard Seed {
+        run once {
+            let h = spawn()
+            attach $Position to h { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Motion to h { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Speed to h { value: 30.0 }
+            attach $Team to h { side: 2 }
+            mark h #Pursuer #Hunter
+            // In spawn order before the quarry: each would be chosen if the side rules failed.
+            let bystander = spawn()
+            attach $Position to bystander { x: 2.0, y: 0.0, z: 0.0 }
+            attach $Health to bystander { hp: 10.0 }
+            attach $Team to bystander { side: 0 }
+            let ally = spawn()
+            attach $Position to ally { x: 3.0, y: 0.0, z: 0.0 }
+            attach $Health to ally { hp: 10.0 }
+            attach $Team to ally { side: 2 }
+            let fallen = spawn()
+            attach $Position to fallen { x: 4.0, y: 0.0, z: 0.0 }
+            attach $Health to fallen { hp: 0.0 }
+            attach $Team to fallen { side: 1 }
+            mark fallen #Dead
+            let q = spawn()
+            attach $Position to q { x: 8.0, y: 0.0, z: 0.0 }
+            attach $Health to q { hp: 10.0 }
+            attach $Team to q { side: 1 }
+            mark q #Quarry
+            // Three that must never move: nobody's side, dead, and not a pursuer at all.
+            let n = spawn()
+            attach $Position to n { x: -5.0, y: 0.0, z: 0.0 }
+            attach $Motion to n { x: -5.0, y: 0.0, z: 0.0 }
+            attach $Speed to n { value: 30.0 }
+            attach $Team to n { side: 0 }
+            mark n #Pursuer #Idle
+            let d = spawn()
+            attach $Position to d { x: -6.0, y: 0.0, z: 0.0 }
+            attach $Motion to d { x: -6.0, y: 0.0, z: 0.0 }
+            attach $Speed to d { value: 30.0 }
+            attach $Team to d { side: 2 }
+            mark d #Pursuer #Dead #Idle
+            let w = spawn()
+            attach $Position to w { x: -7.0, y: 0.0, z: 0.0 }
+            attach $Motion to w { x: -7.0, y: 0.0, z: 0.0 }
+            attach $Speed to w { value: 30.0 }
+            attach $Team to w { side: 2 }
+            mark w #Idle
+        }
+    }
+
+    shard Check {
+        var arrived = 0
+        var firstAt = 0.0
+        var bad = 0
+        hear @Arrived as a {
+            target $Position #Hunter on a.who as h {
+                arrived += 1
+                if arrived == 1 { firstAt = h.Position.x }
+            }
+            target $Position #Idle on a.who as i { bad += 1 }
+        }
+        each tick as t {
+            // The quarry runs off at frame 40; the hunter must follow it.
+            if t.frame == 40 {
+                target $Position #Quarry as q { q.Position.x = 12.0 }
+            }
+            if t.frame == 100 {
+                if arrived >= 1 and firstAt == 8.0 { do print("ok   the hunter walked to the living foe of another side (x 8), past a bystander, an ally and a dead foe") } else { do print("FAIL first arrival at \(firstAt) (\(arrived) arrivals)") bad += 1 }
+                target $Position #Hunter as h {
+                    if h.Position.x == 12.0 and arrived == 2 { do print("ok   it followed the quarry when it moved (x 12, 2 arrivals, no repeats)") } else { do print("FAIL hunter at \(h.Position.x) after the quarry moved, \(arrived) arrivals") bad += 1 }
+                }
+                target $Position #Idle as i {
+                    if i.Position.x > -5.0 or i.Position.x < -7.0 { do print("FAIL an idle body moved to \(i.Position.x)") bad += 1 }
+                }
+                if bad == 0 { do print("ok   a side-0 pursuer, a dead pursuer and a non-pursuer stayed put") }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

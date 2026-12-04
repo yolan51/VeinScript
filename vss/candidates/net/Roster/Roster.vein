@@ -1,0 +1,108 @@
+// vss/candidates/net/Roster/Roster.vein — CANDIDATE (VSS shard factory, 2026-12-04).
+//
+//   shard Door from *vss.Roster.Peers.!Roster { tune strikes = 3 }
+//   shard Echo from *vss.Roster.Peers.!Relay { tune only = "say" }
+//   hear *vss.Roster.Peers.@Joined as j { … j.who … j.addr … j.seat … }
+//
+// Every program that answers peers writes the same roster by hand. samples/chat/server.vein and
+// samples/arena/server.vein each: scan every row for the sender's address on each @Message, spawn a row for a
+// newcomer and print "* x joined", scan again on @Undelivered and destroy the row with "* x left" — and the chat
+// server then scans a third time to relay the line to everyone but its sender. The arena also counts the rows
+// on the way, to give a newcomer a starting square.
+//
+// The ideas: a peer is an identity carrying `$Peer` (existence is membership, as the chat server argues — no
+// #Online mark to drift); joining and leaving are said once, as events; what a peer OWNS ($Owner, the registry's
+// link) leaves with it, so a game hangs its avatar on the peer and never cleans up by hand; a line that cannot be
+// delivered is the only sign a peer has gone, and `strikes` says how many in a row it takes.
+bundle Roster by vss {
+    // No `need "Vein.Net"`: a copy reads as the bundle that copies it (D27), so the templates name it in full.
+
+    publicator Peers {
+        shared("A peer this program has heard from: its proven network address, and lines to it that failed in a row.")
+        shape $Peer { addr: Mark, missed: int = 0 }
+
+        shared("A peer spoke for the first time. `seat`: how many peers were here before it (0 = the first).")
+        event @Joined { who: Entity, addr: Mark, seat: int = 0 }
+        shared("A peer could not be reached `strikes` times in a row; it and what it owned are gone.")
+        event @Left { who: Entity, addr: Mark }
+
+        shared("Copy it: each new @Message sender becomes a $Peer (@Joined); one that cannot be reached leaves (@Left).")
+        shard Roster {
+            tune("Undelivered lines in a row before a peer counts as gone. A line FROM the peer clears the count.")
+            var strikes: int = 1
+            tune("Also destroy what a leaving peer owns ($Owner): its avatar, its cursor, its items.")
+            var takeOwned: bool = true
+            tune("Print \"* <addr> joined\" / \"* <addr> left\" on this program's console, as the chat server does.")
+            var say: bool = false
+
+            hear *Vein.Net.Peer.@Message as m {
+                var known = false
+                var seats = 0
+                target $Peer as p {
+                    seats += 1
+                    if p.Peer.addr == m.from {
+                        known = true
+                        p.Peer.missed = 0
+                    }
+                }
+                if not known {
+                    let e = spawn()
+                    attach $Peer to e { addr: m.from }
+                    emit *vss.Roster.Peers.@Joined { who: e, addr: m.from, seat: seats }
+                    if say { emit *Vein.Console.Io.@Print { text: "* \(m.from) joined" } }
+                }
+            }
+
+            hear *Vein.Net.Peer.@Undelivered as u {
+                target $Peer as p {
+                    if p.Peer.addr == u.to {
+                        // One write, compared from a local: a field is not read back in the handler that wrote it
+                        // (3-DECISIONS §4). Each @Undelivered is its own event, so the next one reads this count.
+                        let missed = p.Peer.missed + 1
+                        p.Peer.missed = missed
+                        if missed >= strikes {
+                            if takeOwned {
+                                target $Owner as o {
+                                    if o.Owner.ownerId == p { destroy o }
+                                }
+                            }
+                            destroy p
+                            emit *vss.Roster.Peers.@Left { who: p, addr: u.to }
+                            if say { emit *Vein.Console.Io.@Print { text: "* \(u.to) left" } }
+                        }
+                    }
+                }
+            }
+        }
+
+        shared("Copy it: every @Message line is sent on to every other $Peer, as \"<from>: <text>\".")
+        shard Relay {
+            tune("Relay only lines whose first word is this one, without it (\"say\": `say hi` goes on as `hi`). \"\" = every line.")
+            var only: string = ""
+            tune("Put \"<from>: \" in front of a relayed line.")
+            var named: bool = true
+            tune("Send the line back to its sender too.")
+            var echo: bool = false
+
+            hear *Vein.Net.Peer.@Message as m {
+                var text = m.text
+                var pass = true
+                if not (only == "") {
+                    if startsWith(m.text, only + " ") {
+                        text = substring(m.text, len(only) + 1, len(m.text) - len(only) - 1)
+                    } else {
+                        pass = false
+                    }
+                }
+                if pass {
+                    if named { text = "\(m.from): \(text)" }
+                    target $Peer as p {
+                        if echo or not (p.Peer.addr == m.from) {
+                            emit *Vein.Net.Peer.@Send { to: p.Peer.addr, text: text }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

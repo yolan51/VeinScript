@@ -1,0 +1,45 @@
+// Contact's settings at the copy: `skin = 0.5` grows every box by half a unit, so P's boxes 2.5 apart touch (bare,
+// they would not) while R's 3.0 apart are exactly touching and still apart; `reach = 3.5` never compares centres
+// farther apart than 3.5, so Q's big boxes — overlapping, 4 apart — are never said (the cost of a short reach).
+//   veinc run vss/candidates/game/Contact/tests/skin_reach.vein --ticks 20
+bundle SkinReach by vsstest {
+    need "vss.Contact"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    shard Touch from *vss.Contact.Touch.!Contact { tune skin = 0.5  tune reach = 3.5 }
+
+    SF box(name: string, x: float, half: float) {
+        let e = spawn()
+        attach $Name to e { text: name }
+        attach $Position to e { x: x, y: 0.0, z: 0.0 }
+        attach $Collider to e { width: half, height: half }
+    }
+
+    shard Seed {
+        run once {
+            do box("P1", 0.0, 1.0)
+            do box("P2", 2.5, 1.0)
+            do box("Q1", 50.0, 3.0)
+            do box("Q2", 54.0, 3.0)
+            do box("R1", 100.0, 1.0)
+            do box("R2", 103.0, 1.0)
+        }
+    }
+
+    shard Check {
+        var log = ""
+        var bad = 0
+        hear *Vein.Game.Collision.@Collided as c {
+            target $Name on c.a as x { log += x.Name.text + ";" }
+        }
+        each tick as t {
+            if t.frame == 10 {
+                if contains(log, "P1") { do print("ok   skin 0.5: boxes 2.5 apart touch") } else { do print("FAIL skin: P not said (\(log))") bad += 1 }
+                if contains(log, "Q1") { do print("FAIL reach 3.5: Q, 4 apart, was compared (\(log))") bad += 1 } else { do print("ok   reach 3.5: centres 4 apart never compared") }
+                if contains(log, "R1") { do print("FAIL R, exactly touching with skin, was said") bad += 1 } else { do print("ok   exactly touching is apart") }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

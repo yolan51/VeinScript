@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.PeerWalk]
+# The NEW candidate Roster, at its copy: `strikes = 2` there. The project forgives a slower link — 4 lines in a row
+# — so Ann, who never answers (headless, no line is delivered), stays long enough to arrive, and leaves only after
+# Bob's last two lines. With the copy's 2 she is gone at frame 20, her avatar with her, before it gets there.
+Door.strikes = 4

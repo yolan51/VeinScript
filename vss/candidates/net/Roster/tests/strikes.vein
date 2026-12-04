@@ -1,0 +1,52 @@
+// Roster with `strikes = 2  takeOwned = false  say = true`: one failed line is forgiven, a line FROM Ann clears the
+// count, two failed in a row and she leaves — her avatar stays, as takeOwned is off. `say` prints the two lines the
+// chat server prints ("* Ann joined", "* Ann left"); they are seen in the output, not asserted (a program cannot hear
+// @Print, COMPILER-LIMITS notes).
+//   veinc run vss/candidates/net/Roster/tests/strikes.vein --ticks 20
+bundle RosterStrikes by vsstest {
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Avatar
+
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 2  tune takeOwned = false  tune say = true }
+
+    shard Check {
+        var lefts = ""
+        var leftAt = 0
+        var bad = 0
+        hear *vss.Roster.Peers.@Joined as j {
+            let a = spawn()
+            attach $Owner to a { ownerId: j.who }
+            mark a #Avatar
+        }
+        hear *vss.Roster.Peers.@Left as l { lefts += "\(l.addr);" }
+
+        fn total() return int {
+            var n = 0
+            target $Peer as p { n += 1 }
+            return n
+        }
+        fn avatars() return int {
+            var n = 0
+            target $Owner #Avatar as a { n += 1 }
+            return n
+        }
+
+        each tick as t {
+            if t.frame == 1 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" } }
+            if t.frame == 2 { emit *Vein.Net.Peer.@Undelivered { to: #Ann, text: "a" } }
+            if t.frame == 3 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "still here" } }
+            if t.frame == 4 { emit *Vein.Net.Peer.@Undelivered { to: #Ann, text: "b" } }
+            if t.frame == 5 {
+                if total() == 1 and lefts == "" { do print("ok   a missed line, a line from Ann, a missed line: she stays") } else { do print("FAIL stayed: \(total()) \(lefts)") bad += 1 }
+                emit *Vein.Net.Peer.@Undelivered { to: #Ann, text: "c" }
+            }
+            if t.frame == 7 {
+                if total() == 0 and lefts == "Ann;" { do print("ok   two missed in a row: Ann leaves") } else { do print("FAIL left: \(total()) \(lefts)") bad += 1 }
+                if avatars() == 1 { do print("ok   takeOwned off: her avatar stays") } else { do print("FAIL avatars: \(avatars())") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

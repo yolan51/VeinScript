@@ -1,0 +1,33 @@
+// Yield's settings at the copy: pace = 2.0 grows twice as fast (every 1.0 yields twice in one second), plenty = 3
+// makes three times qty per yield.
+//   veinc run vss/candidates/economy/Yield/tests/pace_plenty.vein --ticks 70
+bundle PacePlenty by vsstest {
+    need "vss.Yield"
+    need "Vein.Console"
+
+    shard Grow from *vss.Yield.Produce.!Yield { tune pace = 2.0  tune plenty = 3 }
+
+    shard Seed {
+        run once {
+            let hive = spawn()
+            attach $Yield to hive { kind: "honey", qty: 2, price: 4, every: 1.0 }
+        }
+    }
+
+    shard Count {
+        var yields = 0
+        var made = 0
+        var bad = 0
+        hear @Produced as p {
+            yields += 1
+            made += p.qty
+        }
+        each tick as t {
+            if t.frame == 62 {
+                if yields == 2 { do print("ok   pace 2.0: two yields in one second from every 1.0") } else { do print("FAIL \(yields) yields") bad += 1 }
+                if made == 12 { do print("ok   plenty 3: each yield is qty 2 x 3 = 6, 12 in all") } else { do print("FAIL made \(made)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

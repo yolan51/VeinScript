@@ -1,0 +1,36 @@
+// vss/candidates/game/Spread/Spread.vein — CANDIDATE (VSS shard factory, 2026-12-04).
+//
+//   shard Dice from *vss.Spread.Dice.!Spread { tune spread = 0.5  tune whole = true }
+//
+// A hit that always does the same is a fight decided before it starts. samples/MyVeinTest rolls every blow by hand —
+// `fn roll(lo, hi)` built from `chance 50%` steps, `roll(3, 8)` for the sword and `roll(2, 6)` for the slime — and
+// the copied fights (vss/compositions/slime_road, cleared_dungeon, wolf_field) cannot: Melee says a fixed
+// `$Fighter.power`, so the same fight ends on the same frame every time.
+//
+// The ideas: a hit is Wounds' @Strike, whose amount folds; the copied shard rolls it in an EARLY round (group 3), so
+// whatever changes it later (a copied Armory's armor, a game's curse) works on the rolled amount, and Wounds lands
+// what is left. Nothing about the body changes, so a fight with no copy of Spread is exactly what it was.
+bundle Spread by vss {
+    // @Strike is Wounds' shared event: this shard only rolls its amount; a copied Wounds lands it.
+    need "vss.Wounds"
+
+    publicator Dice {
+        // Group 3: before the plain hears (group 5) that add or take away, so armor is taken off the rolled hit.
+        // `random()` is seeded, so a run is reproducible (samples/random_draw.vein).
+        shared("Copy it: each @Strike's amount is rolled between (1 - spread) and (1 + spread) of itself, in an early round.")
+        shard Spread {
+            tune("How far a hit may stray, as a part of it: 0.5 makes a 6 anything from 3 to 9; 0.0 rolls nothing.")
+            var spread: float = 0.25
+            tune("Rounds each rolled hit to a whole number of points, as dice would.")
+            var whole: bool = false
+
+            hear @Strike group 3 as s {
+                if s.amount > 0.0 and spread > 0.0 {
+                    var rolled = s.amount * (1.0 - spread + 2.0 * spread * random())
+                    if whole { rolled = *Vein.Math.Round.round(rolled) }
+                    s.amount += *Vein.Math.Scalars.max(rolled, 0.0) - s.amount
+                }
+            }
+        }
+    }
+}

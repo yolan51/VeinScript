@@ -1,0 +1,55 @@
+// vss/candidates/economy/Yield/Yield.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard Grow from *vss.Yield.Produce.!Yield { tune pace = 1.0 }
+//   attach $Yield to ewe { kind: "wool", qty: 2, price: 3, every: 1.0 }   do ownedBy(ewe, shepherd)
+//
+// The registry declares @Produced ("goods came out of something: a crop reaped, an egg laid, ore mined. A store hears
+// it") and nothing in the repo says it. The one program that makes goods on its own hand-rolls it with a tick counter
+// and a name: samples/three_devs/bundles/Herd.vein's Pasture counts ticks to `lambAt`, scans every sheep for the one
+// whose $Name is "Dolly", and says its own @Lambed — once, for one ewe, at one tick. A second ewe, a crop, or a
+// mine that yields every few seconds is the same lines again, with a timer each.
+//
+// The ideas: what a body makes and how often is DATA on the body ($Yield); whose the goods are is the registry's
+// $Owner; the copied shard only lets time pass and says @Produced. The dead make nothing (`not #Dead`), so a copied
+// Mortality ends a producer with no line of its own. Selling is not here: a store hears @Produced (vss.Till).
+
+bundle Yield by vss {
+
+    publicator Produce {
+        // `grown` is a quantity the shard writes once a frame (3-DECISIONS §4); a game may set it to start one ahead.
+        shared("A body that makes goods: `qty` of `kind`, worth `price` each, every `every` seconds; `grown` is time since.")
+        shape $Yield { kind: string = "", qty: int = 1, price: int = 1, every: float = 1.0, grown: float = 0.0 }
+
+        // @Produced's `who` is the body's $Owner (0 when it has none): the goods are theirs, so a store pays them.
+        // The clock's delta is a float sixtieth, so 60 of them fall short of 1.0 by a hair: `slack` absorbs it.
+        shared("Copy it: each living $Yield says @Produced every `every` seconds, for its $Owner.")
+        shard Yield {
+            tune("Multiplies how fast everything grows: 2.0 yields twice as often, 0.0 stops every producer.")
+            var pace: float = 1.0
+            tune("Goods made per yield are `qty` times this, rounded down: 2 doubles every harvest, 0 makes nothing.")
+            var plenty: int = 1
+            let slack: float = 0.000001
+
+            each tick as t {
+                target $Yield not #Dead as y {
+                    let grown = y.Yield.grown + t.delta * pace
+                    if y.Yield.every > 0.0 and grown + slack >= y.Yield.every {
+                        y.Yield.grown = grown - y.Yield.every
+                        let made = y.Yield.qty * plenty
+                        if made > 0 {
+                            if y carries $Owner {
+                                target $Owner on y as o {
+                                    emit @Produced { kind: y.Yield.kind, qty: made, price: y.Yield.price, maker: y, who: o.Owner.ownerId }
+                                }
+                            } else {
+                                emit @Produced { kind: y.Yield.kind, qty: made, price: y.Yield.price, maker: y }
+                            }
+                        }
+                    } else {
+                        y.Yield.grown = grown
+                    }
+                }
+            }
+        }
+    }
+}

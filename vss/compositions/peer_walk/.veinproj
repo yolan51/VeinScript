@@ -1,0 +1,4 @@
+{
+  "Principal": "peer_walk.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/net" ]
+}

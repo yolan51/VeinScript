@@ -1,0 +1,12 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.WolfField]
+# An EXISTING template's setting: the source says "level.json"; the pack is placed in pack.json.
+Level.file = "pack.json"
+# The NEW candidate Pursue: every pursuer halts 1.0 short of its quarry (the default 0.0 walks right onto it), so
+# Tom ends standing 1.0 from the last wolf he took.
+Chase.stop = 1.0
+# The NEW candidate Chronicle: a kill is told "Tom took Grey" (the default word is "slew").
+Tale.slew = "took"
+# An earlier candidate, Melee: blows land only within 1.5 (the default 0.0 reaches anyone, anywhere), so nobody
+# strikes before the chase has brought them together.
+Fight.reach = 1.5

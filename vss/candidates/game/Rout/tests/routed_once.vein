@@ -1,0 +1,68 @@
+// Rout: a copy watching side 2 says @Routed { side: 2 } once, when its last living body is marked #Dead — not
+// while one stands, not again after; a copy watching side 1 (still standing) and one watching side 3 (never
+// anyone) say nothing; a new body of side 2 arms it again for a second @Routed.
+//   veinc run vss/candidates/game/Rout/tests/routed_once.vein --ticks 20
+bundle RoutedOnce by vsstest {
+    need "vss.Rout"
+    need "Vein.Console"
+
+    mark #Foe
+
+    shard FoesDown from *vss.Rout.Sides.!Rout
+    shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+    shard NobodyDown from *vss.Rout.Sides.!Rout { tune side = 3 }
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 10.0 }
+            attach $Team to hero { side: 1 }
+            repeat 2 {
+                let f = spawn()
+                attach $Health to f { hp: 10.0 }
+                attach $Team to f { side: 2 }
+                mark f #Foe
+            }
+        }
+        // Frame 3 the first foe falls, frame 5 the second; frame 9 a new foe comes, frame 12 it falls.
+        each tick as t {
+            if t.frame == 3 or t.frame == 5 {
+                target $Health #Foe not #Dead as f { if Index == 0 { mark f #Dead } }
+            }
+            if t.frame == 9 {
+                let f = spawn()
+                attach $Health to f { hp: 10.0 }
+                attach $Team to f { side: 2 }
+                mark f #Foe
+            }
+            if t.frame == 12 { target $Health #Foe not #Dead as f { mark f #Dead } }
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var routs = 0
+        var firstAt = 0
+        var secondAt = 0
+        var wrong = 0
+        each tick as t { frame = t.frame }
+        hear @Routed as r {
+            if r.side == 2 {
+                routs += 1
+                if routs == 1 { firstAt = frame }
+                if routs == 2 { secondAt = frame }
+            } else {
+                wrong += 1
+            }
+        }
+        each tick as t {
+            if t.frame == 16 {
+                var bad = 0
+                if firstAt >= 5 and firstAt <= 6 { do print("ok   side 2 routed once its last foe fell (frame \(firstAt)), not at the first") } else { do print("FAIL first rout at frame \(firstAt)") bad += 1 }
+                if routs == 2 and secondAt >= 12 and secondAt <= 13 { do print("ok   a new foe armed it again: a second @Routed at frame \(secondAt)") } else { do print("FAIL \(routs) routs, second at \(secondAt)") bad += 1 }
+                if wrong == 0 { do print("ok   side 1 still stands and side 3 never had anyone: no @Routed for them") } else { do print("FAIL \(wrong) routs of the wrong side") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

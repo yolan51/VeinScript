@@ -1,0 +1,95 @@
+// vss/candidates/game/Pursue/Pursue.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard Chase from *vss.Pursue.Hunt.!Pursue { tune stop = 1.0  tune sight = 0.0 }
+//   shard Walk from *vss.Seek.Travel.!Seek
+//   mark wolf #Pursuer      (with $Position $Motion $Speed $Team)
+//
+// "Walk to the foe" is written by hand where a fight has distances: vss/compositions/cleared_dungeon's Hall finds, each
+// tick, the first living #Foe for a hero that stands still, copies its place into his $Motion and marks him #Moving.
+// The same lines with the sides swapped would make the foes come to him, and a wolf that runs after a moving sheep
+// needs them every tick. Seek (an earlier candidate) walks a body to its $Motion; nothing chooses the $Motion.
+//
+// The ideas: a pursuer is a ROLE, so it is a mark (#Pursuer); whom it pursues is the registry's $Team (the first living
+// $Health of another non-zero side, in spawn order, within `sight` when that is set) — the same choice Melee makes, so
+// a pursuer walks to the body it will strike; it only writes the registry's $Motion and #Moving, and a copied Seek does
+// the walking. `stop` halts it short of the quarry, so with stop below Melee's reach it stands and fights.
+
+bundle Pursue by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so the template names Vein.Math in full.
+
+    publicator Hunt {
+        shared("Runs after the first living body of another $Team side: a copied Pursue sets its $Motion, Seek walks it.")
+        mark #Pursuer
+
+        // One write of each $Motion field per pursuer per frame (3-DECISIONS §4): the goal is computed first.
+        // A goal already reached (within 0.001, Seek's own default reach) is left alone, so a pursuer standing at
+        // `stop` is not sent a hair's breadth every other frame.
+        shared("Copy it: each living #Pursuer heads for the first living $Health of another $Team side, halting `stop` short.")
+        shard Pursue {
+            tune("How far short of its quarry a pursuer halts (world units); 0.0 walks right up to it.")
+            var stop: float = 0.0
+            tune("How near a quarry must be to be seen (world units); 0.0 sees anyone, anywhere.")
+            var sight: float = 0.0
+
+            each tick {
+                target $Position $Motion $Team #Pursuer not #Dead as p {
+                    var found = false
+                    var fx = 0.0
+                    var fy = 0.0
+                    var fz = 0.0
+                    if p.Team.side == 0 {
+                        found = false
+                    } else if sight > 0.0 {
+                        target $Position $Health $Team not #Dead on near(p, sight) as v {
+                            if not found and not (v.Team.side == 0) and not (v.Team.side == p.Team.side) {
+                                found = true
+                                fx = v.Position.x
+                                fy = v.Position.y
+                                fz = v.Position.z
+                            }
+                        }
+                    } else {
+                        target $Position $Health $Team not #Dead as v {
+                            if not found and not (v.Team.side == 0) and not (v.Team.side == p.Team.side) {
+                                found = true
+                                fx = v.Position.x
+                                fy = v.Position.y
+                                fz = v.Position.z
+                            }
+                        }
+                    }
+                    if found {
+                        let dx = fx - p.Position.x
+                        let dy = fy - p.Position.y
+                        let dz = fz - p.Position.z
+                        let gap = *Vein.Math.Roots.sqrt(dx * dx + dy * dy + dz * dz)
+                        var gx = fx
+                        var gy = fy
+                        var gz = fz
+                        var go = true
+                        if gap - stop <= 0.001 {
+                            // Close enough: halt where it stands (a walking pursuer arrives at once).
+                            gx = p.Position.x
+                            gy = p.Position.y
+                            gz = p.Position.z
+                            go = false
+                        } else if stop > 0.0 {
+                            gx = fx - dx / gap * stop
+                            gy = fy - dy / gap * stop
+                            gz = fz - dz / gap * stop
+                        }
+                        let ex = gx - p.Motion.x
+                        let ey = gy - p.Motion.y
+                        let ez = gz - p.Motion.z
+                        if ex * ex + ey * ey + ez * ez > 0.000001 {
+                            p.Motion.x = gx
+                            p.Motion.y = gy
+                            p.Motion.z = gz
+                        }
+                        if go and not (p carries #Moving) { mark p #Moving }
+                    }
+                }
+            }
+        }
+    }
+}

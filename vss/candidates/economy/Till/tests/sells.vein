@@ -1,0 +1,64 @@
+// Till: on @Produced, qty × price goes into the `who`'s $Purse and @Sold says it — only theirs; goods for nobody
+// (who 0) or for someone with no $Purse are not sold, and fault nothing.
+//   veinc run vss/candidates/economy/Till/tests/sells.vein --ticks 6
+bundle Sells by vsstest {
+    need "vss.Till"
+    need "Vein.Console"
+
+    mark #Shepherd
+    mark #Neighbour
+    mark #Pauper
+    mark #Ewe
+
+    shard Market from *vss.Till.Store.!Till
+
+    shard Seed {
+        // The shepherd is spawned FIRST, so a who of 0 that meant "the first identity" would pay them.
+        run once {
+            let shepherd = spawn()
+            attach $Purse to shepherd { coins: 1 }
+            mark shepherd #Shepherd
+            let neighbour = spawn()
+            attach $Purse to neighbour { coins: 0 }
+            mark neighbour #Neighbour
+            let pauper = spawn()
+            attach $Name to pauper { text: "pauper" }
+            mark pauper #Pauper
+            let ewe = spawn()
+            attach $Name to ewe { text: "Dolly" }
+            mark ewe #Ewe
+        }
+        // The goods a copied Yield would say; here said by hand so the test is Till's alone.
+        each tick as t {
+            if t.frame == 1 {
+                target $Name #Ewe as e {
+                    target $Purse #Shepherd as s { emit @Produced { kind: "wool", qty: 2, price: 3, maker: e, who: s } }
+                    target $Name #Pauper as p { emit @Produced { kind: "wool", qty: 2, price: 3, maker: e, who: p } }
+                    emit @Produced { kind: "wool", qty: 4, price: 10, maker: e }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var sold = 0
+        var bad = 0
+        hear @Sold as s {
+            target $Name #Ewe on s.at as e {
+                if s.kind == "wool" and s.qty == 2 and s.coins == 6 { sold += 1 } else { bad += 1 }
+            }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                target $Purse #Shepherd as s {
+                    if s.Purse.coins == 7 { do print("ok   the owner was paid 2 x 3 (1 + 6)") } else { do print("FAIL shepherd holds \(s.Purse.coins)") bad += 1 }
+                }
+                target $Purse #Neighbour as n {
+                    if n.Purse.coins == 0 { do print("ok   a neighbour's purse is untouched") } else { do print("FAIL neighbour holds \(n.Purse.coins)") bad += 1 }
+                }
+                if sold == 1 and bad == 0 { do print("ok   one @Sold: wool x2 for 6, at the ewe") } else { do print("FAIL \(sold) good @Sold, \(bad) wrong") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

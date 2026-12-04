@@ -1,0 +1,94 @@
+// Wounds: a @Strike comes off $Shield first, then $Health; $Struck names the attacker; the dead take nothing;
+// a strike with no attacker writes no $Struck; another shard's hear changes the amount before it lands.
+//   veinc run vss/candidates/game/Wounds/tests/lands.vein --ticks 6
+bundle Lands by vsstest {
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    mark #Bare
+    mark #Woolly
+    mark #Gone
+    mark #Rock
+    mark #Raged
+    mark #Wolf
+
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        run once {
+            let wolf = spawn()
+            attach $Name to wolf { text: "Grey" }
+            mark wolf #Wolf
+            let bare = spawn()
+            attach $Health to bare { hp: 10.0 }
+            mark bare #Bare
+            let woolly = spawn()
+            attach $Health to woolly { hp: 10.0 }
+            attach $Shield to woolly { sp: 3.0 }
+            mark woolly #Woolly
+            let gone = spawn()
+            attach $Health to gone { hp: 10.0 }
+            mark gone #Gone #Dead
+            let rock = spawn()
+            attach $Health to rock { hp: 10.0 }
+            mark rock #Rock
+            let raged = spawn()
+            attach $Health to raged { hp: 10.0 }
+            mark raged #Raged
+        }
+    }
+
+    shard Strikes {
+        each tick as t {
+            if t.frame == 1 {
+                target $Name #Wolf as w {
+                    target $Health #Bare as b { emit @Strike { victim: b, attacker: w, amount: 4.0 } }
+                    target $Health #Woolly as b { emit @Strike { victim: b, attacker: w, amount: 5.0 } }
+                    target $Health #Gone as b { emit @Strike { victim: b, attacker: w, amount: 4.0 } }
+                    target $Health #Raged as b { emit @Strike { victim: b, attacker: w, amount: 2.0 } }
+                }
+                target $Health #Rock as b { emit @Strike { victim: b, amount: 1.0 } }
+            }
+            if t.frame == 2 {
+                target $Health #Woolly as b { emit @Strike { victim: b, amount: 2.0 } }
+            }
+        }
+    }
+
+    // A rage bundle's round: +3 on strikes at #Raged bodies. It changes the payload; Wounds reads it settled.
+    shard Rage {
+        hear @Strike as s {
+            if s.victim carries #Raged { s.amount += 3.0 }
+        }
+    }
+
+    shard Check {
+        each tick as t {
+            if t.frame == 4 {
+                var bad = 0
+                target $Health $Struck #Bare as b {
+                    if b.Health.hp == 6.0 { do print("ok   a bare body loses the whole strike") } else { do print("FAIL bare hp \(b.Health.hp)") bad += 1 }
+                    target $Name on b.Struck.striker as k {
+                        if k.Name.text == "Grey" { do print("ok   $Struck names the attacker") } else { do print("FAIL striker " + k.Name.text) bad += 1 }
+                    }
+                }
+                target $Health $Shield #Woolly as b {
+                    if b.Shield.sp == 0.0 { do print("ok   the shield soaked first") } else { do print("FAIL shield sp \(b.Shield.sp)") bad += 1 }
+                    if b.Health.hp == 6.0 { do print("ok   the rest came off health (5 - 3, then 2)") } else { do print("FAIL woolly hp \(b.Health.hp)") bad += 1 }
+                }
+                target $Health #Gone as b {
+                    if b.Health.hp == 10.0 { do print("ok   a #Dead body takes nothing") } else { do print("FAIL dead hp \(b.Health.hp)") bad += 1 }
+                }
+                target $Health #Rock as b {
+                    if b.Health.hp == 9.0 { do print("ok   a strike by nobody still lands") } else { do print("FAIL rock hp \(b.Health.hp)") bad += 1 }
+                    if b carries $Struck { do print("FAIL a strike by nobody wrote $Struck") bad += 1 } else { do print("ok   a strike by nobody writes no $Struck") }
+                }
+                target $Health #Raged as b {
+                    if b.Health.hp == 5.0 { do print("ok   another hear's +3 landed with the strike (2 + 3)") } else { do print("FAIL raged hp \(b.Health.hp)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

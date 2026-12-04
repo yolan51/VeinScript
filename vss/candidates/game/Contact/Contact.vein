@@ -1,0 +1,74 @@
+// vss/candidates/game/Contact/Contact.vein — CANDIDATE (VSS shard factory, 2026-12-04).
+//
+//   shard Touch from *vss.Contact.Touch.!Contact { tune skin = 0.0 }
+//   hear *Vein.Game.Collision.@Collided as c { … c.a … c.b … }
+//
+// Vein.Game declares the collision contract — `$Collider` (half-extents), `@Collided { a, b }` when two boxes start
+// to overlap, `@Separated { a, b }` when they part, `a` the lower id — and says a host with physics raises them, "or
+// your own checks". Without a host (`veinc run`, a test, a server, a compiled rules run) nothing does, so every
+// program writes its own broad phase: samples/game_collision.vein nests two scans of every box, orders the pair by x
+// so each is seen once, writes its own `abs`, and still cannot say when a contact STARTS — it prints every overlap
+// again every frame. A bundle that hears @Collided (a trap, a pickup, a door) has nothing to hear.
+//
+// The ideas: who is close is a place (`on near`, D35), never a scan; a pair is kept once, on the lower id, in a
+// `~<set>` of what that body is touching ($Touching) — so a start and an end are each said once; the dead stop
+// touching (`not #Dead`), and a body that dies or loses its box is @Separated from what it touched.
+bundle Contact by vss {
+    // The copier needs "Vein.Game" too, for the bare `$Collider` below (a copy reads as its new bundle, D27).
+    need "Vein.Game"
+
+    publicator Touch {
+        shared("What a body touches now, kept on the lower id of each pair by a copied Contact.")
+        shape $Touching { ~<set> with: Entity }
+
+        shared("Copy it: $Position + $Collider boxes that start to overlap say @Collided; when they part, @Separated.")
+        shard Contact {
+            tune("Centres farther apart than this (world units) are never compared: keep it above the two largest half-diagonals.")
+            var reach: float = 6.0
+            tune("Added to every half-extent (world units): 0.5 makes boxes touch half a unit before they meet.")
+            var skin: float = 0.0
+
+            // Two boxes are apart on an axis when their centres are at least their half-extents (each grown by
+            // `skin`) apart. Exactly touching is apart, as samples/game_collision.vein counts it.
+            fn apart(d: float, ha: float, hb: float, grow: float) return bool {
+                return *Vein.Math.Scalars.abs(d) >= ha + hb + grow + grow
+            }
+            // $Collider's depth 0 means "as wide" (stdlib/Game.vein).
+            fn deep(depth: float, width: float) return float {
+                if depth == 0.0 { return width }
+                return depth
+            }
+
+            settled {
+                target $Position $Collider not #Dead as n {
+                    if not (n carries $Touching) { attach $Touching to n { } }
+                }
+                // Starts: each pair once — the lower id asks, and keeps it.
+                target $Position $Collider $Touching not #Dead as a {
+                    target $Position $Collider not #Dead on near(a, reach) as b {
+                        if a < b and not a.Touching.~with.has(b) {
+                            if not (apart(b.Position.x - a.Position.x, a.Collider.width, b.Collider.width, skin) or
+                                    apart(b.Position.y - a.Position.y, a.Collider.height, b.Collider.height, skin) or
+                                    apart(b.Position.z - a.Position.z, deep(a.Collider.depth, a.Collider.width), deep(b.Collider.depth, b.Collider.width), skin)) {
+                                a.Touching.~with.add(b)
+                                emit *Vein.Game.Collision.@Collided { a: a, b: b }
+                            }
+                        }
+                    }
+                }
+                // Ends: every kept pair, one flat walk. Gone from play (dead, no box) or apart on any axis.
+                target $Touching.~with as a, o {
+                    if not (a carries $Position $Collider not #Dead) or not (o carries $Position $Collider not #Dead) {
+                        a.Touching.~with.remove(o)
+                        emit *Vein.Game.Collision.@Separated { a: a, b: o }
+                    } else if apart(o.Position.x - a.Position.x, a.Collider.width, o.Collider.width, skin) or
+                              apart(o.Position.y - a.Position.y, a.Collider.height, o.Collider.height, skin) or
+                              apart(o.Position.z - a.Position.z, deep(a.Collider.depth, a.Collider.width), deep(o.Collider.depth, o.Collider.width), skin) {
+                        a.Touching.~with.remove(o)
+                        emit *Vein.Game.Collision.@Separated { a: a, b: o }
+                    }
+                }
+            }
+        }
+    }
+}

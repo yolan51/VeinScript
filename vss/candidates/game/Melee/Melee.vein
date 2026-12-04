@@ -1,0 +1,67 @@
+// vss/candidates/game/Melee/Melee.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard Fight from *vss.Melee.Fight.!Melee { tune pace = 1.0  tune reach = 0.0 }
+//   attach $Fighter to wolf { power: 3.0, every: 0.5 }   attach $Team to wolf { side: 2 }
+//
+// "Who hits whom, and how often" is written by hand in every fight: samples/RpgDemoCopyPaste's Combat finds the
+// first living foe each tick and its Resolve has every living foe strike the hero in `settled`;
+// samples/three_devs/bundles/Wolves.vein bites every weak sheep every tick; vss/compositions/guarded_flock has each
+// wolf bite the first woolly sheep and Tom strike the first living wolf (`if Index == 0` in two nested targets);
+// vss/compositions/two_wolves the same for its hungry wolf. Each picks its victim by its own marks and strikes
+// every frame, because a rate needs a timer nobody wants to write again.
+//
+// The ideas: which side a body is on is the registry's $Team; how hard and how often it strikes is DATA on the
+// body ($Fighter); the copied shard only picks the victim (the first living body of another side, in spawn
+// order — within `reach` when that is set) and says a @Strike, which a copied Wounds lands. So the fighting needs
+// no mark of the game's, and a game with three sides is the same one line.
+
+bundle Melee by vss {
+    // @Strike is Wounds' shared event: a Melee copy says it, a Wounds copy lands it (shield, health, $Struck).
+    need "vss.Wounds"
+
+    publicator Fight {
+        // `wait` is a count-down, a quantity: the shard writes it once a frame; a game may set it to delay a body.
+        shared("A body that fights: a @Strike of `power` every `every` seconds; `wait` is the time to its next one.")
+        shape $Fighter { power: float = 1.0, every: float = 1.0, wait: float = 0.0 }
+
+        // Both sides need a $Team with a side other than 0 ("nobody's"): a crate or a bystander is never a victim.
+        // One write of `wait` per fighter per frame (3-DECISIONS §4): the new value is computed first.
+        shared("Copy it: each living $Fighter strikes the first living $Health of another $Team side when its wait runs out.")
+        shard Melee {
+            tune("How fast every fighter's wait runs down: 2.0 strikes twice as often, 0.0 never strikes.")
+            var pace: float = 1.0
+            tune("How near a victim must be (both need a $Position); 0.0 reaches anyone, anywhere.")
+            var reach: float = 0.0
+
+            each tick as t {
+                target $Fighter $Team not #Dead as f {
+                    let left = f.Fighter.wait - t.delta * pace
+                    if left > 0.0 or pace <= 0.0 {
+                        f.Fighter.wait = *Vein.Math.Scalars.max(left, 0.0)
+                    } else if f.Team.side == 0 {
+                        f.Fighter.wait = 0.0
+                    } else {
+                        var hit = false
+                        if reach > 0.0 {
+                            target $Health $Team not #Dead on near(f, reach) as v {
+                                if not hit and not (v.Team.side == 0) and not (v.Team.side == f.Team.side) {
+                                    emit @Strike { victim: v, attacker: f, amount: f.Fighter.power }
+                                    hit = true
+                                }
+                            }
+                        } else {
+                            target $Health $Team not #Dead as v {
+                                if not hit and not (v.Team.side == 0) and not (v.Team.side == f.Team.side) {
+                                    emit @Strike { victim: v, attacker: f, amount: f.Fighter.power }
+                                    hit = true
+                                }
+                            }
+                        }
+                        // Struck: wait a whole `every`. Nobody to strike: stay ready, and strike the moment one comes.
+                        if hit { f.Fighter.wait = f.Fighter.every } else { f.Fighter.wait = 0.0 }
+                    }
+                }
+            }
+        }
+    }
+}

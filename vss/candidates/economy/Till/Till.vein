@@ -1,0 +1,38 @@
+// vss/candidates/economy/Till/Till.vein — CANDIDATE (VSS shard factory, 2026-12-03).
+//
+//   shard Wool from *vss.Till.Store.!Till { tune kind = "wool"  tune rate = 100 }
+//
+// The registry has both ends of a sale and nothing between them: @Produced ("a store hears it") says what was made
+// and whose it is, $Purse is "coins held; many sales add up", and @Sold says what went for how much. The programs
+// that sell write the middle by hand: samples/three_devs/bundles/Market.vein's Stall hears ann's own @Lambed and pays
+// `lambPrice` into EVERY `$Purse #Player` it finds (a scan: with two shepherds, both are paid for one lamb);
+// samples/kit_fill's Till prints its sales and pays nobody. Neither reads what the goods are worth from the goods.
+//
+// The ideas: what goods are worth comes with them (@Produced's qty and price); whose they are is @Produced's `who`;
+// the copied shard only moves coins into that one $Purse and says @Sold. Which goods a store takes, and what share of
+// the price it pays, are its settings, so two copies are two stores (a wool market, a dairy). Goods for nobody
+// (who 0), or for someone with no $Purse, are not sold.
+
+bundle Till by vss {
+
+    publicator Store {
+        // A plain hear: it changes no payload; it adds to a $Purse, which folds (sum) with every other sale.
+        shared("Copy it: on @Produced of its `kind`, pays qty × price × `rate`% into the owner's $Purse and says @Sold.")
+        shard Till {
+            tune("The kind of goods this store buys (@Produced's kind); empty buys every kind.")
+            var kind: string = ""
+            tune("Percent of the price paid: 100 all of it, 50 half (rounded down), 0 takes the goods for nothing.")
+            var rate: int = 100
+
+            hear @Produced as p {
+                if kind == "" or p.kind == kind {
+                    target $Purse on p.who as o {
+                        let coins = p.qty * p.price * rate / 100
+                        o.Purse.coins += coins
+                        emit @Sold { kind: p.kind, qty: p.qty, coins: coins, at: p.maker }
+                    }
+                }
+            }
+        }
+    }
+}
