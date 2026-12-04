@@ -1,0 +1,5 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.SlimeRoad]
+# The NEW candidate Remedy, at its potion copy: the copy says 6, the project says 12 (samples/MyVeinTest's "You heal
+# 12 HP"). At 12 the hero ends the fight on 6 hp; at the copy's 6 the slime kills him at 6 s.
+Potions.heal = 12.0

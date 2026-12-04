@@ -351,6 +351,44 @@
       ],
       "differsFrom": "vss.Bounty also fills a $Purse, but on @Died from the dead body's $Bounty to the killer; Till hears @Produced, takes the value from the payload (qty × price), pays the goods' owner, filters by kind and says @Sold. kit.Shop (samples/kit_fill) declares its own @Sold { $Price, item } and has no shard.",
       "reason": "Every sale in the repo is the same hear-and-add written by hand, and the one that pays someone pays every #Player; two copies with different `kind` are two stores with no new code."
+    },
+    {
+      "bundle": "vss.Remedy",
+      "shard": "*vss.Remedy.Supplies.!Remedy",
+      "path": "vss/candidates/economy/Remedy/Remedy.vein",
+      "status": "candidate",
+      "run": "2026-12-04T0032Z",
+      "uses": [
+        "@Used (registry) — its first consumer",
+        "$Item (registry) — its first reader in vss/",
+        "#Carried (registry)",
+        "$Owner (registry / Vein.Core ownedBy)",
+        "$Health (registry)",
+        "$Mana (registry) — its first consumer",
+        "#Dead (registry)",
+        "@Refused (registry) — its first producer",
+        "Vein.Math.Scalars.min/max"
+      ],
+      "declares": [],
+      "settings": [
+        "kind: string = \"\" — the $Item kind this copy is (\"\" every kind)",
+        "heal: float = 0.0 — hp one use restores, never past $Health.max",
+        "refill: float = 0.0 — mp one use restores, never past $Mana.max",
+        "noneLeft: string = \"none left\" — @Refused why for an empty stack",
+        "noNeed: string = \"already full\" — @Refused why when nothing would be restored (nothing spent)"
+      ],
+      "compositions": [
+        "vss/compositions/slime_road"
+      ],
+      "tests": [
+        "vss/candidates/economy/Remedy/tests/drinks.vein",
+        "vss/candidates/economy/Remedy/tests/ether_words.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (drinkPotion: a `potions` shard var, `heroHp = heroHp + 12` with no ceiling, its own \"Your bag is empty!\")"
+      ],
+      "differsFrom": "Nothing in stdlib/, vein-registry/, samples/ or vss/ hears @Used or reads $Item.qty/#Carried (grep: zero). game.Collect picks things UP (@Collided → @Collected); Till sells @Produced goods for coins. Remedy uses a held stack ON its owner: restores up to max, spends one, refuses with no cost.",
+      "reason": "The registry declares the whole 'use a carried thing' contract ($Item, #Carried, $Owner, @Used, @Refused) with no shard carrying it out; MyVeinTest hand-rolls the potion as shard vars and overheals."
     }
   ],
   "gates": {

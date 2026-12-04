@@ -1,0 +1,4 @@
+{
+  "Principal": "slime_road.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/economy" ]
+}

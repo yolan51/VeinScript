@@ -1,0 +1,64 @@
+// vss/candidates/economy/Remedy/Remedy.vein — CANDIDATE (VSS shard factory, 2026-12-04).
+//
+//   shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 12.0 }
+//   attach $Item to flask { kind: "potion", qty: 2 }   do ownedBy(flask, hero)   mark flask #Carried
+//   emit @Used { who: hero, what: flask }
+//
+// The registry has every word of "drink a potion" and nothing that does it: @Used ("someone used something"),
+// $Item ("what it is, and how many"), #Carried ("held by someone; $Owner says who"), $Health and $Mana with their
+// `max`, and @Refused for the "no". samples/MyVeinTest writes it by hand: a `potions` counter in a shard var,
+// `heroHp = heroHp + 12` with no ceiling (a full hero drinks past his max), and its own "Your bag is empty!" line.
+//
+// The ideas: the potion is an identity the player carries (its stack is $Item.qty, whose it is is $Owner), so a
+// bag, a shop or a loot drop can hold it; using it is the registry's @Used, said by whatever input the game has;
+// the copied shard only restores up to `max`, spends one, and says @Refused (in the player's words) when the stack
+// is empty or there is nothing to restore — then nothing is spent. Two copies are two remedies (a potion, an ether).
+// An empty stack stays carried at qty 0 (a bag shows "0 left"); a game that wants it gone hears @Refused. The dead
+// drink nothing, and say nothing: a #Dead user is left out, as every registry query leaves it out.
+
+bundle Remedy by vss {
+
+    publicator Supplies {
+        // A plain hear: a remedy writes $Health.hp / $Mana.mp (both folds sum) and $Item.qty (folds sum). Each @Used
+        // is its own event, so a second drink in the same frame reads the first one's result.
+        shared("Copy it: on @Used of a carried $Item of its `kind` by its owner, restores $Health/$Mana up to max, spends one.")
+        shard Remedy {
+            tune("The $Item kind this remedy is (@Used on any other kind is not its business); empty takes every kind.")
+            var kind: string = ""
+            tune("Hit points one use restores, never past $Health.max.")
+            var heal: float = 0.0
+            tune("Mana points one use restores, never past $Mana.max.")
+            var refill: float = 0.0
+            tune("What the player reads when the stack is used up (@Refused why).")
+            var noneLeft: string = "none left"
+            tune("What the player reads when nothing would be restored; the remedy is then kept (@Refused why).")
+            var noNeed: string = "already full"
+
+            hear @Used as u {
+                target $Item $Owner #Carried on u.what as it {
+                    if it.Owner.ownerId == u.who and not (u.who carries #Dead) and (kind == "" or it.Item.kind == kind) {
+                        if it.Item.qty <= 0 {
+                            emit @Refused { who: u.who, what: it, why: noneLeft }
+                        } else {
+                            var hpGain = 0.0
+                            var mpGain = 0.0
+                            target $Health not #Dead on u.who as h {
+                                hpGain = *Vein.Math.Scalars.max(*Vein.Math.Scalars.min(heal, h.Health.max - h.Health.hp), 0.0)
+                            }
+                            target $Mana not #Dead on u.who as m {
+                                mpGain = *Vein.Math.Scalars.max(*Vein.Math.Scalars.min(refill, m.Mana.max - m.Mana.mp), 0.0)
+                            }
+                            if hpGain + mpGain <= 0.0 {
+                                emit @Refused { who: u.who, what: it, why: noNeed }
+                            } else {
+                                target $Health on u.who as h { h.Health.hp += hpGain }
+                                target $Mana on u.who as m { m.Mana.mp += mpGain }
+                                it.Item.qty -= 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
