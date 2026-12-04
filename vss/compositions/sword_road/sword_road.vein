@@ -1,0 +1,111 @@
+// vss/compositions/sword_road — samples/MyVeinTest's slime fight with its sword and its dice, assembled.
+//
+//   veinc run vss/compositions/sword_road/sword_road.vein --ticks 1000
+//
+// samples/MyVeinTest rolls every blow by hand (`fn roll(lo, hi)` from `chance 50%` steps: `roll(3, 8)` for "You swing
+// your sword", `roll(2, 6)` for the slime's bite), and its sword is only a line of text. vss/compositions/slime_road
+// assembled the rest of that fight, but with fixed blows: the same fight, frame for frame, every run. Here:
+//   - the hero WEARS a sword and a leather coat: two identities with the registry's $Gear, $Owner and #Worn;
+//   - the earlier candidates Melee (who strikes, how often), Wounds (lands it), Mortality (#Dead, @Died) and Bounty
+//     (the slime's gold to its killer) fight, as in slime_road;
+//   - the NEW candidate Spread rolls every hit in an early round, as MyVeinTest's dice;
+//   - the NEW candidate Armory adds the sword's damage to the hero's hits and takes the coat's armor off the slime's.
+// The only lines of the game's own are the world and the checks. vein.settings sets one tune of each new shard.
+
+bundle SwordRoad by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+    need "vss.Spread"
+    need "vss.Armory"
+
+    mark #Hero
+    mark #Slime
+
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Dice from *vss.Spread.Dice.!Spread { tune spread = 0.5 }
+    shard Arms from *vss.Armory.Arms.!Armory { tune perArmor = 0.5 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Loot from *vss.Bounty.Reward.!Bounty
+
+    shard Road {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 40.0, max: 40.0 }
+            attach $Team to hero { side: 1 }
+            attach $Fighter to hero { power: 3.0, every: 1.0 }
+            attach $Purse to hero { coins: 0 }
+            mark hero #Player #Hero
+            let sword = spawn()
+            attach $Name to sword { text: "Sword" }
+            attach $Gear to sword { damage: 3.0 }
+            do ownedBy(sword, hero)
+            mark sword #Carried #Worn
+            let coat = spawn()
+            attach $Name to coat { text: "Leather coat" }
+            attach $Gear to coat { armor: 2.0 }
+            do ownedBy(coat, hero)
+            mark coat #Carried #Worn
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 40.0, max: 40.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 5.0, every: 1.0 }
+            attach $Bounty to slime { coins: 15 }
+            mark slime #Enemy #Slime
+        }
+    }
+
+    shard Story {
+        var rolled = 0.0
+        var heroHits = 0
+        var slimeBites = 0
+        var lowRoll = 100.0
+        var highRoll = 0.0
+        var notWhole = 0
+        var swordMissed = 0
+        var coatMissed = 0
+        var slimeDown = false
+        var heroDown = false
+        var bad = 0
+
+        // Group 4: after Spread's roll (group 3), before Armory (group 5) — the hit as the dice left it.
+        hear @Strike group 4 as s { rolled = s.amount }
+        hear @Strike settled as s {
+            if not (rolled == *Vein.Math.Round.round(rolled)) { notWhole += 1 }
+            if s.victim carries #Slime {
+                heroHits += 1
+                lowRoll = *Vein.Math.Scalars.min(lowRoll, rolled)
+                highRoll = *Vein.Math.Scalars.max(highRoll, rolled)
+                if not (s.amount == rolled + 3.0) { swordMissed += 1 }
+            }
+            if s.victim carries #Hero {
+                slimeBites += 1
+                if not (s.amount == *Vein.Math.Scalars.max(rolled - 2.0, 0.0)) { coatMissed += 1 }
+            }
+        }
+        hear @Died as d {
+            if d.who carries #Slime and d.killer carries #Hero { slimeDown = true  do print("The Slime melts away.") }
+            if d.who carries #Hero { heroDown = true  do print("You collapse... GAME OVER.") }
+        }
+
+        each tick as t {
+            if t.frame == 900 {
+                if slimeDown and not heroDown { do print("ok   the hero killed the slime in \(heroHits) rolled hits, bitten \(slimeBites) times") } else { do print("FAIL slime down \(slimeDown), hero down \(heroDown)") bad += 1 }
+                if heroHits > 2 and lowRoll < highRoll and lowRoll >= 1.0 and highRoll <= 5.0 { do print("ok   Spread: the hero's 3 rolled from \(lowRoll) to \(highRoll)") } else { do print("FAIL hero rolls \(lowRoll) to \(highRoll) in \(heroHits) hits") bad += 1 }
+                if notWhole == 0 { do print("ok   Dice.whole from vein.settings: every roll a whole number") } else { do print("FAIL \(notWhole) rolls not whole: Dice.whole = true was not taken") bad += 1 }
+                if swordMissed == 0 { do print("ok   Armory: the worn sword added 3 to every rolled hit") } else { do print("FAIL \(swordMissed) hits without the sword") bad += 1 }
+                if slimeBites > 0 and coatMissed == 0 { do print("ok   Arms.perArmor from vein.settings: the coat took its whole 2 off every bite") } else { do print("FAIL \(coatMissed) of \(slimeBites) bites not 2 less: Arms.perArmor = 1.0 was not taken") bad += 1 }
+                target $Purse #Hero as p {
+                    if p.Purse.coins == 15 { do print("ok   Bounty: the slime's 15 gold went to its killer") } else { do print("FAIL hero holds \(p.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

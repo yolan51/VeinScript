@@ -389,6 +389,74 @@
       ],
       "differsFrom": "Nothing in stdlib/, vein-registry/, samples/ or vss/ hears @Used or reads $Item.qty/#Carried (grep: zero). game.Collect picks things UP (@Collided → @Collected); Till sells @Produced goods for coins. Remedy uses a held stack ON its owner: restores up to max, spends one, refuses with no cost.",
       "reason": "The registry declares the whole 'use a carried thing' contract ($Item, #Carried, $Owner, @Used, @Refused) with no shard carrying it out; MyVeinTest hand-rolls the potion as shard vars and overheals."
+    },
+    {
+      "bundle": "vss.Armory",
+      "shard": "*vss.Armory.Arms.!Armory",
+      "path": "vss/candidates/game/Armory/Armory.vein",
+      "status": "candidate",
+      "run": "2026-12-04T0636Z",
+      "uses": [
+        "$Gear (registry) — its first reader anywhere",
+        "#Worn (registry) — its first reader anywhere",
+        "$Owner (registry / Vein.Core ownedBy)",
+        "#Carried (registry, as a spare that does not count)",
+        "@Strike (vss.Wounds, shared; amount folds sum)",
+        "*vss.Wounds.Blows.!Wounds (lands what Armory leaves)",
+        "Vein.Math.Scalars.min/max"
+      ],
+      "declares": [],
+      "settings": [
+        "perDamage: float = 1.0 — multiplies the attacker's worn $Gear.damage",
+        "perArmor: float = 1.0 — multiplies the victim's worn $Gear.armor",
+        "least: float = 0.0 — the least a hit does after armor (never more than the hit)"
+      ],
+      "compositions": [
+        "vss/compositions/sword_road"
+      ],
+      "tests": [
+        "vss/candidates/game/Armory/tests/worn.vein",
+        "vss/candidates/game/Armory/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/hear_groups/bundles/Plate.vein (Armor: a quarter off every @Blow, whoever is hit and whatever they wear)",
+        "samples/hear_groups/bundles/Might.vein (Rage: +20 on every @Blow, whoever strikes)",
+        "samples/MyVeinTest/MyVeinTest.vein (\"You swing your sword\": a print line, the sword is no stat)"
+      ],
+      "differsFrom": "Wounds' $Shield is a pool that is used up; Armory's armor is a per-hit reduction that lasts while the thing is #Worn, and it adds the attacker's weapon. hear_groups' Plate/Might change every blow by a constant; Armory reads what each side wears. Nothing in stdlib/, vein-registry/, samples/ or vss/ reads $Gear or #Worn (grep: zero).",
+      "reason": "The registry declares weapons and armor ($Gear, #Worn, $Owner) with no reader; programs that want armor hard-code a constant modifier. Not covered: $Gear.life and $Gear.mana."
+    },
+    {
+      "bundle": "vss.Spread",
+      "shard": "*vss.Spread.Dice.!Spread",
+      "path": "vss/candidates/game/Spread/Spread.vein",
+      "status": "candidate",
+      "run": "2026-12-04T0636Z",
+      "uses": [
+        "@Strike (vss.Wounds, shared; amount folds sum)",
+        "hear group 3 (D33: before group-5 modifiers such as Armory)",
+        "*vss.Wounds.Blows.!Wounds",
+        "*vss.Melee.Fight.!Melee (its fixed $Fighter.power becomes a roll)",
+        "random() (seeded)",
+        "Vein.Math.Round.round, Vein.Math.Scalars.max"
+      ],
+      "declares": [],
+      "settings": [
+        "spread: float = 0.25 — how far a hit may stray, as a part of it (0.0 rolls nothing)",
+        "whole: bool = false — round each rolled hit to whole points"
+      ],
+      "compositions": [
+        "vss/compositions/sword_road"
+      ],
+      "tests": [
+        "vss/candidates/game/Spread/tests/rolls.vein",
+        "vss/candidates/game/Spread/tests/before_armor.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (fn roll(lo, hi) from chance 50% steps: roll(3, 8) for the sword, roll(2, 6) for the bite)"
+      ],
+      "differsFrom": "Wounds' `scale` multiplies every hit by one fixed number; Spread draws a different factor per hit. Melee's $Fighter.power is fixed. No shard or stdlib word rolls a hit (grep random|roll in stdlib/ and vss/: none).",
+      "reason": "Every copied fight (slime_road, cleared_dungeon, wolf_field) is the same fight frame for frame; MyVeinTest hand-rolls dice for each blow."
     }
   ],
   "gates": {
@@ -396,6 +464,7 @@
     "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies.",
     "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies.",
-    "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures."
+    "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures.",
+    "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
   }
 }

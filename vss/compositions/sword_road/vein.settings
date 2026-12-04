@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.SwordRoad]
+# The NEW candidate Spread, at its copy: whole-number rolls, as samples/MyVeinTest's dice (the copy leaves it false).
+Dice.whole = true
+# The NEW candidate Armory, at its copy: the copy says armor stops half; the project says the coat stops its whole 2.
+Arms.perArmor = 1.0

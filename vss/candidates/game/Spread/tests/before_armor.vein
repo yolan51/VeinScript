@@ -1,0 +1,66 @@
+// Spread at its defaults (0.25, not whole), copied beside an Armory: the roll comes first (group 3), so every hit's
+// armor is taken off the ROLLED amount, and a hit armor stops whole lands 0, never a heal.
+//   veinc run vss/candidates/game/Spread/tests/before_armor.vein --ticks 8
+bundle SpreadBeforeArmor by vsstest {
+    need "vss.Spread"
+    need "vss.Armory"
+    need "vss.Wounds"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Knight
+
+    shard Dice from *vss.Spread.Dice.!Spread
+    shard Arms from *vss.Armory.Arms.!Armory
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        run once {
+            let knight = spawn()
+            attach $Health to knight { hp: 500.0, max: 500.0 }
+            mark knight #Knight
+            let plate = spawn()
+            attach $Gear to plate { armor: 5.0 }
+            do ownedBy(plate, knight)
+            mark plate #Worn
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Health #Knight as k {
+                    repeat 40 { emit @Strike { victim: k, amount: 6.0 } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var rolled = 0.0
+        var seen = 0
+        var low = 100.0
+        var high = 0.0
+        var wrong = 0
+        var stopped = 0
+        var bad = 0
+        // Group 4: after Spread's round (3), before Armory's (5) — the hit as rolled.
+        hear @Strike group 4 as s { rolled = s.amount }
+        hear @Strike settled as s {
+            seen += 1
+            low = *Vein.Math.Scalars.min(low, rolled)
+            high = *Vein.Math.Scalars.max(high, rolled)
+            if not (s.amount == *Vein.Math.Scalars.max(rolled - 5.0, 0.0)) { wrong += 1 }
+            if s.amount == 0.0 { stopped += 1 }
+        }
+        each tick as t {
+            if t.frame == 4 {
+                if seen == 40 { do print("ok   every hit arrived") } else { do print("FAIL \(seen) hits") bad += 1 }
+                if low >= 4.5 and high < 7.5 and low < high { do print("ok   Dice at its default 0.25: a 6 rolled between 4.5 and 7.5") } else { do print("FAIL rolled from \(low) to \(high)") bad += 1 }
+                if wrong == 0 { do print("ok   Arms took the plate's 5 off each ROLLED hit") } else { do print("FAIL \(wrong) hits not rolled-then-armored") bad += 1 }
+                if stopped > 0 { do print("ok   \(stopped) hits rolled under 5 landed 0") } else { do print("FAIL no hit rolled under the armor") bad += 1 }
+                target $Health #Knight as k {
+                    if k.Health.hp <= 500.0 { do print("ok   no hit healed") } else { do print("FAIL knight hp \(k.Health.hp)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

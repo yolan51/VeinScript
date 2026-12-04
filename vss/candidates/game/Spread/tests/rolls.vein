@@ -1,0 +1,64 @@
+// Spread with `spread = 0.5  whole = true` at the copy: sixty hits of 6 land as whole numbers from 3 to 9, not all
+// the same, and the dummy loses exactly what landed. A hit of 0 is not rolled up.
+//   veinc run vss/candidates/game/Spread/tests/rolls.vein --ticks 8
+bundle SpreadRolls by vsstest {
+    need "vss.Spread"
+    need "vss.Wounds"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Dummy
+
+    shard Dice from *vss.Spread.Dice.!Spread { tune spread = 0.5  tune whole = true }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        run once {
+            let dummy = spawn()
+            attach $Health to dummy { hp: 1000.0, max: 1000.0 }
+            mark dummy #Dummy
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Health #Dummy as d {
+                    repeat 60 { emit @Strike { victim: d, amount: 6.0 } }
+                    emit @Strike { victim: d, amount: 0.0 }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var seen = 0
+        var low = 1000.0
+        var high = 0.0
+        var landed = 0.0
+        var notWhole = 0
+        var zeros = 0
+        var bad = 0
+        hear @Strike settled as s {
+            seen += 1
+            landed += s.amount
+            if s.amount == 0.0 {
+                zeros += 1
+            } else {
+                low = *Vein.Math.Scalars.min(low, s.amount)
+                high = *Vein.Math.Scalars.max(high, s.amount)
+                if not (s.amount == *Vein.Math.Round.round(s.amount)) { notWhole += 1 }
+            }
+        }
+        each tick as t {
+            if t.frame == 4 {
+                if seen == 61 { do print("ok   every hit arrived") } else { do print("FAIL \(seen) hits") bad += 1 }
+                if low >= 3.0 and high <= 9.0 { do print("ok   Dice.spread 0.5: every 6 landed between 3 and 9 (\(low) to \(high))") } else { do print("FAIL hits from \(low) to \(high)") bad += 1 }
+                if low < high { do print("ok   the hits were not all the same") } else { do print("FAIL every hit was \(low)") bad += 1 }
+                if notWhole == 0 { do print("ok   Dice.whole: every hit a whole number") } else { do print("FAIL \(notWhole) hits not whole") bad += 1 }
+                if zeros == 1 { do print("ok   a hit of 0 stays 0") } else { do print("FAIL \(zeros) zero hits") bad += 1 }
+                target $Health #Dummy as d {
+                    if d.Health.hp == 1000.0 - landed { do print("ok   Wounds landed the rolled amounts: \(landed) in all") } else { do print("FAIL dummy hp \(d.Health.hp), landed \(landed)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

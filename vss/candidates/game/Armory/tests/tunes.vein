@@ -1,0 +1,63 @@
+// Armory with every tune set at the copy: worn damage counts double, armor half, and a hit never drops below 1.
+//   veinc run vss/candidates/game/Armory/tests/tunes.vein --ticks 8
+bundle ArmoryTunes by vsstest {
+    need "vss.Armory"
+    need "vss.Wounds"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Knight
+    mark #Goblin
+
+    shard Arms from *vss.Armory.Arms.!Armory { tune perDamage = 2.0  tune perArmor = 0.5  tune least = 1.0 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        run once {
+            let knight = spawn()
+            attach $Health to knight { hp: 30.0, max: 30.0 }
+            mark knight #Knight
+            let sword = spawn()
+            attach $Gear to sword { damage: 3.0 }
+            do ownedBy(sword, knight)
+            mark sword #Worn
+            let plate = spawn()
+            attach $Gear to plate { armor: 2.0 }
+            do ownedBy(plate, knight)
+            mark plate #Worn
+            let goblin = spawn()
+            attach $Health to goblin { hp: 20.0, max: 20.0 }
+            mark goblin #Goblin
+            let helm = spawn()
+            attach $Gear to helm { armor: 1.0 }
+            do ownedBy(helm, goblin)
+            mark helm #Worn
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Health #Knight as k {
+                    target $Health #Goblin as g {
+                        emit @Strike { victim: g, attacker: k, amount: 4.0 }     // 4 + 2 × 3 − 0.5 × 1 = 9.5
+                        emit @Strike { victim: k, attacker: g, amount: 1.0 }     // 1 − 0.5 × 2 = 0, raised to least 1
+                        emit @Strike { victim: k, amount: 5.0 }                  // 5 − 1 = 4
+                    }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        each tick as t {
+            if t.frame == 4 {
+                target $Health #Goblin as g {
+                    if g.Health.hp == 10.5 { do print("ok   Arms.perDamage 2 and perArmor 0.5: the goblin takes 9.5") } else { do print("FAIL goblin hp \(g.Health.hp)") bad += 1 }
+                }
+                target $Health #Knight as k {
+                    if k.Health.hp == 25.0 { do print("ok   Arms.least 1: a fully stopped hit still does 1; the pit does 4") } else { do print("FAIL knight hp \(k.Health.hp)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
