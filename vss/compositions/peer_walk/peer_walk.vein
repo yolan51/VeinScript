@@ -1,0 +1,115 @@
+// vss/compositions/peer_walk — a tiny shared board in the arena's manner (samples/arena/server.vein), assembled.
+//   veinc run vss/compositions/peer_walk/peer_walk.vein --ticks 140
+//
+// The ideas: the roster, the chat relay and the walking are copied — Roster and Relay (vss.Roster, new) and Seek
+// (vss.Seek, earlier); the game's own code is the two rules only it knows: a peer that joins gets an avatar it OWNS
+// (so the avatar leaves with the peer, and nothing here cleans up), and `go X` points that avatar at X. When an
+// avatar arrives, every peer is told. Headless every line comes back @Undelivered, which is how Ann (who never
+// answers) runs out of strikes — the project's vein.settings says how many.
+//
+// The script, as peers would type it:
+//   frame 1   Ann "hi", Bob "hi"         both join (seats 0, 1); not relayed: Relay passes `say …` only
+//   frame 2   Ann "go 6"                 her avatar walks 0 → 6 at 6 a second (about a second)
+//   frame 10  Bob "say anyone?"          relayed to Ann: missed 1
+//   frame 20  Bob "say hello?"           relayed to Ann: missed 2   (the copy's strikes = 2 would end her here)
+//   ~frame 62 Ann's avatar @Arrived      "Ann is at 6" to Ann (missed 3) and Bob (missed 1)
+//   frame 100 Bob "say bye"              relayed to Ann: missed 4 = strikes: Ann leaves, her avatar with her
+bundle PeerWalk by vsscomp {
+    need "vss.Roster"
+    need "vss.Seek"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Avatar
+
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 2 }
+    shard Chat from *vss.Roster.Peers.!Relay { tune only = "say" }
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    // The game's two rules.
+    shard Board {
+        hear *vss.Roster.Peers.@Joined as j {
+            let a = spawn()
+            attach $Name to a { text: "\(j.addr)" }
+            attach $Position to a { x: j.seat * 2.0, y: 0.0, z: 0.0 }
+            attach $Motion to a { x: j.seat * 2.0, y: 0.0, z: 0.0 }
+            attach $Speed to a { value: 6.0 }
+            attach $Owner to a { ownerId: j.who }
+            mark a #Avatar
+        }
+        hear *Vein.Net.Peer.@Message as m {
+            let ws = words(m.text)
+            if len(ws) == 2 {
+                if ws[0] == "go" {
+                    target $Peer as p {
+                        if p.Peer.addr == m.from {
+                            target $Owner $Motion #Avatar as a {
+                                if a.Owner.ownerId == p {
+                                    a.Motion.x = float(ws[1])
+                                    mark a #Moving
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        hear @Arrived as r {
+            target $Name $Position #Avatar on r.who as a {
+                target $Peer as p {
+                    emit *Vein.Net.Peer.@Send { to: p.Peer.addr, text: "\(a.Name.text) is at \(a.Position.x)" }
+                }
+            }
+        }
+    }
+
+    // The players' hands, and the checks.
+    shard Script {
+        var arrived = ""
+        var arrivedAt = 0
+        var lefts = ""
+        var leftAt = 0
+        var told = ""
+        var frame = 0
+        var bad = 0
+        hear @Arrived as r {
+            target $Name on r.who as a { arrived += "\(a.Name.text);" }
+            arrivedAt = frame
+        }
+        hear *vss.Roster.Peers.@Left as l {
+            lefts += "\(l.addr);"
+            leftAt = frame
+        }
+        hear *Vein.Net.Peer.@Undelivered as u {
+            if contains(u.text, " is at ") { told += "\(u.to)<\(u.text);" }
+        }
+        fn avatars() return string {
+            var s = ""
+            target $Name #Avatar as a { s += a.Name.text + ";" }
+            return s
+        }
+        fn peers() return string {
+            var s = ""
+            target $Peer as p { s += "\(p.Peer.addr);" }
+            return s
+        }
+        each tick as t {
+            frame = t.frame
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "hi" }
+            }
+            if t.frame == 2 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "go 6" } }
+            if t.frame == 10 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "say anyone?" } }
+            if t.frame == 20 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "say hello?" } }
+            if t.frame == 100 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "say bye" } }
+            if t.frame == 110 {
+                if arrived == "Ann;" { do print("ok   Ann's avatar walked to 6 and @Arrived (frame \(arrivedAt))") } else { do print("FAIL arrived: \(arrived)") bad += 1 }
+                if told == "Ann<Ann is at 6;Bob<Ann is at 6;" { do print("ok   both peers were told where she is") } else { do print("FAIL told: \(told)") bad += 1 }
+                if lefts == "Ann;" and leftAt >= 100 { do print("ok   Ann left on her 4th missed line (frame \(leftAt)), not her 2nd") } else { do print("FAIL left: \(lefts) at \(leftAt)") bad += 1 }
+                if avatars() == "Bob;" and peers() == "Bob;" { do print("ok   her avatar left with her; Bob and his stay") } else { do print("FAIL left behind: avatars \(avatars()) peers \(peers())") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

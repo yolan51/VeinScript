@@ -60,7 +60,8 @@
         "reach: float = 0.001 — distance counted as arrived"
       ],
       "compositions": [
-        "vss/compositions/pit_walkers"
+        "vss/compositions/pit_walkers",
+        "vss/compositions/peer_walk"
       ],
       "tests": [
         "vss/candidates/game/Seek/tests/arrives.vein",
@@ -491,6 +492,72 @@
       ],
       "differsFrom": "stdlib Vein.Game only declares $Collider/@Collided/@Separated (a host with physics raises them); nothing in stdlib/, vein-registry/, samples/ or vss/ emits them headless. Melee and Pursue measure reach between bodies' centres to fight or chase; Contact compares boxes and says when a touch starts and ends.",
       "reason": "Without a host nothing says @Collided, so a trap, pickup or door bundle has nothing to hear and every program writes its own broad phase (samples/game_collision.vein)."
+    },
+    {
+      "bundle": "vss.Roster",
+      "shard": "*vss.Roster.Peers.!Roster",
+      "path": "vss/candidates/net/Roster/Roster.vein",
+      "status": "candidate",
+      "run": "2026-12-04T1836Z",
+      "uses": [
+        "*Vein.Net.Peer.@Message",
+        "*Vein.Net.Peer.@Undelivered",
+        "*Vein.Console.Io.@Print",
+        "$Owner (registry)"
+      ],
+      "declares": [
+        "$Peer { addr: Mark, missed: int = 0 } (shared)",
+        "@Joined { who: Entity, addr: Mark, seat: int = 0 } (shared)",
+        "@Left { who: Entity, addr: Mark } (shared)"
+      ],
+      "settings": [
+        "strikes: int = 1 — undelivered lines in a row before a peer counts as gone",
+        "takeOwned: bool = true — destroy what a leaving peer owns",
+        "say: bool = false — print '* x joined' / '* x left'"
+      ],
+      "compositions": [
+        "vss/compositions/peer_walk"
+      ],
+      "tests": [
+        "vss/candidates/net/Roster/tests/joins_leaves.vein",
+        "vss/candidates/net/Roster/tests/strikes.vein"
+      ],
+      "handRolledIn": [
+        "samples/chat/server.vein (Relay: known-scan + spawn on @Message; Reachability: destroy on @Undelivered)",
+        "samples/arena/server.vein (Lobby: the same, plus a seat count for the starting square)"
+      ],
+      "differsFrom": "stdlib Vein.Net declares the peer vocabulary and deliberately no behaviour; nothing in stdlib/, vein-registry/, samples/ or vss/ keeps a roster as a reusable shard. Registry $Member is a party, not a network peer.",
+      "reason": "Two servers hand-roll the same join/leave roster; Roster says it once as @Joined/@Left, adds a forgiving strike count, and takes what the peer owns with it."
+    },
+    {
+      "bundle": "vss.Roster",
+      "shard": "*vss.Roster.Peers.!Relay",
+      "path": "vss/candidates/net/Roster/Roster.vein",
+      "status": "candidate",
+      "run": "2026-12-04T1836Z",
+      "uses": [
+        "*Vein.Net.Peer.@Message",
+        "*Vein.Net.Peer.@Send",
+        "$Peer (vss.Roster)"
+      ],
+      "declares": [],
+      "settings": [
+        "only: string = \"\" — relay only lines starting with this word, without it",
+        "named: bool = true — prefix '<from>: '",
+        "echo: bool = false — send back to the sender too"
+      ],
+      "compositions": [
+        "vss/compositions/peer_walk"
+      ],
+      "tests": [
+        "vss/candidates/net/Roster/tests/relay_only.vein",
+        "vss/candidates/net/Roster/tests/relay_echo.vein"
+      ],
+      "handRolledIn": [
+        "samples/chat/server.vein (Relay step 3: send to every $Client but the sender)"
+      ],
+      "differsFrom": "Nothing else relays; arena's Broadcast sends a drawn board, not a peer's line. Relay works on any $Peer, with or without the Roster copy.",
+      "reason": "The chat server's relay, with the one choice a game mixing chat and commands needs: relay only `say …` lines."
     }
   ],
   "gates": {

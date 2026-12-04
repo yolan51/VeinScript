@@ -1,0 +1,32 @@
+// Relay with `named = false  echo = true`: every line (only = "") goes to every peer, its sender included, bare.
+//   veinc run vss/candidates/net/Roster/tests/relay_echo.vein --ticks 20
+bundle RosterRelayEcho by vsstest {
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+
+    shard Echo from *vss.Roster.Peers.!Relay { tune named = false  tune echo = true }
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Peer to a { addr: #Ann }
+            let b = spawn()
+            attach $Peer to b { addr: #Bob }
+        }
+    }
+
+    shard Check {
+        var sent = ""
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u { sent += "\(u.to)<\(u.text);" }
+        each tick as t {
+            if t.frame == 1 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "move w" } }
+            if t.frame == 4 {
+                if sent == "Ann<move w;Bob<move w;" { do print("ok   echo: the line goes to both, the sender too, without a name") } else { do print("FAIL sent: \(sent)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,41 @@
+// Relay with `only = "say"`: three peers (made by hand, no Roster); Ann's `say hi` goes to Bob and Cy as "Ann: hi",
+// never back to Ann; Bob's `move w` and Cy's `sayonara` (not the word `say`) go nowhere. Headless, every @Send comes
+// back as @Undelivered, which is how the test sees where a line went.
+//   veinc run vss/candidates/net/Roster/tests/relay_only.vein --ticks 20
+bundle RosterRelayOnly by vsstest {
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Cy
+
+    shard Echo from *vss.Roster.Peers.!Relay { tune only = "say" }
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Peer to a { addr: #Ann }
+            let b = spawn()
+            attach $Peer to b { addr: #Bob }
+            let c = spawn()
+            attach $Peer to c { addr: #Cy }
+        }
+    }
+
+    shard Check {
+        var sent = ""
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u { sent += "\(u.to)<\(u.text);" }
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "say hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "move w" }
+                emit *Vein.Net.Peer.@Message { from: #Cy, text: "sayonara" }
+            }
+            if t.frame == 4 {
+                if sent == "Bob<Ann: hi;Cy<Ann: hi;" { do print("ok   `say hi` reaches the two others as \"Ann: hi\"; other lines go nowhere") } else { do print("FAIL sent: \(sent)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
