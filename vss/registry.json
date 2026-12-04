@@ -62,11 +62,8 @@
       ],
       "compositions": [
         "vss/compositions/pit_walkers",
-<<<<<<< HEAD
-        "vss/compositions/pit_walkers_vss"
-=======
+        "vss/compositions/pit_walkers_vss",
         "vss/compositions/peer_walk"
->>>>>>> origin/claude/vss-factory
       ],
       "tests": [
         "vss/candidates/game/Seek/tests/arrives.vein",
@@ -567,15 +564,12 @@
   ],
   "gates": {
     "2026-12-02": "check/run/integration: all pass (vss/check-all.sh). dotnet test src/Vein.Tests: 2588/2597 pass; the 9 failures are identical with vss/ moved out of the tree (Windows-path, root-ignores-read-only and console-probe tests failing on this Linux container), so they predate this run and are independent of vss/.",
-<<<<<<< HEAD
-    "2026-12-03": "D39 (.vss files, veinc connectome). vss/check-all.sh: all pass, with vss/compositions/pit_walkers_vss (both candidates as .vss lines). On Windows: dotnet test src/Vein.Tests 2623/2623 (baseline 2601/2601 + 22 new), check-ir all pass, check-corpus identical before and after. Relations in `veinc connectome` are discovered from metadata; the compositions listed above are what is tested."
-=======
+    "2026-12-03-D39": "D39 (.vss files, veinc connectome). vss/check-all.sh: all pass, with vss/compositions/pit_walkers_vss (both candidates as .vss lines). On Windows: dotnet test src/Vein.Tests 2623/2623 (baseline 2601/2601 + 22 new), check-ir all pass, check-corpus identical before and after. Relations in `veinc connectome` are discovered from metadata; the compositions listed above are what is tested.",
     "2026-12-03": "check/run/integration: all pass (vss/check-all.sh, now with </dev/null). guarded_flock negatives: each of its four vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Wounds or Bounty copies.",
     "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies.",
     "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures.",
     "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
->>>>>>> origin/claude/vss-factory
   }
 }
