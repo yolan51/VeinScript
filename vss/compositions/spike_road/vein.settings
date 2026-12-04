@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.SpikeRoad]
+# The NEW candidate Contact, at its copy: the copy grows no box (skin 0.0); the project grows each by 0.3, so the
+# trap set 1.4 beside the road (boxes 1.0 apart bare) catches the walkers too: the hero ends on 6 hp, not 14, and
+# the squire dies on the third trap instead of arriving.
+Touch.skin = 0.3

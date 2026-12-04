@@ -457,6 +457,40 @@
       ],
       "differsFrom": "Wounds' `scale` multiplies every hit by one fixed number; Spread draws a different factor per hit. Melee's $Fighter.power is fixed. No shard or stdlib word rolls a hit (grep random|roll in stdlib/ and vss/: none).",
       "reason": "Every copied fight (slime_road, cleared_dungeon, wolf_field) is the same fight frame for frame; MyVeinTest hand-rolls dice for each blow."
+    },
+    {
+      "bundle": "vss.Contact",
+      "shard": "*vss.Contact.Touch.!Contact",
+      "path": "vss/candidates/game/Contact/Contact.vein",
+      "status": "candidate",
+      "run": "2026-12-04T1236Z",
+      "uses": [
+        "$Collider, @Collided, @Separated (stdlib Vein.Game.Collision: first producer outside a host)",
+        "$Position, #Dead (registry)",
+        "target ... on near(a, reach) (D35)",
+        "~<set> of Entity (D24) with a flat walk",
+        "Vein.Math.Scalars.abs",
+        "*vss.Seek.Travel.!Seek, *vss.Wounds.Blows.!Wounds, *vss.Mortality.Death.!Mortality (spike_road)"
+      ],
+      "declares": [
+        "$Touching { ~<set> with: Entity } (shared; kept on the lower id of each touching pair)"
+      ],
+      "settings": [
+        "reach: float = 6.0 — centres farther apart are never compared (keep above the two largest half-diagonals)",
+        "skin: float = 0.0 — added to every half-extent, so boxes touch before they meet"
+      ],
+      "compositions": [
+        "vss/compositions/spike_road"
+      ],
+      "tests": [
+        "vss/candidates/game/Contact/tests/touches.vein",
+        "vss/candidates/game/Contact/tests/skin_reach.vein"
+      ],
+      "handRolledIn": [
+        "samples/game_collision.vein (two nested scans of every $Collider, its own abs, the pair ordered by x; every overlap printed again each frame, no start or end)"
+      ],
+      "differsFrom": "stdlib Vein.Game only declares $Collider/@Collided/@Separated (a host with physics raises them); nothing in stdlib/, vein-registry/, samples/ or vss/ emits them headless. Melee and Pursue measure reach between bodies' centres to fight or chase; Contact compares boxes and says when a touch starts and ends.",
+      "reason": "Without a host nothing says @Collided, so a trap, pickup or door bundle has nothing to hear and every program writes its own broad phase (samples/game_collision.vein)."
     }
   ],
   "gates": {
@@ -465,6 +499,7 @@
     "2026-12-03T0636Z": "check/run/integration: all pass (vss/check-all.sh). cleared_dungeon negatives: each of its three vein.settings lines removed in turn gives a FAIL. veinc emit: no notes for Melee or Rout copies (near compiles). dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies.",
     "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures.",
-    "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
   }
 }

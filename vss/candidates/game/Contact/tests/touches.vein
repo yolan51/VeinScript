@@ -1,0 +1,84 @@
+// Contact: a pair that starts to overlap is @Collided once (lower id first), and @Separated once when it parts;
+// a pair that overlaps from the start is said once, not every frame; a body marked #Dead is @Separated from what it
+// touched; boxes apart on z, exactly touching, or far away are never said.
+//   veinc run vss/candidates/game/Contact/tests/touches.vein --ticks 130
+bundle Touches by vsstest {
+    need "vss.Contact"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    mark #Runner
+
+    shard Touch from *vss.Contact.Touch.!Contact
+
+    SF box(name: string, x: float, z: float) {
+        let e = spawn()
+        attach $Name to e { text: name }
+        attach $Position to e { x: x, y: 0.0, z: z }
+        attach $Collider to e { width: 1.0, height: 1.0 }
+    }
+
+    shard Seed {
+        run once {
+            do box("A", 0.0, 0.0)
+            let b = spawn()
+            attach $Name to b { text: "B" }
+            attach $Position to b { x: 5.0, y: 0.0, z: 0.0 }
+            attach $Collider to b { width: 1.0, height: 1.0 }
+            mark b #Runner
+            do box("C", 40.0, 0.0)
+            do box("D", 20.0, 0.0)
+            do box("E", 21.0, 0.0)
+            do box("F", 30.0, 0.0)
+            do box("G", 30.5, 0.0)
+            do box("H", 60.0, 0.0)
+            do box("I", 60.0, 5.0)
+            do box("J", 100.0, 0.0)
+            do box("K", 102.0, 0.0)
+        }
+    }
+
+    // B runs in to A for a second, then back out; G dies at frame 20.
+    shard Moves {
+        each tick as t {
+            target $Position #Runner as r {
+                if t.frame <= 60 { r.Position.x -= 0.1 } else { r.Position.x += 0.1 }
+            }
+            if t.frame == 20 {
+                target $Name not #Dead as n { if n.Name.text == "G" { mark n #Dead } }
+            }
+        }
+    }
+
+    shard Check {
+        var log = ""
+        var lowFirst = true
+        var bad = 0
+
+        hear *Vein.Game.Collision.@Collided as c {
+            if not (c.a < c.b) { lowFirst = false }
+            target $Name on c.a as x { target $Name on c.b as y { log += "C:" + x.Name.text + "-" + y.Name.text + ";" } }
+        }
+        hear *Vein.Game.Collision.@Separated as s {
+            if not (s.a < s.b) { lowFirst = false }
+            target $Name on s.a as x { target $Name on s.b as y { log += "S:" + x.Name.text + "-" + y.Name.text + ";" } }
+        }
+
+        each tick as t {
+            if t.frame == 110 {
+                if log == "C:D-E;C:F-G;S:F-G;C:A-B;S:A-B;" {
+                    do print("ok   starts and ends said once each, in order: \(log)")
+                } else {
+                    do print("FAIL heard \(log)")
+                    bad += 1
+                }
+                if lowFirst { do print("ok   every pair named lower id first") } else { do print("FAIL a pair came higher id first") bad += 1 }
+                target $Name $Touching as n {
+                    if n.Name.text == "A" and not (len(n.Touching.~with) == 0) { do print("FAIL A still keeps a touch") bad += 1 }
+                    if n.Name.text == "D" and not (len(n.Touching.~with) == 1) { do print("FAIL D keeps \(len(n.Touching.~with)) touches") bad += 1 }
+                }
+                if bad == 0 { do print("ok   $Touching holds what touches now (D-E), nothing that parted") do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
