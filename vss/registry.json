@@ -595,6 +595,46 @@
       ],
       "differsFrom": "vss.Seek walks a $Position toward a $Motion at a $Speed, continuously, and never reads a peer's line; Steps moves a whole-square $Cell at once, from a peer's typed letters, only what that peer $Owns, kept on a board. Nothing else in stdlib/, vein-registry/ or vss/ writes a $Cell.",
       "reason": "The arena's authoritative grid walk, the last hand-rolled part of its phase 1 besides drawing; with Roster and Contact it assembles the arena's phase 2 (tag) with two rules of game code."
+    },
+    {
+      "bundle": "vss.Board",
+      "shard": "*vss.Board.Text.!Board",
+      "path": "vss/candidates/net/Board/Board.vein",
+      "status": "candidate",
+      "run": "2026-12-05T0636Z",
+      "uses": [
+        "$Cell (registry)",
+        "$Name (registry)",
+        "#Dead (registry)",
+        "$Peer (vss.Roster)",
+        "*Vein.Net.Peer.@Send",
+        "*Vein.Console.Io.@Print",
+        "*vss.Steps.Grid.!Steps (its $Cell writes are what is drawn, in the composition)",
+        "*vss.Roster.Peers.!Roster (the readers)"
+      ],
+      "declares": [],
+      "settings": [
+        "width: int = 20 — board width in squares",
+        "height: int = 10 — board height in squares",
+        "empty: string = \".\" — an empty square",
+        "piece: string = \"o\" — a piece with no (or an empty) $Name",
+        "crowd: string = \"\" — a square with two or more pieces (\"\" = the first spawned)",
+        "legend: bool = true — a last line \"A = ann  B = bob\"",
+        "show: bool = false — also print each new board on this console"
+      ],
+      "compositions": [
+        "vss/compositions/arena_assembled"
+      ],
+      "tests": [
+        "vss/candidates/net/Board/tests/board.vein",
+        "vss/candidates/net/Board/tests/keys.vein"
+      ],
+      "handRolledIn": [
+        "samples/arena/server.vein (Broadcast: a 20 × 10 text grid scanned square by square, the first letter of each player, a legend, sent to every player on every @Changed — three boards for one \"move wwd\")",
+        "vss/compositions/tag_arena (needs it and cannot have it: its peers are never shown the board)"
+      ],
+      "differsFrom": "vss.Roster's Relay sends a peer's LINE on to the others; Board sends the program's own STATE (the $Cell grid), drawn in settled, only when it changed, and once to a newcomer. Nothing in stdlib/, vein-registry/ or vss/ reads a $Cell to draw it.",
+      "reason": "The arena's Broadcast, the last hand-rolled part of its phase 1: with Roster and Steps the whole arena server is three copies and one rule, and tag_arena's peers can finally see the board."
     }
   ],
   "gates": {
@@ -605,6 +645,7 @@
     "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures.",
     "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
-    "2026-12-05T0035Z": "check/run/integration: all pass (vss/check-all.sh, 16 candidate bundles, 34 tests, 11 compositions). tag_arena negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Steps steps.vein without the copy FAILs 3 lines; keys.vein without its tunes FAILs 3 lines. veinc emit: tag_arena compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-05T0035Z": "check/run/integration: all pass (vss/check-all.sh, 16 candidate bundles, 34 tests, 11 compositions). tag_arena negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Steps steps.vein without the copy FAILs 3 lines; keys.vein without its tunes FAILs 3 lines. veinc emit: tag_arena compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-05T0636Z": "check/run/integration: all pass (vss/check-all.sh: 17 candidate bundles, 36 tests, 12 compositions). Board negatives: without the copy, tests/board.vein prints 5 FAIL and exits 1; arena_assembled without its vein.settings prints 3 FAIL and exits 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
   }
 }

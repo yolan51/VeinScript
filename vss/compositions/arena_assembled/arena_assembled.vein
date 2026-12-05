@@ -1,0 +1,80 @@
+// vss/compositions/arena_assembled — samples/arena/server.vein (phase 1: players join, move, and see each other),
+// assembled from three copies and one rule.
+//   veinc run vss/compositions/arena_assembled/arena_assembled.vein --ticks 30
+//
+// The arena server is four hand-written shards: Lobby (the roster), Input + Rules (the grid walk) and Broadcast (draw
+// the board, send it to everyone). Here they are Roster (vss.Roster), Steps (vss.Steps) and View (vss.Board, new); the
+// game's own code is what only it knows: a player who joins gets a piece on the top row, five squares from the last.
+// The size of the board is the project's (vein.settings), told to the walk and to the drawing alike. A real server
+// adds the arena's Listen line (`@Listen { as: #Arena, at: 9701, key: "arena-secret" }`) and serves
+// samples/arena/client.vein unchanged: it sends "join", then "move <letters>", and prints what comes back.
+//
+// The script, as clients would type it (with no network, every board comes back here as @Undelivered):
+//   frame 1   Ann "join", Bob "join"   both join: Ann on (0,0), Bob on (5,0); one board each
+//   frame 4   Ann "move ddddddddddsw"  ten right (stops on 7), one down, one up: ONE new board, not twelve
+//   frame 7   Bob "move ss"            Bob to (5,2)
+bundle ArenaAssembled by vsscomp {
+    need "vss.Roster"
+    need "vss.Steps"
+    need "vss.Board"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+
+    // A board that cannot be delivered here is not a peer gone: the script has no network.
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 50 }
+    shard Walk from *vss.Steps.Grid.!Steps
+    shard View from *vss.Board.Text.!Board
+
+    // The game's one rule.
+    shard Seats {
+        hear *vss.Roster.Peers.@Joined as j {
+            let a = spawn()
+            attach $Name to a { text: "\(j.addr)" }
+            attach $Cell to a { x: j.seat * 5, y: 0 }
+            attach $Owner to a { ownerId: j.who }
+        }
+    }
+
+    // The players' hands, and the checks.
+    shard Script {
+        var ann: list<string> = []
+        var bob: list<string> = []
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u {
+            if "\(u.to)" == "Ann" { ann += u.text }
+            if "\(u.to)" == "Bob" { bob += u.text }
+        }
+        SF expect(ok: bool, what: string) {
+            if ok { do print("ok   \(what)") } else {
+                do print("FAIL \(what)")
+                bad += 1
+            }
+        }
+        fn shown(boards: list<string>) return string {
+            if len(boards) == 0 { return "(none)" }
+            return replace(boards[len(boards) - 1], "\n", "/")
+        }
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "join" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "join" }
+            }
+            if t.frame == 3 {
+                do expect(len(ann) == 1 and len(bob) == 1, "one board each after joining (\(len(ann)), \(len(bob)))")
+                do expect(shown(ann) == "A....B../......../......../......../A = Ann  B = Bob", "the project's 8 × 4 board: \(shown(ann))")
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "move ddddddddddsw" }
+            }
+            if t.frame == 6 {
+                do expect(len(ann) == 2 and len(bob) == 2, "twelve letters, one new board (\(len(ann)), \(len(bob)))")
+                do expect(shown(bob) == ".....B.A/......../......../......../A = Ann  B = Bob", "Ann stopped on the project's edge, x 7: \(shown(bob))")
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "move ss" }
+            }
+            if t.frame == 9 {
+                do expect(len(ann) == 3, "a board after Bob's move (\(len(ann)))")
+                do expect(shown(ann) == ".......A/......../.....B../......../A = Ann  B = Bob", "Bob two squares down: \(shown(ann))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
