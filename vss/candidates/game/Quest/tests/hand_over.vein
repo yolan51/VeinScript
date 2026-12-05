@@ -1,0 +1,89 @@
+// Quest.Quests' tunes at the copy: `party = false` (Bo's kill no longer counts for Ayla, her party-mate),
+// `handOver = true` (a fetch quest takes the 3 potions it asked for, from her stacks of 2 and 2 in spawn order),
+// `pay = 50` (40 xp pays 20).
+//   veinc run vss/candidates/game/Quest/tests/hand_over.vein --ticks 12
+bundle HandOver by vsstest {
+    need "vss.Quest"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Ayla
+    mark #Bo
+    mark #Wolf
+    mark #Hunt
+    mark #Brew
+    mark #First
+    mark #Second
+
+    shard Quests from *vss.Quest.Journal.!Quests { tune party = false  tune handOver = true  tune pay = 50 }
+
+    shard Seed {
+        run once {
+            let band = spawn()
+            let ayla = spawn()
+            attach $Name to ayla { text: "Ayla" }
+            attach $Member to ayla { party: band }
+            mark ayla #Ayla
+            let bo = spawn()
+            attach $Name to bo { text: "Bo" }
+            attach $Member to bo { party: band }
+            mark bo #Bo
+            let wolf = spawn()
+            attach $Name to wolf { text: "wolf" }
+            mark wolf #Wolf
+            let hunt = spawn()
+            attach $Quest to hunt { slay: 1, xp: 8 }
+            do ownedBy(hunt, ayla)
+            mark hunt #Hunt
+            let brew = spawn()
+            attach $Quest to brew { kind: "potion", qty: 3, xp: 40 }
+            do ownedBy(brew, ayla)
+            mark brew #Brew
+            let s1 = spawn()
+            attach $Item to s1 { kind: "potion", qty: 2 }
+            do ownedBy(s1, ayla)
+            mark s1 #Carried #First
+            let s2 = spawn()
+            attach $Item to s2 { kind: "potion", qty: 2 }
+            do ownedBy(s2, ayla)
+            mark s2 #Carried #Second
+        }
+    }
+
+    shard World {
+        each tick as t {
+            if t.frame == 2 {
+                target $Name #Wolf as w {
+                    target $Name #Bo as b { emit @Died { who: w, killer: b } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var xp = 0
+        var completed = 0
+        hear @QuestCompleted as c { completed += 1 }
+        hear @Earned as e { xp += e.xp }
+
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                target $Quest #Hunt as q {
+                    if q.Quest.slain == 0 and not (q carries #QuestDone) { do print("ok   party = false: Bo's kill does not count for Ayla") } else { do print("FAIL hunt slain \(q.Quest.slain)") bad += 1 }
+                }
+                target $Quest #Brew as q {
+                    if q carries #QuestDone { do print("ok   Brew done: Ayla carries 2 + 2 potions of the 3 asked") } else { do print("FAIL Brew not done") bad += 1 }
+                }
+                target $Item #First as s {
+                    if s.Item.qty == 0 { do print("ok   handOver = true: the first stack gave both its potions") } else { do print("FAIL first stack \(s.Item.qty)") bad += 1 }
+                }
+                target $Item #Second as s {
+                    if s.Item.qty == 1 { do print("ok   handOver = true: the second stack gave one, keeps one") } else { do print("FAIL second stack \(s.Item.qty)") bad += 1 }
+                }
+                if completed == 1 and xp == 20 { do print("ok   pay = 50: 40 xp paid as 20, once") } else { do print("FAIL completed \(completed), xp \(xp)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

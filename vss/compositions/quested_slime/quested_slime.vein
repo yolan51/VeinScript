@@ -1,0 +1,115 @@
+// vss/compositions/quested_slime — samples/event_flow's quest journal, assembled: no quest rule written.
+//
+//   veinc run vss/compositions/quested_slime/quested_slime.vein --ticks 300
+//
+// samples/event_flow/Quests.vein completes "Slay Grub" when an item NAMED "rusty key" reaches the bag, and
+// vss/compositions/looted_slime does it again with a `var questDone = false` in its own Journal. Here the quests are
+// identities the hero holds ($Quest, $Owner) and every rule is a copied shard:
+//   - the earlier candidates Melee (`reach = 2.0`), Wounds and Mortality fight, and say @Died with the killer;
+//   - the earlier candidates Loot.Drop, Contact and Loot.Pickup let the slime's key and potions fall and be carried;
+//   - the NEW candidate Quest counts the kill toward "Slay Grub" (foe: the slime), reads what the hero carries for
+//     it and for "Potions for Mira" (2 potions), marks each #QuestDone and pays the registry's @Earned.
+// The game's own lines are the world and the checks. vein.settings pays half again (Quests.pay = 150).
+
+bundle QuestedSlime by vsscomp {
+    need "Vein.Core"
+    need "Vein.Game"
+    need "Vein.Console"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Contact"
+    need "vss.Loot"
+    need "vss.Quest"
+
+    mark #Hero
+    mark #Slime
+    mark #SlayGrub
+    mark #Mira
+
+    shard Fight from *vss.Melee.Fight.!Melee { tune reach = 2.0 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Drops from *vss.Loot.Ground.!Drop
+    shard Touch from *vss.Contact.Touch.!Contact
+    shard Grab from *vss.Loot.Ground.!Pickup
+    shard Quests from *vss.Quest.Journal.!Quests
+
+    shard Dungeon {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Ayla" }
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to hero { width: 0.5, height: 0.5 }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Fighter to hero { power: 5.0, every: 1.0 }
+            mark hero #Player #Hero
+
+            let slime = spawn()
+            attach $Name to slime { text: "Grub" }
+            attach $Position to slime { x: 1.5, y: 0.0, z: 0.0 }
+            attach $Collider to slime { width: 0.5, height: 0.5 }
+            attach $Health to slime { hp: 10.0, max: 10.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0, every: 1.0 }
+            mark slime #Enemy #Slime
+            let key = spawn()
+            attach $Item to key { kind: "rusty key", qty: 1 }
+            do ownedBy(key, slime)
+            mark key #Carried
+            let potions = spawn()
+            attach $Item to potions { kind: "potion", qty: 2 }
+            do ownedBy(potions, slime)
+            mark potions #Carried
+
+            // The journal: what the hero was asked to do, as data.
+            let slay = spawn()
+            attach $Name to slay { text: "Slay Grub" }
+            attach $Quest to slay { kind: "rusty key", foe: slime, slay: 1, xp: 100 }
+            do ownedBy(slay, hero)
+            mark slay #SlayGrub
+            let mira = spawn()
+            attach $Name to mira { text: "Potions for Mira" }
+            attach $Quest to mira { kind: "potion", qty: 2, xp: 20 }
+            do ownedBy(mira, hero)
+            mark mira #Mira
+        }
+    }
+
+    shard Checks {
+        var advanced = 0
+        var completed = 0
+        var xp = 0
+        hear @QuestAdvanced as v {
+            advanced += 1
+            target $Name on v.quest as n { do print("\(n.Name.text): \(v.slain) of \(v.slay) slain") }
+        }
+        hear @QuestCompleted as c {
+            completed += 1
+            target $Name on c.quest as n { do print("Quest complete: \(n.Name.text)") }
+        }
+        hear @Earned as e {
+            if e.who carries #Hero { xp += e.xp }
+        }
+
+        each tick as t {
+            if t.frame == 240 {
+                var bad = 0
+                target $Health #Slime as s {
+                    if s carries #Dead { do print("ok   Melee + Wounds + Mortality: the hero killed the slime") } else { do print("FAIL the slime lives") bad += 1 }
+                }
+                if advanced == 1 { do print("ok   Quest: the hero's kill of Grub counted once, toward Slay Grub only") } else { do print("FAIL \(advanced) @QuestAdvanced") bad += 1 }
+                target $Quest #SlayGrub as q {
+                    if q carries #QuestDone { do print("ok   Loot + Quest: Grub slain and the rusty key carried — Slay Grub done") } else { do print("FAIL Slay Grub not done (slain \(q.Quest.slain))") bad += 1 }
+                }
+                target $Quest #Mira as q {
+                    if q carries #QuestDone { do print("ok   Loot + Quest: the slime's 2 potions picked up — Potions for Mira done") } else { do print("FAIL Potions for Mira not done") bad += 1 }
+                }
+                if completed == 2 { do print("ok   two @QuestCompleted, each said once") } else { do print("FAIL \(completed) @QuestCompleted") bad += 1 }
+                if xp == 180 { do print("ok   Quests.pay = 150 from vein.settings: 100 + 20 xp paid as 150 + 30 = 180") } else { do print("FAIL xp \(xp) (Quests.pay = 150 not taken? 120 is the copy's 100%)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

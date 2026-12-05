@@ -1,0 +1,8 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.QuestedSlime]
+# The earlier candidate Loot, at its Drop copy: the slime falls 1.5 from the hero; a 0.5 box there never meets his,
+# a 1.5 box does, so he picks up the key and the potions without a step (as in vss/compositions/looted_slime).
+Drops.size = 1.5
+# The NEW candidate Quest: the copy pays 100% of a quest's xp; this project pays half again. Slay Grub (100 xp) pays
+# 150 and Potions for Mira (20 xp) pays 30: 180 in all. At the copy's 100 it would be 120.
+Quests.pay = 150

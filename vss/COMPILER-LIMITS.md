@@ -50,3 +50,10 @@ a bare name that only the template's `need` resolves.
   (the console is the runtime's), not a limit. Workaround in vss/candidates/game/Chronicle/tests/words.vein: a
   tripwire — the printed text is made to begin with `FAIL`, so if printing were on, `vss/check-all.sh` (which fails any
   run printing a line that begins FAIL) would fail the run.
+- (2026-12-05T1836Z) Two docs disagree on reading a field back after writing it in the same handler, and the
+  interpreter follows RULES 13 ("one identity's pending writes are shared by all its bindings in a unit"), not
+  3-DECISIONS §4 open item 1 ("a field written in a handler is not read back in the same handler"). Repro, inside
+  `hear @Died` with `shape $Quest { slain: int folds sum = 0 }` at 0: `q.Quest.slain += 1` then
+  `emit @X { n: q.Quest.slain + 1 }` says n = 2 — the read sees the pending write. Written as if §4 held, vss.Quest
+  first said "2 of 1 slain". Workaround in vss/candidates/game/Quest/Quest.vein: `let now = q.Quest.slain + 1` BEFORE
+  the write. Not a compiler bug as far as RULES 13 goes; the §4 item may be out of date (owner decision, not changed).

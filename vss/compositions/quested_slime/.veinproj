@@ -1,0 +1,4 @@
+{
+  "Principal": "quested_slime.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

@@ -709,6 +709,45 @@
       ],
       "differsFrom": "vss.Remedy SPENDS from a carried $Item stack on @Used; Pickup FILLS one (or makes a new carried thing) on @Collided. Contact only says that two boxes touch; Pickup is the first hearer of @Collided that is not a composition's own rule.",
       "reason": "event_flow's Picker and Inventory, on identities: a body that touches loot carries it, on its stack of that kind, so Remedy's potions and Armory's gear can be found instead of handed out."
+    },
+    {
+      "bundle": "vss.Quest",
+      "shard": "*vss.Quest.Journal.!Quests",
+      "path": "vss/candidates/game/Quest/Quest.vein",
+      "status": "candidate",
+      "run": "2026-12-05T1836Z",
+      "uses": [
+        "@Died { who, killer } (registry; said by *vss.Mortality.Death.!Mortality)",
+        "@Earned { who, xp } (registry; its first library sayer)",
+        "$Item (registry; kind, qty — filled by *vss.Loot.Ground.!Pickup, spent by *vss.Remedy.Supplies.!Remedy)",
+        "#Carried (registry)",
+        "$Owner (registry; who holds the quest, whose items count)",
+        "$Member (registry; party kills — its first library reader)"
+      ],
+      "declares": [
+        "$Quest { kind: string = \"\", qty: int = 1, foe: Entity = 0, slay: int = 0, slain: int folds sum = 0, xp: int = 0 }",
+        "#QuestDone",
+        "@QuestAdvanced { quest: Entity, who: Entity, slain: int, slay: int }",
+        "@QuestCompleted { quest: Entity, who: Entity }"
+      ],
+      "settings": [
+        "party: bool = true — a kill by someone in the holder's $Member party counts",
+        "handOver: bool = false — a done fetch quest takes its qty out of the holder's stacks",
+        "pay: int = 100 — percent of a quest's xp paid as @Earned"
+      ],
+      "compositions": [
+        "vss/compositions/quested_slime"
+      ],
+      "tests": [
+        "vss/candidates/game/Quest/tests/slay_fetch.vein",
+        "vss/candidates/game/Quest/tests/hand_over.vein"
+      ],
+      "handRolledIn": [
+        "samples/event_flow/Quests.vein (@QuestAdvanced for ANY death as the text \"Slay \" + who; \"Slay Grub\" completes when an item NAMED \"rusty key\" arrives)",
+        "vss/compositions/looted_slime (its own Journal shard: `var questDone = false` set in hear @PickedUp — a state as a bool)"
+      ],
+      "differsFrom": "vss.Bounty also hears @Died and pays the killer, but in COINS from the dead body's $Bounty, for any kill; Quest pays XP (@Earned) from a $Quest the killer HOLDS, once, when every goal of it is met. vss.Rout says a whole side is gone; a quest counts kills of one named foe or any, per holder. Loot.Pickup fills a stack; Quest only reads stacks (and, with handOver, takes from them).",
+      "reason": "event_flow's journal on identities: a quest is a thing someone holds, its goals are data, done is a mark, so Mortality's kills and Loot's pickups move it and @Earned finally has a sayer for a levelling bundle."
     }
   ],
   "gates": {
@@ -721,6 +760,7 @@
     "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T0035Z": "check/run/integration: all pass (vss/check-all.sh, 16 candidate bundles, 34 tests, 11 compositions). tag_arena negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Steps steps.vein without the copy FAILs 3 lines; keys.vein without its tunes FAILs 3 lines. veinc emit: tag_arena compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T0636Z": "check/run/integration: all pass (vss/check-all.sh: 17 candidate bundles, 36 tests, 12 compositions). Board negatives: without the copy, tests/board.vein prints 5 FAIL and exits 1; arena_assembled without its vein.settings prints 3 FAIL and exits 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
-    "2026-12-05T1236Z": "check/run/integration: all pass (vss/check-all.sh: 18 candidate bundles, 40 tests, 13 compositions). Loot negatives: drops.vein without the Drop copy 5 FAIL; picks.vein without the Pickup copy 4 FAIL, without the Contact copy 4 FAIL; keep_worn.vein and any_taker.vein without their tunes 4 and 2 FAIL; looted_slime without its vein.settings 4 FAIL, exit 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-05T1236Z": "check/run/integration: all pass (vss/check-all.sh: 18 candidate bundles, 40 tests, 13 compositions). Loot negatives: drops.vein without the Drop copy 5 FAIL; picks.vein without the Pickup copy 4 FAIL, without the Contact copy 4 FAIL; keep_worn.vein and any_taker.vein without their tunes 4 and 2 FAIL; looted_slime without its vein.settings 4 FAIL, exit 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-05T1836Z": "check/run/integration: all pass (vss/check-all.sh). quested_slime negatives: each of its two vein.settings lines removed in turn gives a FAIL (exit 1). Quest tests without the copy (slay_fetch) or without its tunes (hand_over) FAIL. veinc emit quested_slime: no notes."
   }
 }

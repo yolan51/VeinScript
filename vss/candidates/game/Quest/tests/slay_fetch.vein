@@ -1,0 +1,142 @@
+// Quest.Quests at its defaults (party = true, handOver = false, pay = 100). @Died is emitted by hand here, as a copied
+// vss.Mortality would say it. Ayla holds "Slay Grub" (foe Grub, slay 1, carry a rusty key, 50 xp) and "Wolves" (slay 2
+// of anyone, 10 xp); Cy, a stranger, holds "Gems" (carry 1 gem). Bo is in Ayla's party.
+//   veinc run vss/candidates/game/Quest/tests/slay_fetch.vein --ticks 20
+bundle SlayFetch by vsstest {
+    need "vss.Quest"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Ayla
+    mark #Bo
+    mark #Cy
+    mark #Grub
+    mark #Wolf
+    mark #SlayGrub
+    mark #Wolves
+    mark #Gems
+
+    shard Quests from *vss.Quest.Journal.!Quests
+
+    shard Seed {
+        run once {
+            let band = spawn()
+            let ayla = spawn()
+            attach $Member to ayla { party: band }
+            mark ayla #Ayla #Player
+            let bo = spawn()
+            attach $Name to bo { text: "Bo" }
+            attach $Member to bo { party: band }
+            mark bo #Bo
+            let cy = spawn()
+            attach $Name to cy { text: "Cy" }
+            mark cy #Cy
+            let grub = spawn()
+            attach $Name to grub { text: "Grub" }
+            mark grub #Grub
+            repeat 4 {
+                let w = spawn()
+                attach $Name to w { text: "wolf" }
+                mark w #Wolf
+            }
+            let q1 = spawn()
+            attach $Quest to q1 { kind: "rusty key", foe: grub, slay: 1, xp: 50 }
+            do ownedBy(q1, ayla)
+            mark q1 #SlayGrub
+            let q2 = spawn()
+            attach $Quest to q2 { slay: 2, xp: 10 }
+            do ownedBy(q2, ayla)
+            mark q2 #Wolves
+            let q3 = spawn()
+            attach $Quest to q3 { kind: "gem" }
+            do ownedBy(q3, cy)
+            mark q3 #Gems
+        }
+    }
+
+    shard World {
+        each tick as t {
+            target $Member #Ayla as a {
+                if t.frame == 2 {
+                    // Grub by Ayla: Slay Grub 1/1 (no key yet), and Wolves 1/2 (any foe counts there).
+                    target $Name #Grub as g { emit @Died { who: g, killer: a } }
+                }
+                if t.frame == 4 {
+                    // A wolf by Bo, Ayla's party: Wolves 2/2. A wolf by nobody, and one by Cy: count for nobody.
+                    var n = 0
+                    target $Name #Wolf as w {
+                        if n == 0 { target $Name #Bo as b { emit @Died { who: w, killer: b } } }
+                        if n == 1 { emit @Died { who: w } }
+                        if n == 2 { target $Name #Cy as c { emit @Died { who: w, killer: c } } }
+                        n += 1
+                    }
+                }
+                if t.frame == 8 {
+                    let key = spawn()
+                    attach $Item to key { kind: "rusty key", qty: 1 }
+                    do ownedBy(key, a)
+                    mark key #Carried
+                }
+                if t.frame == 12 {
+                    // After both are done: a kill counts toward nothing, and nothing is paid twice.
+                    var n = 0
+                    target $Name #Wolf as w {
+                        if n == 3 { emit @Died { who: w, killer: a } }
+                        n += 1
+                    }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var advanced = 0
+        var completed = 0
+        var xp = 0
+        var paidTo = 0
+        var said = 0
+        var over = 0
+        hear @QuestAdvanced as v {
+            advanced += 1
+            said += v.slain
+            if v.slain > v.slay { over += 1 }
+        }
+        hear @QuestCompleted as c { completed += 1 }
+        hear @Earned as e {
+            xp += e.xp
+            if e.who carries #Ayla { paidTo += 1 }
+        }
+
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                target $Quest #SlayGrub as q {
+                    if q.Quest.slain == 1 and not (q carries #QuestDone) { do print("ok   Slay Grub: Grub slain, not done without the rusty key") } else { do print("FAIL Slay Grub slain \(q.Quest.slain)") bad += 1 }
+                }
+                target $Quest #Wolves as q {
+                    if q.Quest.slain == 2 and (q carries #QuestDone) { do print("ok   Wolves: Ayla's kill and her party's (Bo) count; nobody's and Cy's do not; done") } else { do print("FAIL Wolves slain \(q.Quest.slain)") bad += 1 }
+                }
+                if advanced == 3 and said == 4 and over == 0 { do print("ok   three @QuestAdvanced saying 1 of 1, 1 of 2, 2 of 2") } else { do print("FAIL \(advanced) @QuestAdvanced, slain said \(said), \(over) past slay") bad += 1 }
+                if completed == 1 and xp == 10 { do print("ok   Wolves said once and paid 10 xp as @Earned") } else { do print("FAIL completed \(completed), xp \(xp)") bad += 1 }
+                if bad > 0 { do quit(1) }
+            }
+            if t.frame == 15 {
+                var bad = 0
+                target $Quest #SlayGrub as q {
+                    if q carries #QuestDone { do print("ok   Slay Grub done once the rusty key is carried") } else { do print("FAIL Slay Grub not done") bad += 1 }
+                }
+                target $Quest #Wolves as q {
+                    if q.Quest.slain == 2 { do print("ok   a kill after Wolves was done counts for nothing") } else { do print("FAIL Wolves slain \(q.Quest.slain) after done") bad += 1 }
+                }
+                target $Quest #Gems as q {
+                    if not (q carries #QuestDone) { do print("ok   Gems: Cy carries no gem, not done") } else { do print("FAIL Gems done") bad += 1 }
+                }
+                if completed == 2 and xp == 60 and paidTo == 2 { do print("ok   two quests completed, 50 + 10 xp, both to Ayla") } else { do print("FAIL completed \(completed), xp \(xp), paid to Ayla \(paidTo)") bad += 1 }
+                target $Item #Carried as k {
+                    if k.Item.qty == 1 { do print("ok   handOver = false: Ayla keeps the key") } else { do print("FAIL key qty \(k.Item.qty)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
