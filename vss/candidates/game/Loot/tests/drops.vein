@@ -1,0 +1,104 @@
+// Loot.Drop: on @Died, what the dead body carried falls where it lay — loose (no #Carried, no #Worn, no $Owner), at its
+// $Position, with a box of `size`; another body's things stay carried; a body with no place drops loose things with
+// no place; a body that did not die keeps everything. One @Dropped per thing.
+//   veinc run vss/candidates/game/Loot/tests/drops.vein --ticks 8
+bundle Drops by vsstest {
+    need "vss.Loot"
+    need "Vein.Core"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    mark #Orc
+    mark #Ghost
+    mark #Hero
+    mark #Potion
+    mark #Sword
+    mark #Coin
+    mark #Pearl
+    mark #Shield
+
+    shard Falls from *vss.Loot.Ground.!Drop
+
+    shard Seed {
+        run once {
+            let orc = spawn()
+            attach $Position to orc { x: 4.0, y: 2.0, z: 0.0 }
+            mark orc #Orc
+            let ghost = spawn()
+            attach $Name to ghost { text: "ghost" }
+            mark ghost #Ghost
+            let hero = spawn()
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            mark hero #Hero
+
+            let potion = spawn()
+            attach $Item to potion { kind: "potion", qty: 3 }
+            do ownedBy(potion, orc)
+            mark potion #Carried #Potion
+            let sword = spawn()
+            attach $Item to sword { kind: "sword", qty: 1 }
+            attach $Gear to sword { damage: 2.0 }
+            do ownedBy(sword, orc)
+            mark sword #Carried #Worn #Sword
+            let coin = spawn()
+            attach $Item to coin { kind: "coin", qty: 5 }
+            do ownedBy(coin, hero)
+            mark coin #Carried #Coin
+            let pearl = spawn()
+            attach $Item to pearl { kind: "pearl", qty: 1 }
+            do ownedBy(pearl, ghost)
+            mark pearl #Carried #Pearl
+            // A thing with a box of its own keeps it.
+            let shield = spawn()
+            attach $Item to shield { kind: "shield", qty: 1 }
+            attach $Collider to shield { width: 2.0, height: 1.0 }
+            do ownedBy(shield, orc)
+            mark shield #Carried #Shield
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Position #Orc as o { emit @Died { who: o } }
+                target $Name #Ghost as g { emit @Died { who: g } }
+            }
+        }
+    }
+
+    shard Check {
+        var dropped = 0
+        var fromHero = 0
+        var bad = 0
+        hear @Dropped as d {
+            dropped += 1
+            if d.who carries #Hero { fromHero += 1 }
+        }
+        SF loose(e: Entity, what: string) {
+            if (e carries #Carried) or (e carries #Worn) or (e carries $Owner) { do print("FAIL the \(what) is still held") bad += 1 } else { do print("ok   the \(what) is loose: no #Carried, no #Worn, no $Owner") }
+        }
+        each tick as t {
+            if t.frame == 4 {
+                target $Item #Potion as p {
+                    do loose(p, "potion")
+                    if p carries $Position $Collider {
+                        target $Position $Collider on p as q {
+                            if q.Position.x == 4.0 and q.Position.y == 2.0 and q.Collider.width == 0.5 and q.Collider.height == 0.5 { do print("ok   the potion lies where the orc fell (4,2), in a 0.5 box") } else { do print("FAIL potion at \(q.Position.x),\(q.Position.y) box \(q.Collider.width)") bad += 1 }
+                        }
+                    } else { do print("FAIL the potion has no place or box") bad += 1 }
+                    if p.Item.qty == 3 { do print("ok   the whole stack of 3 fell") } else { do print("FAIL potion qty \(p.Item.qty)") bad += 1 }
+                }
+                target $Item #Sword as s { do loose(s, "worn sword") }
+                target $Collider #Shield as s {
+                    if s.Collider.width == 2.0 and s.Collider.height == 1.0 { do print("ok   a thing with its own box keeps it") } else { do print("FAIL shield box \(s.Collider.width)") bad += 1 }
+                }
+                target $Item #Pearl as p {
+                    do loose(p, "ghost's pearl")
+                    if p carries $Position { do print("FAIL a placeless body's pearl got a place") bad += 1 } else { do print("ok   a body with no place drops things with no place") }
+                }
+                target $Item #Coin as c {
+                    if (c carries #Carried) and (c carries $Owner) { do print("ok   the living hero keeps his coins") } else { do print("FAIL the hero's coins fell") bad += 1 }
+                }
+                if dropped == 4 and fromHero == 0 { do print("ok   four @Dropped, none from the hero") } else { do print("FAIL \(dropped) @Dropped, \(fromHero) from the hero") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,61 @@
+// Loot.Drop's tunes at the copy: `worn = false` keeps worn gear on the body (still #Carried, #Worn, owned), `spread`
+// lays the things one body drops apart along x, `size` is the box they get.
+//   veinc run vss/candidates/game/Loot/tests/keep_worn.vein --ticks 8
+bundle KeepWorn by vsstest {
+    need "vss.Loot"
+    need "Vein.Core"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    mark #Orc
+    mark #Potion
+    mark #Bread
+    mark #Ring
+
+    shard Falls from *vss.Loot.Ground.!Drop { tune worn = false  tune spread = 1.5  tune size = 0.25 }
+
+    shard Seed {
+        run once {
+            let orc = spawn()
+            attach $Position to orc { x: 10.0, y: 0.0, z: 1.0 }
+            mark orc #Orc
+            let potion = spawn()
+            attach $Item to potion { kind: "potion", qty: 1 }
+            do ownedBy(potion, orc)
+            mark potion #Carried #Potion
+            let ring = spawn()
+            attach $Item to ring { kind: "ring", qty: 1 }
+            attach $Gear to ring { armor: 1.0 }
+            do ownedBy(ring, orc)
+            mark ring #Carried #Worn #Ring
+            let bread = spawn()
+            attach $Item to bread { kind: "bread", qty: 2 }
+            do ownedBy(bread, orc)
+            mark bread #Carried #Bread
+        }
+        each tick as t {
+            if t.frame == 1 { target $Position #Orc as o { emit @Died { who: o } } }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        each tick as t {
+            if t.frame == 4 {
+                target $Item #Ring as r {
+                    if (r carries #Carried #Worn $Owner) and not (r carries $Position) { do print("ok   worn = false: the worn ring stays on the body") } else { do print("FAIL the worn ring fell") bad += 1 }
+                }
+                target $Position $Collider #Potion as p {
+                    if p.Position.x == 10.0 and p.Position.z == 1.0 and p.Collider.width == 0.25 { do print("ok   the first thing at the body (10,_,1), size = 0.25") } else { do print("FAIL potion at \(p.Position.x) box \(p.Collider.width)") bad += 1 }
+                }
+                target $Position $Collider #Bread as b {
+                    if b.Position.x == 11.5 and b.Collider.width == 0.25 { do print("ok   spread = 1.5: the second thing 1.5 along x") } else { do print("FAIL bread at \(b.Position.x) box \(b.Collider.width)") bad += 1 }
+                }
+                var placed = 0
+                target $Position $Item as i { placed += 1 }
+                if placed == 2 { do print("ok   two things on the ground, no more") } else { do print("FAIL \(placed) things on the ground") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

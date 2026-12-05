@@ -1,0 +1,124 @@
+// vss/compositions/looted_slime — samples/event_flow's loot and quest, assembled: no drop, pickup or bag written.
+//
+//   veinc run vss/compositions/looted_slime/looted_slime.vein --ticks 400
+//
+// samples/event_flow writes the story by hand, in text: Combat's @Died, Loot's Dropper says "rusty key" fell, its Picker
+// says the finder picked it up, Inventory counts it in a shard var, and Quests completes "Slay Grub" when the item
+// named "rusty key" arrives. Nothing is on the ground and nothing is held. Here the slime, the key and the potions are
+// identities with the registry's words ($Item, #Carried, $Owner), and every rule is a copied shard:
+//   - the earlier candidates Melee (who strikes, within `reach`), Wounds (lands it) and Mortality (#Dead, @Died) fight;
+//   - the NEW candidate Loot.Drop lets the dead slime's carried key and potions fall where it lay, each with a box;
+//   - the earlier candidate Contact says @Collided when the hero's box meets one; the NEW Loot.Pickup puts the key in
+//     his bag and the potions ONTO his potion stack (empty at the start);
+//   - the earlier candidate Remedy drinks from that stack, as in slime_road.
+// The game's own lines are the world, the quest rule (event_flow's: the rusty key completes "Slay Grub") and the
+// player's hand: one @Used at 4 s.
+
+bundle LootedSlime by vsscomp {
+    need "Vein.Core"
+    need "Vein.Game"
+    need "Vein.Console"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Contact"
+    need "vss.Loot"
+    need "vss.Remedy"
+
+    mark #Hero
+    mark #Slime
+    mark #Bag
+    mark #RustyKey
+
+    shard Fight from *vss.Melee.Fight.!Melee { tune reach = 2.0 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Drops from *vss.Loot.Ground.!Drop
+    shard Touch from *vss.Contact.Touch.!Contact
+    shard Grab from *vss.Loot.Ground.!Pickup
+    shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 6.0  tune noneLeft = "Your bag is empty!" }
+
+    shard Dungeon {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Ayla" }
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to hero { width: 0.5, height: 0.5 }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Fighter to hero { power: 5.0, every: 1.0 }
+            mark hero #Player #Hero
+            let bag = spawn()
+            attach $Item to bag { kind: "potion", qty: 0 }
+            do ownedBy(bag, hero)
+            mark bag #Carried #Bag
+
+            let slime = spawn()
+            attach $Name to slime { text: "Grub" }
+            attach $Position to slime { x: 1.5, y: 0.0, z: 0.0 }
+            attach $Collider to slime { width: 0.5, height: 0.5 }
+            attach $Health to slime { hp: 10.0, max: 10.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0, every: 1.0 }
+            mark slime #Enemy #Slime
+            let key = spawn()
+            attach $Item to key { kind: "rusty key", qty: 1 }
+            do ownedBy(key, slime)
+            mark key #Carried #RustyKey
+            let potions = spawn()
+            attach $Item to potions { kind: "potion", qty: 2 }
+            do ownedBy(potions, slime)
+            mark potions #Carried
+        }
+    }
+
+    // The player's hand: drink at 4 s, long after the fight.
+    shard Hand {
+        each tick as t {
+            if t.frame == 240 {
+                target $Health #Hero not #Dead as h {
+                    target $Item #Bag as b { emit @Used { who: h, what: b } }
+                }
+            }
+        }
+    }
+
+    // event_flow's Quests, on identities: the quest is done when the hero carries the rusty key.
+    shard Journal {
+        var dropped = 0
+        var questDone = false
+        var slimeDown = false
+        var emptyBag = 0
+        hear @Died as d {
+            if d.who carries #Slime and d.killer carries #Hero { slimeDown = true  do print("Grub melts away.") }
+        }
+        hear @Dropped as d { dropped += 1 }
+        hear @PickedUp as p {
+            target $Name on p.who as n { do print("\(n.Name.text) picks up \(p.qty) \(p.kind)") }
+            if p.kind == "rusty key" and p.who carries #Hero { questDone = true  do print("Quest complete: Slay Grub") }
+        }
+        hear @Refused as r { if r.what carries #Bag { emptyBag += 1  do print(r.why) } }
+
+        each tick as t {
+            if t.frame == 360 {
+                var bad = 0
+                if slimeDown { do print("ok   Melee + Wounds + Mortality: the hero killed the slime") } else { do print("FAIL the slime lives") bad += 1 }
+                if dropped == 2 { do print("ok   Loot.Drop: the dead slime dropped its key and its potions") } else { do print("FAIL \(dropped) things dropped") bad += 1 }
+                target $Item #RustyKey as k {
+                    if questDone and (k carries #Carried $Owner) { do print("ok   Drops.size = 1.5 from vein.settings: the hero picked up the key without a step; quest complete") } else { do print("FAIL the key is not the hero's (Drops.size = 1.5 not taken?)") bad += 1 }
+                }
+                var loose = 0
+                target $Item not #Carried as i { loose += 1 }
+                if loose == 0 { do print("ok   Contact + Loot.Pickup: nothing left on the ground") } else { do print("FAIL \(loose) things still on the ground") bad += 1 }
+                target $Item #Bag as b {
+                    if b.Item.qty == 1 and emptyBag == 0 { do print("ok   Remedy: the two potions went onto the empty bag, one was drunk") } else { do print("FAIL bag \(b.Item.qty), \(emptyBag) refusals") bad += 1 }
+                }
+                target $Health #Hero as h {
+                    // Two bites of 4 (frame 1, and at 1 s, the frame the slime dies), then one drink of 6.
+                    if h.Health.hp == 28.0 { do print("ok   the hero: 30 - 4 - 4 + 6 = 28 hp") } else { do print("FAIL hero hp \(h.Health.hp)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

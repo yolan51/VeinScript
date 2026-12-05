@@ -635,6 +635,80 @@
       ],
       "differsFrom": "vss.Roster's Relay sends a peer's LINE on to the others; Board sends the program's own STATE (the $Cell grid), drawn in settled, only when it changed, and once to a newcomer. Nothing in stdlib/, vein-registry/ or vss/ reads a $Cell to draw it.",
       "reason": "The arena's Broadcast, the last hand-rolled part of its phase 1: with Roster and Steps the whole arena server is three copies and one rule, and tag_arena's peers can finally see the board."
+    },
+    {
+      "bundle": "vss.Loot",
+      "shard": "*vss.Loot.Ground.!Drop",
+      "path": "vss/candidates/game/Loot/Loot.vein",
+      "status": "candidate",
+      "run": "2026-12-05T1236Z",
+      "uses": [
+        "@Died (registry; said by *vss.Mortality.Death.!Mortality)",
+        "$Item (registry)",
+        "#Carried (registry)",
+        "#Worn (registry)",
+        "$Owner (registry)",
+        "$Position (registry)",
+        "*Vein.Game.Collision.$Collider"
+      ],
+      "declares": [
+        "@Dropped { who: Entity, what: Entity }"
+      ],
+      "settings": [
+        "size: float = 0.5 — half-extent of the box a dropped thing gets when it has none",
+        "spread: float = 0.0 — distance along x between the things one body drops",
+        "worn: bool = true — whether #Worn gear falls too"
+      ],
+      "compositions": [
+        "vss/compositions/looted_slime"
+      ],
+      "tests": [
+        "vss/candidates/game/Loot/tests/drops.vein",
+        "vss/candidates/game/Loot/tests/keep_worn.vein"
+      ],
+      "handRolledIn": [
+        "samples/event_flow/Loot.vein (Dropper: hears @Died and says the text \"rusty key\" fell; Picker: says the finder picked it up — nothing on the ground, nothing held) with Inventory.vein (a count in a shard var) and Quests.vein (completes on the item NAMED \"rusty key\")",
+        "vss/compositions/slime_road and sword_road (hand the hero his potions and gear in run once: nothing can drop or pick one up)"
+      ],
+      "differsFrom": "vss.Bounty also hears @Died, but moves COINS from the dead body's $Bounty into the killer's $Purse; Drop moves the dead body's carried THINGS ($Item #Carried, its $Owner) to the ground, loose, where it fell, for anyone to pick up. Nothing in stdlib/, vein-registry/ or vss/ unmarks #Carried.",
+      "reason": "event_flow's Dropper, on identities: the first shard that turns a carried $Item into a loose one, so loot lies somewhere and can be touched."
+    },
+    {
+      "bundle": "vss.Loot",
+      "shard": "*vss.Loot.Ground.!Pickup",
+      "path": "vss/candidates/game/Loot/Loot.vein",
+      "status": "candidate",
+      "run": "2026-12-05T1236Z",
+      "uses": [
+        "*Vein.Game.Collision.@Collided (said by *vss.Contact.Touch.!Contact)",
+        "$Item (registry; qty folds sum)",
+        "#Carried (registry)",
+        "$Owner (registry)",
+        "#Player (registry)",
+        "#Dead (registry)",
+        "$Position (registry)",
+        "*Vein.Game.Collision.$Collider"
+      ],
+      "declares": [
+        "@PickedUp { who: Entity, what: Entity, kind: string, qty: int }"
+      ],
+      "settings": [
+        "players: bool = true — only #Player bodies pick things up",
+        "stack: bool = true — a thing goes onto a carried stack of its kind (qty added, the thing removed)"
+      ],
+      "compositions": [
+        "vss/compositions/looted_slime"
+      ],
+      "tests": [
+        "vss/candidates/game/Loot/tests/picks.vein",
+        "vss/candidates/game/Loot/tests/any_taker.vein"
+      ],
+      "handRolledIn": [
+        "samples/event_flow/Loot.vein (Dropper: hears @Died and says the text \"rusty key\" fell; Picker: says the finder picked it up — nothing on the ground, nothing held) with Inventory.vein (a count in a shard var) and Quests.vein (completes on the item NAMED \"rusty key\")",
+        "vss/compositions/slime_road and sword_road (hand the hero his potions and gear in run once: nothing can drop or pick one up)"
+      ],
+      "differsFrom": "vss.Remedy SPENDS from a carried $Item stack on @Used; Pickup FILLS one (or makes a new carried thing) on @Collided. Contact only says that two boxes touch; Pickup is the first hearer of @Collided that is not a composition's own rule.",
+      "reason": "event_flow's Picker and Inventory, on identities: a body that touches loot carries it, on its stack of that kind, so Remedy's potions and Armory's gear can be found instead of handed out."
     }
   ],
   "gates": {
@@ -646,6 +720,7 @@
     "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T0035Z": "check/run/integration: all pass (vss/check-all.sh, 16 candidate bundles, 34 tests, 11 compositions). tag_arena negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Steps steps.vein without the copy FAILs 3 lines; keys.vein without its tunes FAILs 3 lines. veinc emit: tag_arena compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
-    "2026-12-05T0636Z": "check/run/integration: all pass (vss/check-all.sh: 17 candidate bundles, 36 tests, 12 compositions). Board negatives: without the copy, tests/board.vein prints 5 FAIL and exits 1; arena_assembled without its vein.settings prints 3 FAIL and exits 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-05T0636Z": "check/run/integration: all pass (vss/check-all.sh: 17 candidate bundles, 36 tests, 12 compositions). Board negatives: without the copy, tests/board.vein prints 5 FAIL and exits 1; arena_assembled without its vein.settings prints 3 FAIL and exits 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-05T1236Z": "check/run/integration: all pass (vss/check-all.sh: 18 candidate bundles, 40 tests, 13 compositions). Loot negatives: drops.vein without the Drop copy 5 FAIL; picks.vein without the Pickup copy 4 FAIL, without the Contact copy 4 FAIL; keep_worn.vein and any_taker.vein without their tunes 4 and 2 FAIL; looted_slime without its vein.settings 4 FAIL, exit 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
   }
 }

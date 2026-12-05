@@ -1,0 +1,66 @@
+// Loot.Pickup's tunes at the copy: `players = false` lets any living body that is not an $Item take (a wolf takes a
+// bone); `stack = false` keeps a touched thing as its own carried thing beside a stack of the same kind.
+//   veinc run vss/candidates/game/Loot/tests/any_taker.vein --ticks 10
+bundle AnyTaker by vsstest {
+    need "vss.Loot"
+    need "vss.Contact"
+    need "Vein.Core"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    mark #Wolf
+    mark #Hero
+    mark #Bone
+    mark #Flask
+    mark #Potion
+
+    shard Touch from *vss.Contact.Touch.!Contact
+    shard Grab from *vss.Loot.Ground.!Pickup { tune players = false  tune stack = false }
+
+    shard Seed {
+        run once {
+            let wolf = spawn()
+            attach $Position to wolf { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Collider to wolf { width: 0.5, height: 0.5 }
+            mark wolf #Wolf
+            let bone = spawn()
+            attach $Item to bone { kind: "bone", qty: 1 }
+            attach $Position to bone { x: 20.3, y: 0.0, z: 0.0 }
+            attach $Collider to bone { width: 0.5, height: 0.5 }
+            mark bone #Bone
+            let hero = spawn()
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to hero { width: 0.5, height: 0.5 }
+            mark hero #Player #Hero
+            let flask = spawn()
+            attach $Item to flask { kind: "potion", qty: 2 }
+            do ownedBy(flask, hero)
+            mark flask #Carried #Flask
+            let potion = spawn()
+            attach $Item to potion { kind: "potion", qty: 3 }
+            attach $Position to potion { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to potion { width: 0.5, height: 0.5 }
+            mark potion #Potion
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        each tick as t {
+            if t.frame == 6 {
+                target $Item $Owner #Bone as b {
+                    if (b carries #Carried) and (b.Owner.ownerId carries #Wolf) { do print("ok   players = false: the wolf took the bone") } else { do print("FAIL the bone is not the wolf's") bad += 1 }
+                }
+                target $Item #Bone not #Carried as b { do print("FAIL players = false, and the bone is still loose") bad += 1 }
+                target $Item #Flask as f {
+                    if f.Item.qty == 2 { do print("ok   stack = false: the flask stack stays at 2") } else { do print("FAIL flask qty \(f.Item.qty)") bad += 1 }
+                }
+                target $Item $Owner #Potion as p {
+                    if (p carries #Carried) and p.Item.qty == 3 and (p.Owner.ownerId carries #Hero) { do print("ok   stack = false: the potion is carried as its own stack of 3") } else { do print("FAIL the potion: qty \(p.Item.qty)") bad += 1 }
+                }
+                target $Item #Potion not #Carried as p { do print("FAIL the potion is still loose") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

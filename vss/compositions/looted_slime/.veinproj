@@ -1,0 +1,4 @@
+{
+  "Principal": "looted_slime.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/economy" ]
+}
