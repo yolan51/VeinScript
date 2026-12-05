@@ -1,0 +1,4 @@
+{
+  "Principal": "tag_arena.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/net" ]
+}

@@ -1,0 +1,112 @@
+// vss/compositions/tag_arena — the arena's phase 2, a game of tag (samples/arena/server.vein: "phase 2 makes that
+// square a tag"), assembled.
+//   veinc run vss/compositions/tag_arena/tag_arena.vein --ticks 40
+//
+// The ideas: the roster, the grid walk and the touching are copied — Steps (vss.Steps, new), Roster (vss.Roster) and
+// Contact (vss.Contact), each from an earlier run; the game's own code is the two rules only it knows: a peer that
+// joins gets a piece it OWNS on the top row (the first one is `#It`), and when It's piece touches another piece, the
+// other one is It, and every peer is told. Steps puts each piece's $Position on its $Cell, so Contact sees two pieces
+// on one square as two boxes that overlap; a tag is said once, when the touch starts. The board's width is the
+// project's (vein.settings).
+//
+// The script, as peers would type it:
+//   frame 1   Ann "hi", Bob "hi"     both join: Ann on (0,0) and It, Bob on (5,0)
+//   frame 3   Ann "move dddddddddd"  ten steps right: the 8-wide board stops her on (7,0)
+//   frame 6   Bob "move dd"          Bob onto (7,0): the pieces touch — Ann tags Bob, Bob is It
+//   frame 9   Bob "move a"           Bob to (6,0): they part (@Separated); still Bob It
+//   frame 12  Bob "move d"           back onto (7,0): a new touch — Bob tags Ann, Ann is It
+bundle TagArena by vsscomp {
+    need "vss.Roster"
+    need "vss.Steps"
+    need "vss.Contact"
+    need "Vein.Game"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Piece
+    mark #It
+
+    // Who tagged whom: its own event, so the marks it moves land at one commit.
+    event @Tagged { tagger: Entity, tagged: Entity }
+
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 50 }
+    shard Walk from *vss.Steps.Grid.!Steps
+    shard Touch from *vss.Contact.Touch.!Contact
+
+    // The game's two rules.
+    shard Board {
+        hear *vss.Roster.Peers.@Joined as j {
+            let a = spawn()
+            attach $Name to a { text: "\(j.addr)" }
+            attach $Cell to a { x: j.seat * 5, y: 0 }
+            attach $Position to a { x: j.seat * 5.0, y: 0.0, z: 0.0 }
+            attach $Collider to a { width: 0.4, height: 0.4 }
+            attach $Owner to a { ownerId: j.who }
+            mark a #Piece
+            if j.seat == 0 { mark a #It }
+        }
+        hear *Vein.Game.Collision.@Collided as c {
+            if c.a carries #Piece and c.b carries #Piece {
+                if c.a carries #It {
+                    emit @Tagged { tagger: c.a, tagged: c.b }
+                } else if c.b carries #It {
+                    emit @Tagged { tagger: c.b, tagged: c.a }
+                }
+            }
+        }
+        hear @Tagged as t {
+            unmark t.tagger #It
+            mark t.tagged #It
+            target $Name on t.tagged as n {
+                target $Peer as p {
+                    emit *Vein.Net.Peer.@Send { to: p.Peer.addr, text: "\(n.Name.text) is it" }
+                }
+            }
+        }
+    }
+
+    // The players' hands, and the checks.
+    shard Script {
+        var its = ""
+        var told = ""
+        var parted = 0
+        var bad = 0
+        hear @Tagged as t {
+            target $Name on t.tagged as n { its += "\(n.Name.text);" }
+        }
+        hear *Vein.Game.Collision.@Separated as s { parted += 1 }
+        hear *Vein.Net.Peer.@Undelivered as u {
+            if endsWith(u.text, " is it") { told += "\(u.to)<\(u.text);" }
+        }
+        fn cellOf(name: string) return string {
+            var c = ""
+            target $Name $Cell #Piece as n {
+                if n.Name.text == name { c = "\(n.Cell.x),\(n.Cell.y)" }
+            }
+            return c
+        }
+        fn it() return string {
+            var s = ""
+            target $Name #Piece #It as n { s += n.Name.text }
+            return s
+        }
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "hi" }
+            }
+            if t.frame == 3 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "move dddddddddd" } }
+            if t.frame == 6 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "move dd" } }
+            if t.frame == 9 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "move a" } }
+            if t.frame == 12 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "move d" } }
+            if t.frame == 16 {
+                if cellOf("Ann") == "7,0" { do print("ok   Ann's ten steps stopped at the project's edge: 7,0") } else { do print("FAIL Ann: \(cellOf("Ann"))") bad += 1 }
+                if its == "Bob;Ann;" { do print("ok   tagged twice, once per touch: Bob, then Ann") } else { do print("FAIL tags: \(its)") bad += 1 }
+                if it() == "Ann" { do print("ok   Ann is It at the end") } else { do print("FAIL It: \(it())") bad += 1 }
+                if parted == 1 { do print("ok   the pieces parted once in between") } else { do print("FAIL parted \(parted) times") bad += 1 }
+                if told == "Ann<Bob is it;Bob<Bob is it;Ann<Ann is it;Bob<Ann is it;" { do print("ok   every peer was told each time") } else { do print("FAIL told: \(told)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

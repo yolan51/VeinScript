@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.TagArena]
+# The NEW candidate Steps, copied with its defaults (a 20-wide board). This arena is 8 squares wide, so Ann's ten
+# steps right stop at x 7 — where Bob can reach her. With the copy's 20 she runs on to x 10, out of his two steps'
+# reach, and nobody is ever tagged.
+Walk.width = 8

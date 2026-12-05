@@ -1,0 +1,83 @@
+// Steps with its defaults (move; w s a d; 20 × 10; 1 unit a square). Two peers made by hand (no Roster): Ann owns A
+// (with a $Position) and a dead D; Bob owns B (no $Position). Lines arrive as @Message, as a peer's would.
+//   veinc run vss/candidates/net/Steps/tests/steps.vein --ticks 30
+//   frame 1   Ann "move wwd"              A (1,1) → (2,0): w, then w into the top edge (nothing), then d
+//   frame 3   Ann "MOVE aaaad"            A → (1,0): case does not matter; a, a, then the left edge twice, then d
+//   frame 5   Bob "move ssssssssssss dd"  B (5,5) → (7,9): every word after the verb is path; y stops at 9
+//   frame 7   Bob "go d", "move xyz", Cy "move d"   nothing: another verb, no step letters, Cy is no peer
+//   frame 9   Bob "move"                  nothing: no path
+//   frame 11  Ann "move sw"               nothing said: A ends where it began (s, then w), so no @Stepped
+bundle StepsDefaults by vsstest {
+    need "vss.Steps"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Cy
+
+    shard Walk from *vss.Steps.Grid.!Steps
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Peer to ann { addr: #Ann }
+            let bob = spawn()
+            attach $Peer to bob { addr: #Bob }
+            let a = spawn()
+            attach $Name to a { text: "A" }
+            attach $Cell to a { x: 1, y: 1 }
+            attach $Position to a { x: 1.0, y: 1.0, z: 0.0 }
+            attach $Owner to a { ownerId: ann }
+            let d = spawn()
+            attach $Name to d { text: "D" }
+            attach $Cell to d { x: 3, y: 3 }
+            attach $Owner to d { ownerId: ann }
+            mark d #Dead
+            let b = spawn()
+            attach $Name to b { text: "B" }
+            attach $Cell to b { x: 5, y: 5 }
+            attach $Owner to b { ownerId: bob }
+        }
+    }
+
+    shard Check {
+        var said = ""
+        var bad = 0
+        hear *vss.Steps.Grid.@Stepped as s {
+            target $Name on s.who as n { said += "\(n.Name.text):\(s.x),\(s.y);" }
+        }
+        fn cellOf(name: string) return string {
+            var c = ""
+            target $Name $Cell as n {
+                if n.Name.text == name { c = "\(n.Cell.x),\(n.Cell.y)" }
+            }
+            return c
+        }
+        fn placeOf(name: string) return string {
+            var c = ""
+            target $Name $Position as n {
+                if n.Name.text == name { c = "\(n.Position.x),\(n.Position.y)" }
+            }
+            return c
+        }
+        each tick as t {
+            if t.frame == 1 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "move wwd" } }
+            if t.frame == 3 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "MOVE aaaad" } }
+            if t.frame == 5 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "move ssssssssssss dd" } }
+            if t.frame == 7 {
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "go d" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "move xyz" }
+                emit *Vein.Net.Peer.@Message { from: #Cy, text: "move d" }
+            }
+            if t.frame == 9 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "move" } }
+            if t.frame == 11 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "move sw" } }
+            if t.frame == 13 {
+                if said == "A:2,0;A:1,0;B:7,9;" { do print("ok   three steps said, each where it ended: \(said)") } else { do print("FAIL said: \(said)") bad += 1 }
+                if cellOf("A") == "1,0" and placeOf("A") == "1,0" { do print("ok   A's cell is 1,0 and its $Position followed") } else { do print("FAIL A: cell \(cellOf("A")) place \(placeOf("A"))") bad += 1 }
+                if cellOf("B") == "7,9" { do print("ok   B stopped at the bottom edge (y 9 of 10)") } else { do print("FAIL B: \(cellOf("B"))") bad += 1 }
+                if cellOf("D") == "3,3" { do print("ok   Ann's dead D never moved") } else { do print("FAIL D: \(cellOf("D"))") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
