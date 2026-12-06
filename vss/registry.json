@@ -754,7 +754,7 @@
       "shard": "*vss.Levels.Growth.!Levels",
       "path": "vss/candidates/game/Levels/Levels.vein",
       "status": "candidate",
-      "run": "2026-12-06T0036Z",
+      "run": "2026-12-06T0035Z",
       "uses": [
         "@Earned { who, xp } (registry; said by *vss.Quest.Journal.!Quests — its first library HEARER)",
         "$Level { level } (registry; who grows, and what quests, recipes and gear gate on — its first library writer)",
@@ -798,6 +798,6 @@
     "2026-12-05T0636Z": "check/run/integration: all pass (vss/check-all.sh: 17 candidate bundles, 36 tests, 12 compositions). Board negatives: without the copy, tests/board.vein prints 5 FAIL and exits 1; arena_assembled without its vein.settings prints 3 FAIL and exits 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T1236Z": "check/run/integration: all pass (vss/check-all.sh: 18 candidate bundles, 40 tests, 13 compositions). Loot negatives: drops.vein without the Drop copy 5 FAIL; picks.vein without the Pickup copy 4 FAIL, without the Contact copy 4 FAIL; keep_worn.vein and any_taker.vein without their tunes 4 and 2 FAIL; looted_slime without its vein.settings 4 FAIL, exit 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T1836Z": "check/run/integration: all pass (vss/check-all.sh). quested_slime negatives: each of its two vein.settings lines removed in turn gives a FAIL (exit 1). Quest tests without the copy (slay_fetch) or without its tunes (hand_over) FAIL. veinc emit quested_slime: no notes.",
-    "2026-12-06T0036Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-06T0035Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
   }
 }
