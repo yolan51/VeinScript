@@ -1,0 +1,73 @@
+// Status.Status at its defaults: what is shown, when it is said again, and what a #Glance does.
+//   veinc run vss/candidates/console/Status/tests/shows.vein --ticks 16
+// Ann (a #Player with a $Purse) and a Slime are shown; a signpost ($Name, no $Health) and a wisp ($Health, no $Name)
+// are not. The slime loses 5 hp at frame 3 (one new line); nothing changes at frame 5 (no line); a #Glance "Stats" is
+// used at frame 6 (the same line, said again); Ann earns 15 coins at frame 8; the slime falls to -5 hp at frame 10 (left out,
+// though nothing marks it #Dead here: hp <= 0 is fallen).
+bundle Shows by vsstest {
+    need "vss.Status"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Slime
+    mark #Stats
+
+    shard Gauges from *vss.Status.Panel.!Status
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Name to ann { text: "Ann" }
+            attach $Health to ann { hp: 30.0, max: 30.0 }
+            attach $Purse to ann { coins: 0 }
+            mark ann #Player #Ann
+            let sign = spawn()
+            attach $Name to sign { text: "Signpost" }
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 20.0, max: 20.0 }
+            mark slime #Slime
+            let wisp = spawn()
+            attach $Health to wisp { hp: 5.0, max: 5.0 }
+            let stats = spawn()
+            attach $Name to stats { text: "Stats" }
+            mark stats #Usable #Glance #Stats
+        }
+    }
+
+    shard Play {
+        each tick as t {
+            if t.frame == 3 { target $Health #Slime as s { s.Health.hp -= 5.0 } }
+            if t.frame == 6 { target $Name #Stats as s { emit @Used { who: 0, what: s } } }
+            if t.frame == 8 { target $Purse #Ann as p { p.Purse.coins += 15 } }
+            if t.frame == 10 { target $Health #Slime as s { s.Health.hp -= 20.0 } }
+        }
+    }
+
+    shard Check {
+        var lines = ""
+        var said = 0
+        var bodies = ""
+
+        hear @Shown as s {
+            lines += "[\(s.line)]"
+            bodies += "\(s.bodies)"
+            said += 1
+        }
+
+        each tick as t {
+            if t.frame == 14 {
+                var bad = 0
+                let a = "[Ann HP 30 Gold 0 | Slime HP 20]"
+                let b = "[Ann HP 30 Gold 0 | Slime HP 15]"
+                let c = "[Ann HP 30 Gold 15 | Slime HP 15]"
+                let d = "[Ann HP 30 Gold 15]"
+                if lines == a + b + b + c + d { do print("ok   a line at the start, then one per change, and the same line again on a #Glance use") } else { do print("FAIL lines \(lines)") bad += 1 }
+                if said == 5 { do print("ok   nothing said while nothing changed (frames 4, 5, 7, 9, 11-14)") } else { do print("FAIL said \(said) times") bad += 1 }
+                if bodies == "22221" { do print("ok   a signpost without $Health and a wisp without $Name are not bodies; one at hp <= 0 is left out") } else { do print("FAIL bodies \(bodies)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

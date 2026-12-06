@@ -1,0 +1,85 @@
+// vss/candidates/console/Status/Status.vein — CANDIDATE (VSS shard factory, 2026-12-06).
+//
+//   shard Gauges from *vss.Status.Panel.!Status { tune label = "HP" }
+//   (each frame a $Name'd $Health changes: "Hero HP 30 | Slime HP 20", as an @Shown and a print)
+//   attach $Option to stats { key: "3" }   attach $Name to stats { text: "Stats" }   mark stats #Usable #Glance
+//   (a Menu choice whose @Used shows the line now, changed or not)
+//
+// Every console game prints its bodies' numbers by hand: samples/MyVeinTest (`showMenu`: "Hero HP 30 | Slime HP 20"
+// before every turn, and `showStats`: "HP 30 | Potions 2 | Gold 0"), samples/app/RPGConsole (choice 3: "Hero | HP: 100
+// | Gold: 50"), samples/RpgDemoCopyPaste ("(Goblin hp 6)" and "(Hero hp 27)" glued to each blow's line) and
+// samples/event_flow/Hud.vein ("… takes 3, 7 left"). Each reads its own hp field and formats it itself, so none of
+// them works on the registry's $Health that every vss fight shard (Wounds, Remedy, Retort…) writes.
+//
+// The ideas: the numbers are the registry's — $Name (who), $Health (hp, max), $Purse (coins) — so the line shows
+// whatever any shard did to them, never a copy kept by the game. It is derived in `settled` from the data
+// (RULES-OF-THUMB 7) and said only when it changed, so a game's handlers never repaint. "Show it now" is a role, a
+// mark (#Glance) on a usable thing, so a Menu choice can be the Stats key with no rule of the game's own. Every word
+// is a setting.
+
+bundle Status by vss {
+
+    publicator Panel {
+        shared("A thing whose @Used shows the status line at once, changed or not: a menu's Stats choice.")
+        mark #Glance
+
+        shared("The status line as a player reads it, and how many bodies it names; said when it changes, or on a #Glance.")
+        event @Shown { line: string, bodies: int = 0 }
+
+        // A body is shown when it has the registry's $Name and $Health, in spawn order. Templates resolve bare names
+        // in the bundle that copies them (D27, COMPILER-LIMITS L1), so the stdlib's @Print is written in full.
+        shared("Copy it: every $Name'd $Health (and $Purse) as one line, said as @Shown and printed when it changes.")
+        shard Status {
+            tune("The word before a body's hp: \"Hero HP 30\".")
+            var label: string = "HP"
+            tune("What goes between two bodies on the line.")
+            var between: string = " | "
+            tune("The word before a body's coins when it has a $Purse; empty never shows coins.")
+            var purse: string = "Gold"
+            tune("Whether hp shows its max as well: \"HP 24/30\".")
+            var outOf: bool = false
+            tune("Whether only #Player bodies are shown (RPGConsole's line), not every body.")
+            var players: bool = false
+            // hp <= 0 counts as fallen too (the registry's $Health: "dead at hp <= 0"): the frame before a Mortality copy
+            // marks #Dead would otherwise show "Slime HP -4".
+            tune("What a #Dead body (or one at hp <= 0) shows in place of its hp; empty leaves the dead out of the line.")
+            var fallen: string = ""
+            tune("Whether the line is also printed on the console.")
+            var echo: bool = true
+
+            var last: string = ""
+            var asked: bool = false
+
+            hear @Used as u {
+                if u.what carries #Glance { asked = true }
+            }
+
+            settled {
+                var line = ""
+                var n = 0
+                target $Name $Health as b {
+                    var part = ""
+                    if b carries #Dead or b.Health.hp <= 0.0 {
+                        if not (fallen == "") { part = "\(b.Name.text) \(fallen)" }
+                    } else {
+                        part = "\(b.Name.text) \(label) \(b.Health.hp)"
+                        if outOf { part += "/\(b.Health.max)" }
+                        if not (purse == "") and b carries $Purse { part += " \(purse) \(b.Purse.coins)" }
+                    }
+                    if players and not (b carries #Player) { part = "" }
+                    if not (part == "") {
+                        if n > 0 { line += between }
+                        line += part
+                        n += 1
+                    }
+                }
+                if asked or not (line == last) {
+                    asked = false
+                    last = line
+                    emit *vss.Status.Panel.@Shown { line: line, bodies: n }
+                    if echo { emit *Vein.Console.Io.@Print { text: line } }
+                }
+            }
+        }
+    }
+}

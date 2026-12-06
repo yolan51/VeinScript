@@ -1,0 +1,10 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.GlancedSlime]
+# The NEW candidate Status, at its Gauges copy: no coins on the line, as MyVeinTest's "Hero HP 30 | Slime HP 20" shows
+# none (the copy says "Gold": "Hero HP 30 Gold 0 | …").
+Gauges.purse = ""
+# The NEW candidate Status, at its Gauges copy: what the dead slime shows (the copy says "": the dead are left out).
+Gauges.fallen = "melted away"
+# The earlier candidate Menu, at its Choices copy: a line that names no choice, in MyVeinTest's words (the copy says
+# "Which one?").
+Choices.unknown = "Pick 1, 2 or 3."

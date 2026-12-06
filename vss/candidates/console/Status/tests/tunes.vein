@@ -1,0 +1,71 @@
+// Status.Status with every tune changed, at two copies: label, between, purse, outOf, players, fallen, echo = false.
+//   veinc run vss/candidates/console/Status/tests/tunes.vein --ticks 12
+// Solo shows only the #Player, hp out of max, no coins, under "Health"; Field shows every body, the dead as "down",
+// coins as "Coins", ", " between. Neither prints (echo = false) — a tripwire: the player is called "FAIL-if-printed",
+// so a printed line fails the run (vss/check-all.sh fails any line beginning FAIL; a program cannot hear @Print).
+// The slime loses 8 hp at frame 3 and dies at frame 5.
+bundle Tunes by vsstest {
+    need "vss.Status"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Slime
+
+    shard Solo from *vss.Status.Panel.!Status {
+        tune label = "Health"
+        tune outOf = true
+        tune purse = ""
+        tune players = true
+        tune echo = false
+    }
+    shard Field from *vss.Status.Panel.!Status {
+        tune label = "hp"
+        tune between = ", "
+        tune purse = "Coins"
+        tune fallen = "down"
+        tune echo = false
+    }
+
+    shard Seed {
+        run once {
+            let bo = spawn()
+            attach $Name to bo { text: "FAIL-if-printed" }
+            attach $Health to bo { hp: 24.0, max: 30.0 }
+            attach $Purse to bo { coins: 7 }
+            mark bo #Player
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 20.0, max: 20.0 }
+            mark slime #Slime
+        }
+    }
+
+    shard Play {
+        each tick as t {
+            if t.frame == 3 { target $Health #Slime as s { s.Health.hp -= 8.0 } }
+            if t.frame == 5 { target $Health #Slime as s { mark s #Dead } }
+        }
+    }
+
+    shard Check {
+        var solo = ""
+        var field = ""
+
+        hear @Shown as s {
+            if s.from.name == "Solo" { solo += "[\(s.line)]" }
+            if s.from.name == "Field" { field += "[\(s.line)]" }
+        }
+
+        each tick as t {
+            if t.frame == 9 {
+                var bad = 0
+                if solo == "[FAIL-if-printed Health 24/30]" { do print("ok   Solo: players, outOf, label and an empty purse; the slime's changes say nothing") } else { do print("FAIL solo \(solo)") bad += 1 }
+                let a = "[FAIL-if-printed hp 24 Coins 7, Slime hp 20]"
+                let b = "[FAIL-if-printed hp 24 Coins 7, Slime hp 12]"
+                let c = "[FAIL-if-printed hp 24 Coins 7, Slime down]"
+                if field == a + b + c { do print("ok   Field: label, between, purse and fallen took the copy's words") } else { do print("FAIL field \(field)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

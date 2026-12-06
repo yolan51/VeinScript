@@ -1,0 +1,116 @@
+// vss/compositions/glanced_slime — samples/MyVeinTest's VEIN QUEST with its two readouts: the "Hero HP 30 | Slime HP
+// 20" line it prints before every turn (showMenu) and the Stats key (choice 3). Nothing is written but the road (who
+// stands on it), the hand and the checks a test needs.
+//
+//   veinc run vss/compositions/glanced_slime/glanced_slime.vein --ticks 420
+//
+// vss/compositions/turned_slime plays the fight turn by turn but shows no hp at all: a player typing into it is blind.
+// Here:
+//   - the NEW candidate Status, copied as Gauges: the line is derived from the registry's $Name/$Health after every
+//     change any shard made (the hero's blow, the slime's answer, the potion), and said again when the "3) Stats"
+//     choice — a #Glance with no $Owner — is used. A use with no owner is no turn (Retort answers a #Player's), so
+//     looking costs nothing, as in MyVeinTest;
+//   - the earlier candidates Menu (typed keys → @Used), Turns (Moves: the blow; Answer: the slime bites back once a
+//     turn), Remedy (the potion), Wounds, Mortality and Bounty.
+// The Keyboard shard stands in for a person (a check runs with no stdin): it emits the lines a player would type.
+
+bundle GlancedSlime by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Status"
+    need "vss.Menu"
+    need "vss.Remedy"
+    need "vss.Turns"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+
+    mark #Hero
+    mark #Slime
+
+    shard Gauges from *vss.Status.Panel.!Status
+    shard Choices from *vss.Menu.Typed.!Menu { tune title = "What now?"  tune unknown = "Which one?" }
+    shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 12.0  tune noneLeft = "Your bag is empty!" }
+    shard Moves from *vss.Turns.Turn.!Attacks
+    shard Answer from *vss.Turns.Turn.!Retort
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Loot from *vss.Bounty.Reward.!Bounty
+
+    shard Road {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Purse to hero { coins: 0 }
+            mark hero #Player #Hero
+            let sword = spawn()
+            attach $Option to sword { key: "1" }
+            attach $Name to sword { text: "Attack" }
+            attach $Attack to sword { power: 8.0 }
+            do ownedBy(sword, hero)
+            mark sword #Usable
+            let bag = spawn()
+            attach $Option to bag { key: "2" }
+            attach $Name to bag { text: "Potion" }
+            attach $Item to bag { kind: "potion", qty: 1 }
+            do ownedBy(bag, hero)
+            mark bag #Usable #Carried
+            // MyVeinTest's "3) Stats": nobody's, so using it is no turn; a #Glance, so Gauges shows the line now.
+            let stats = spawn()
+            attach $Option to stats { key: "3" }
+            attach $Name to stats { text: "Stats" }
+            mark stats #Usable #Glance
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 20.0, max: 20.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0 }
+            attach $Bounty to slime { coins: 15 }
+            mark slime #Enemy #Slime
+        }
+    }
+
+    // A person at the keyboard, one line every half second (60 frames a second).
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "3" } }
+            if t.frame == 100 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 130 { emit *Vein.Console.Io.@Input { text: "run" } }
+            if t.frame == 160 { emit *Vein.Console.Io.@Input { text: "2" } }
+            if t.frame == 190 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 220 { emit *Vein.Console.Io.@Input { text: "3" } }
+            if t.frame == 250 { emit *Vein.Console.Io.@Input { text: "1" } }
+        }
+    }
+
+    shard Story {
+        var shown = ""
+        var bites = 0
+        var whys = ""
+
+        hear @Shown as s { shown += "[\(s.line)]" }
+        hear @Refused as r { whys += "[\(r.why)]" }
+        hear @Strike settled as s {
+            if (s.attacker carries #Slime) { bites += 1 }
+        }
+
+        each tick as t {
+            if t.frame == 360 {
+                var bad = 0
+                do print("     the lines shown: \(shown)")
+                if startsWith(shown, "[Hero HP 30 | Slime HP 20][Hero HP 30 | Slime HP 20]") { do print("ok   Gauges.purse = \"\" from vein.settings: MyVeinTest's line, no coins; a typed 3 showed it again") } else { do print("FAIL first lines \(shown)") bad += 1 }
+                if endsWith(shown, "[Hero HP 22 | Slime HP 4][Hero HP 22 | Slime melted away]") { do print("ok   Gauges.fallen from vein.settings: the slime \"melted away\" at once (never \"HP -4\"), the hero on 22") } else { do print("FAIL last line \(shown)") bad += 1 }
+                if contains(shown, "[Hero HP 22 | Slime HP 4][Hero HP 22 | Slime HP 4]") { do print("ok   the second typed 3 said the unchanged line again") } else { do print("FAIL no second glance in \(shown)") bad += 1 }
+                if bites == 3 { do print("ok   a look is no turn: the slime bit after the two blows it survived and the potion, never after a 3") } else { do print("FAIL \(bites) bites") bad += 1 }
+                if whys == "[Pick 1, 2 or 3.]" { do print("ok   Choices.unknown from vein.settings") } else { do print("FAIL refusals [\(whys)]") bad += 1 }
+                target $Purse #Hero as p {
+                    if p.Purse.coins == 15 { do print("ok   Bounty paid the hero 15 (held, and still not shown: purse is \"\")") } else { do print("FAIL hero holds \(p.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

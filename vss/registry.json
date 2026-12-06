@@ -890,6 +890,51 @@
       ],
       "differsFrom": "vss.Melee strikes every `every` seconds whatever anyone does; Retort strikes once per TURN (a @Used by a #Player), after the turn's own blow landed, so a foe that blow killed never answers, and a refused use (an empty bag) costs nothing. It reuses Melee's $Fighter.power, not its timer. Nothing else in stdlib/, vein-registry/, samples/ or vss/ answers a turn.",
       "reason": "samples/MyVeinTest calls slimeBites() after attack, potion and a failed escape (not after an invalid key or an empty bag); samples/RpgDemoCopyPaste's Resolve has every living foe strike the hero back in settled; typed_slime could only make the slime bite on Melee's timer. Declares only the shared mark #Turned (a turn is a state, D30)."
+    },
+    {
+      "bundle": "vss.Status",
+      "shard": "*vss.Status.Panel.!Status",
+      "path": "vss/candidates/console/Status/Status.vein",
+      "status": "candidate",
+      "run": "2026-12-06T1837Z",
+      "uses": [
+        "$Name (registry)",
+        "$Health (registry; written by vss.Wounds, vss.Remedy, vss.Turns' !Retort via Wounds)",
+        "$Purse (registry; paid by vss.Bounty, vss.Till)",
+        "#Dead (registry; given by vss.Mortality)",
+        "#Player (registry)",
+        "@Used (registry; said by vss.Menu)",
+        "#Usable (registry; read by vss.Menu)",
+        "settled"
+      ],
+      "declares": [
+        "#Glance (shared mark)",
+        "@Shown { line: string, bodies: int = 0 } (shared)"
+      ],
+      "settings": [
+        "label: string = \"HP\" — the word before a body's hp",
+        "between: string = \" | \" — between two bodies",
+        "purse: string = \"Gold\" — the word before a $Purse's coins; empty shows none",
+        "outOf: bool = false — hp as hp/max",
+        "players: bool = false — only #Player bodies",
+        "fallen: string = \"\" — what a #Dead (or hp <= 0) body shows; empty leaves it out",
+        "echo: bool = true — also print the line"
+      ],
+      "compositions": [
+        "vss/compositions/glanced_slime/glanced_slime.vein"
+      ],
+      "tests": [
+        "vss/candidates/console/Status/tests/shows.vein",
+        "vss/candidates/console/Status/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (showMenu: \"Hero HP 30 | Slime HP 20\"; showStats: \"HP | Potions | Gold\")",
+        "samples/app/RPGConsole.vein (choice 3: \"Hero | HP: 100 | Gold: 50\")",
+        "samples/RpgDemoCopyPaste/RpgDemoCopyPaste.vein (\"(Goblin hp 6)\", \"(Hero hp 27)\" on each blow)",
+        "samples/event_flow/Hud.vein (\"… takes 3, 7 left\")"
+      ],
+      "differsFrom": "vss.Chronicle tells EVENTS (who slew whom, who hit whom) as they happen; Status shows STATE (every body's hp and coins), derived in settled and said only when it changed. vss.Menu's @Offered lists the choices, not anyone's numbers. Nothing in stdlib/, vein-registry/ or samples/ formats the registry's $Health/$Purse as a readout; each sample formats its own hp field by hand.",
+      "reason": "Four samples print their bodies' numbers by hand, each from its own hp field; vss/compositions/turned_slime plays MyVeinTest's fight but a player cannot see any hp. Status reads the registry's words, so it shows what every vss fight shard does, and a #Glance makes MyVeinTest's Stats key a Menu choice with no rule of the game's own."
     }
   ],
   "gates": {
@@ -906,6 +951,7 @@
     "2026-12-05T1236Z": "check/run/integration: all pass (vss/check-all.sh: 18 candidate bundles, 40 tests, 13 compositions). Loot negatives: drops.vein without the Drop copy 5 FAIL; picks.vein without the Pickup copy 4 FAIL, without the Contact copy 4 FAIL; keep_worn.vein and any_taker.vein without their tunes 4 and 2 FAIL; looted_slime without its vein.settings 4 FAIL, exit 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T1836Z": "check/run/integration: all pass (vss/check-all.sh). quested_slime negatives: each of its two vein.settings lines removed in turn gives a FAIL (exit 1). Quest tests without the copy (slay_fetch) or without its tunes (hand_over) FAIL. veinc emit quested_slime: no notes.",
     "2026-12-06T0035Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
-    "2026-12-06T1236Z": "check/run/integration: all pass (vss/check-all.sh: 83 checks, 62 runs). typed_slime negatives: each of its three vein.settings lines removed in turn gives a FAIL; tunes.vein without its tunes gives 2 FAIL. veinc emit typed_slime: no notes. dotnet test src/Vein.Tests: 2587/2597 — the usual 9 container-only failures plus ServiceTests.Send_event_routes_through_the_bus (timing; passes alone, 67/67 twice)."
+    "2026-12-06T1236Z": "check/run/integration: all pass (vss/check-all.sh: 83 checks, 62 runs). typed_slime negatives: each of its three vein.settings lines removed in turn gives a FAIL; tunes.vein without its tunes gives 2 FAIL. veinc emit typed_slime: no notes. dotnet test src/Vein.Tests: 2587/2597 — the usual 9 container-only failures plus ServiceTests.Send_event_routes_through_the_bus (timing; passes alone, 67/67 twice).",
+    "2026-12-06T1837Z": "check/run/integration: all pass (vss/check-all.sh: 23 candidate bundle files, 50 tests, 19 compositions). glanced_slime negatives: without Gauges.purse 3 FAIL, without Gauges.fallen 1 FAIL, without Choices.unknown 1 FAIL (exit 1 each). Status tests: shows.vein without the copy 3 FAIL; tunes.vein without its tunes 8 FAIL (6 tripwire lines + 2 checks). veinc emit glanced_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
   }
 }
