@@ -1,0 +1,78 @@
+// vss/candidates/game/Levels/Levels.vein — CANDIDATE (VSS shard factory, 2026-12-06).
+//
+//   shard Grow from *vss.Levels.Growth.!Levels { tune first = 100  tune growth = 50 }
+//
+// The registry promises it twice and nobody keeps it: @Earned "A levelling bundle turns it into levels", @Died
+// "levels pay for it", and $Level "Quests, recipes and gear gate on it". vss.Quest says @Earned; nothing hears it, so
+// vss/compositions/quested_slime adds the hero's xp up in a `var xp` of its own Checks shard, and the hero's $Level
+// never moves.
+//
+// The ideas: whoever carries the registry's $Level grows (the game says who by attaching it). The xp it has earned
+// toward its next level is DATA on it ($Experience, attached at its first @Earned), never a shard var. Levels are
+// taken in `settled`, when every @Earned of the frame has landed: level L costs `first + growth * (L - 1)` xp, up to
+// `cap`. Each level is said (@LevelledUp) and may add `life` to $Health.
+
+bundle Levels by vss {
+
+    publicator Growth {
+        shared("XP its holder has earned toward its next $Level; spent as levels are taken. Many @Earned add.")
+        shape $Experience { points: int folds sum = 0 }
+
+        shared("Someone carrying $Level reached `level`: one event per level, lowest first.")
+        event @LevelledUp { who: Entity, level: int }
+
+        // A plain hear adds the xp; each @Earned is its own event and commit, so a first @Earned attaches $Experience
+        // and the next one, even in the same frame, adds to it. Only `settled` spends it, once per frame.
+        shared("Copy it: @Earned fills the earner's $Experience; in settled each level it can pay raises $Level and says @LevelledUp.")
+        shard Levels {
+            tune("XP the first level-up costs (level 1 to 2).")
+            var first: int = 100
+            tune("XP each later level costs more than the one before: level L costs first + growth * (L - 1).")
+            var growth: int = 50
+            tune("The highest $Level; xp earned there is kept, never spent.")
+            var cap: int = 20
+            tune("Added to $Health max (and hp) for every level taken: 0.0 leaves health alone.")
+            var life: float = 0.0
+
+            hear @Earned as e {
+                if e.xp > 0 {
+                    target $Level on e.who as g {
+                        if g carries $Experience {
+                            target $Experience on g as x { x.Experience.points += e.xp }
+                        } else {
+                            attach $Experience to g { points: e.xp }
+                        }
+                    }
+                }
+            }
+
+            settled {
+                target $Level $Experience not #Dead as g {
+                    // Worked out in locals, then written once (one write per field per unit).
+                    var lv = g.Level.level
+                    var left = g.Experience.points
+                    var spent = 0
+                    var gained = 0
+                    while lv < cap and left >= first + growth * (lv - 1) {
+                        let cost = first + growth * (lv - 1)
+                        left -= cost
+                        spent += cost
+                        lv += 1
+                        gained += 1
+                        emit @LevelledUp { who: g, level: lv }
+                    }
+                    if gained > 0 {
+                        g.Level.level = lv
+                        g.Experience.points -= spent
+                        if life > 0.0 {
+                            target $Health on g as h {
+                                h.Health.max = h.Health.max + life * gained
+                                h.Health.hp += life * gained
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

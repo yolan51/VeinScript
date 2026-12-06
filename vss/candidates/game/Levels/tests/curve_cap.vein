@@ -1,0 +1,66 @@
+// Levels.Levels' tunes at the copy: `first = 10`, `growth = 0` (every level 10 xp), `cap = 4`, `life = 5.0`.
+//   veinc run vss/candidates/game/Levels/tests/curve_cap.vein --ticks 12
+// Dag (level 1, 20 of 20 hp) earns 100: three levels to the cap (30 xp), 70 kept; +15 to max and to hp (35 of 35).
+// Eve stands at the cap already: her 40 xp are kept and nothing is said. Fen is #Dead: his 50 xp wait (level 1).
+bundle CurveCap by vsstest {
+    need "vss.Levels"
+    need "Vein.Console"
+
+    mark #Dag
+    mark #Eve
+    mark #Fen
+
+    shard Grow from *vss.Levels.Growth.!Levels { tune first = 10  tune growth = 0  tune cap = 4  tune life = 5.0 }
+
+    shard Seed {
+        run once {
+            let dag = spawn()
+            attach $Level to dag { level: 1 }
+            attach $Health to dag { hp: 20.0, max: 20.0 }
+            mark dag #Dag
+            let eve = spawn()
+            attach $Level to eve { level: 4 }
+            mark eve #Eve
+            let fen = spawn()
+            attach $Level to fen { level: 1 }
+            mark fen #Fen #Dead
+        }
+    }
+
+    shard World {
+        each tick as t {
+            if t.frame == 2 {
+                target $Level #Dag as d { emit @Earned { who: d, xp: 100 } }
+                target $Level #Eve as e { emit @Earned { who: e, xp: 40 } }
+                target $Level #Fen as f { emit @Earned { who: f, xp: 50 } }
+            }
+        }
+    }
+
+    shard Check {
+        var ups = 0
+        var top = 0
+        hear @LevelledUp as u {
+            ups += 1
+            if u.level > top { top = u.level }
+        }
+
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                target $Level $Experience $Health #Dag as d {
+                    if d.Level.level == 4 and d.Experience.points == 70 { do print("ok   first = 10, growth = 0, cap = 4: 100 xp take 3 levels (30), 70 kept") } else { do print("FAIL Dag level \(d.Level.level), \(d.Experience.points) xp") bad += 1 }
+                    if d.Health.max == 35.0 and d.Health.hp == 35.0 { do print("ok   life = 5.0: three levels add 15 to max and to hp") } else { do print("FAIL Dag hp \(d.Health.hp) of \(d.Health.max)") bad += 1 }
+                }
+                target $Level $Experience #Eve as e {
+                    if e.Level.level == 4 and e.Experience.points == 40 { do print("ok   at the cap: 40 xp kept, no level") } else { do print("FAIL Eve level \(e.Level.level), \(e.Experience.points) xp") bad += 1 }
+                }
+                target $Level $Experience #Fen as f {
+                    if f.Level.level == 1 and f.Experience.points == 50 { do print("ok   #Dead: 50 xp held, no level taken") } else { do print("FAIL Fen level \(f.Level.level), \(f.Experience.points) xp") bad += 1 }
+                }
+                if ups == 3 and top == 4 { do print("ok   three @LevelledUp, the last at 4") } else { do print("FAIL \(ups) @LevelledUp, top \(top)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
