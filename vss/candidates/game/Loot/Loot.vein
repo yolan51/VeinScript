@@ -1,0 +1,110 @@
+// vss/candidates/game/Loot/Loot.vein — CANDIDATE (VSS shard factory, 2026-12-05).
+//
+//   shard Drops from *vss.Loot.Ground.!Drop { tune size = 0.5 }
+//   shard Grab from *vss.Loot.Ground.!Pickup { tune stack = true }
+//   shard Touch from *vss.Contact.Touch.!Contact            // Pickup hears the @Collided a Contact copy says
+//
+// samples/event_flow/Loot.vein writes both halves by hand, in text: its Dropper hears @Died and says an item "rusty
+// key" fell, its Picker hears that and says the finder (a name) picked it up — nothing is on the ground, nobody walks
+// to it, and Inventory counts a number in a shard var. The registry has every word for doing it with identities:
+// $Item (what and how many), #Carried with $Owner (held, and by whom), #Worn, $Position, and Vein.Game's $Collider /
+// @Collided (which the earlier candidate Contact says). vss/compositions/slime_road and sword_road hand the hero
+// his potions and his sword in `run once`, because nothing can drop or pick one up.
+//
+// The ideas: a dead body's carried things fall where it fell (a $Position, a box), no longer #Carried or #Worn, and
+// owned by nobody; a living body that TOUCHES a loose $Item takes it — onto a stack of the same kind it already
+// carries, when it has one, so Remedy's one potion stack grows. Both are said (@Dropped, @PickedUp), for a journal
+// or a quest. The game decides nothing but the tunes.
+
+bundle Loot by vss {
+    // The copier needs "Vein.Game" too, for the bare `$Collider` below (a copy reads as its new bundle, D27).
+    need "Vein.Game"
+
+    publicator Ground {
+        shared("A carried thing fell from a dead body: `who` died, `what` is now loose on the ground.")
+        event @Dropped { who: Entity, what: Entity }
+
+        // `what` is the stack that grew when the thing went onto one (the picked one is then gone), else the thing.
+        shared("A body took a loose $Item: `what` is what it now carries (a stack it grew, or the thing), `qty` how many came.")
+        event @PickedUp { who: Entity, what: Entity, kind: string, qty: int }
+
+        // A plain hear: @Died is said once (vss.Mortality), and each @Died is its own event and its own commit.
+        shared("Copy it: on @Died, what the dead body carried falls where it lay, loose, with a box a Pickup can touch.")
+        shard Drop {
+            tune("Half-extent (world units) of the box a dropped thing gets, when it has none: bigger is easier to touch.")
+            var size: float = 0.5
+            tune("Distance along x between the things one body drops (world units); 0.0 drops them all on one spot.")
+            var spread: float = 0.0
+            tune("Whether worn gear ($Gear marked #Worn) falls too; false keeps it on the body.")
+            var worn: bool = true
+
+            hear @Died as d {
+                var x = 0.0
+                var y = 0.0
+                var z = 0.0
+                var placed = false
+                target $Position on d.who as b {
+                    x = b.Position.x
+                    y = b.Position.y
+                    z = b.Position.z
+                    placed = true
+                }
+                var n = 0
+                target $Item $Owner #Carried as it {
+                    if it.Owner.ownerId == d.who and (worn or not (it carries #Worn)) {
+                        unmark it #Carried #Worn
+                        unattach $Owner from it
+                        if placed {
+                            attach $Position to it { x: x + spread * n, y: y, z: z }
+                            if not (it carries $Collider) { attach $Collider to it { width: size, height: size } }
+                        }
+                        n += 1
+                        emit @Dropped { who: d.who, what: it }
+                    }
+                }
+            }
+        }
+
+        // Pairs come from @Collided { a, b } in either order, so each side is tried as the taker. A taken thing loses
+        // its place and its box (it is in a bag now), so a Contact copy says @Separated for it. A thing that went onto
+        // a stack is destroyed: it leaves Contact's $Touching set at the commit, with no @Separated.
+        shared("Copy it: a living body touching a loose $Item (@Collided) carries it, on its stack of that kind if it has one.")
+        shard Pickup {
+            tune("Whether only #Player bodies pick things up; false lets any living body that is not itself an $Item.")
+            var players: bool = true
+            tune("Whether a thing goes onto a carried stack of the same $Item kind (qty added, the thing removed).")
+            var stack: bool = true
+
+            SF take(body: Entity, thing: Entity) {
+                target $Item not #Carried on thing as loose {
+                    if (body carries $Position not #Dead) and not (body carries $Item) and ((not players) or (body carries #Player)) {
+                        var merged = false
+                        if stack {
+                            target $Item $Owner #Carried as held {
+                                if not merged and held.Owner.ownerId == body and held.Item.kind == loose.Item.kind {
+                                    held.Item.qty += loose.Item.qty
+                                    merged = true
+                                    emit @PickedUp { who: body, what: held, kind: loose.Item.kind, qty: loose.Item.qty }
+                                }
+                            }
+                        }
+                        if merged {
+                            destroy loose
+                        } else {
+                            mark loose #Carried
+                            attach $Owner to loose { ownerId: body }
+                            unattach $Position from loose
+                            unattach $Collider from loose
+                            emit @PickedUp { who: body, what: loose, kind: loose.Item.kind, qty: loose.Item.qty }
+                        }
+                    }
+                }
+            }
+
+            hear *Vein.Game.Collision.@Collided as c {
+                do take(c.a, c.b)
+                do take(c.b, c.a)
+            }
+        }
+    }
+}

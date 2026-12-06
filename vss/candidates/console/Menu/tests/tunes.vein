@@ -1,0 +1,72 @@
+// Menu.Menu with every tune changed at the copy: title, between, stock = false, unknown, fallen, show = false.
+//   veinc run vss/candidates/console/Menu/tests/tunes.vein --ticks 12
+// Bo (a #Player) owns "1" Attack and "2" Potion (a stack of 3); "9" is typed (no such choice), then "1" after Bo has
+// fallen (#Dead at frame 4). With `show = false` nothing is printed — a tripwire: the title begins with FAIL, so a
+// printed menu fails the run (vss/check-all.sh fails any line beginning FAIL; a program cannot hear @Print).
+bundle Tunes by vsstest {
+    need "vss.Menu"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Bo
+    mark #Strike
+
+    shard Choices from *vss.Menu.Typed.!Menu {
+        tune title = "FAIL: show = false, yet the menu printed"
+        tune between = " | "
+        tune stock = false
+        tune unknown = "Pick 1 or 2."
+        tune fallen = "The adventure is over."
+        tune show = false
+    }
+
+    shard Seed {
+        run once {
+            let bo = spawn()
+            attach $Name to bo { text: "Bo" }
+            mark bo #Player #Bo
+            let strike = spawn()
+            attach $Option to strike { key: "1" }
+            attach $Name to strike { text: "Attack" }
+            do ownedBy(strike, bo)
+            mark strike #Usable #Strike
+            let flask = spawn()
+            attach $Option to flask { key: "2" }
+            attach $Name to flask { text: "Potion" }
+            attach $Item to flask { kind: "potion", qty: 3 }
+            do ownedBy(flask, bo)
+            mark flask #Usable #Carried
+        }
+    }
+
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "9" } }
+            if t.frame == 4 { target $Name #Bo as b { mark b #Dead } }
+            if t.frame == 6 { emit *Vein.Console.Io.@Input { text: "1" } }
+        }
+    }
+
+    shard Check {
+        var first = ""
+        var whys = ""
+        var used = 0
+
+        hear @Offered as o { if first == "" { first = o.text } }
+        hear @Refused as r {
+            if r.who == 0 { whys += "[\(r.why)]" }
+            if r.who carries #Bo { whys += "[Bo: \(r.why)]" }
+        }
+        hear @Used as u { used += 1 }
+
+        each tick as t {
+            if t.frame == 9 {
+                var bad = 0
+                if first == "1) Attack | 2) Potion" { do print("ok   between \" | \" and stock = false: no count on the potion") } else { do print("FAIL first menu [\(first)]") bad += 1 }
+                if whys == "[Pick 1 or 2.][Bo: The adventure is over.]" { do print("ok   unknown and fallen took the copy's words") } else { do print("FAIL refusals [\(whys)]") bad += 1 }
+                if used == 0 { do print("ok   a fallen owner uses nothing") } else { do print("FAIL \(used) uses") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

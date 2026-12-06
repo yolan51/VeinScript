@@ -1,0 +1,95 @@
+// vss/candidates/net/Board/Board.vein — CANDIDATE (VSS shard factory, 2026-12-05).
+//
+//   shard View from *vss.Board.Text.!Board { tune width = 20  tune height = 10 }
+//
+// samples/arena/server.vein draws its board by hand (shard Broadcast): a 20 × 10 text grid, a dot for an empty
+// square, the upper-cased first letter of a player's name on its square (two on one square: the one spawned first),
+// a legend "A = ann", all sent to every player — on every @Changed, so one "move wwd" sends three whole boards.
+// vss/compositions/tag_arena assembled the arena's phase 2 from Roster, Steps and Contact, and its peers cannot see
+// the board at all: a real samples/arena/client.vein connected to it would only ever print "X is it". This is the
+// missing part of both.
+//
+// The ideas: what is drawn is the registry's `$Cell` (any writer — vss.Steps, a game's own rule, a weave), named by
+// the registry's `$Name`; the readers are vss.Roster's `$Peer`s; it is drawn in `settled`, from committed data, so a
+// piece attached this frame is on the next board and no hand-off event is needed; a board is SENT only when it
+// differs from the last one sent (once per frame at most, however many steps), and a peer that arrives while the
+// board stands still gets that board once — "keep what you last said and compare" (1-LANGUAGE §17.13).
+bundle Board by vss {
+    // The copier needs "vss.Roster" too, for the bare `$Peer` below (a copy reads as its new bundle, D27).
+    need "vss.Roster"
+
+    publicator Text {
+        shared("Copy it: the $Cell pieces drawn as a text grid, sent to every $Peer when it changes.")
+        shard Board {
+            tune("Board width in squares; a piece outside 0 .. width - 1 is not drawn.")
+            var width: int = 20
+            tune("Board height in squares; a piece outside 0 .. height - 1 is not drawn.")
+            var height: int = 10
+            tune("What an empty square shows.")
+            var empty: string = "."
+            tune("What a piece with no $Name (or an empty one) shows.")
+            var piece: string = "o"
+            tune("What a square holding two or more pieces shows. \"\" = the piece spawned first, as the arena draws it.")
+            var crowd: string = ""
+            tune("Add a last line naming each piece: \"A = ann  B = bob\".")
+            var legend: bool = true
+            tune("Also print each new board on this program's own console (a local game, a server log).")
+            var show: bool = false
+
+            // What was last sent, and to whom (";ann;bob;"): a board goes out when it changes, and to a newcomer.
+            var last: string = ""
+            var sentTo: string = ";"
+
+            fn faceOf(text: string, fallback: string) return string {
+                if text == "" { return fallback }
+                return upper(substring(text, 0, 1))
+            }
+
+            settled {
+                var squares: list<string> = []
+                repeat width * height { squares += empty }
+                var names = ""
+                target $Cell not #Dead as c {
+                    if c.Cell.x >= 0 and c.Cell.x < width and c.Cell.y >= 0 and c.Cell.y < height {
+                        var face = piece
+                        if c carries $Name {
+                            target $Name on c as n {
+                                face = faceOf(n.Name.text, piece)
+                                if not (n.Name.text == "") { names += "  \(face) = \(n.Name.text)" }
+                            }
+                        }
+                        let i = c.Cell.y * width + c.Cell.x
+                        if squares[i] == empty {
+                            squares[i] = face
+                        } else if not (crowd == "") {
+                            squares[i] = crowd
+                        }
+                    }
+                }
+                var text = ""
+                repeat height as y {
+                    if y > 0 { text += "\n" }
+                    text += join(slice(squares, y * width, width), "")
+                }
+                if legend and not (names == "") { text += "\n" + trim(names) }
+
+                if not (text == last) {
+                    last = text
+                    sentTo = ";"
+                    target $Peer as p {
+                        emit *Vein.Net.Peer.@Send { to: p.Peer.addr, text: text }
+                        sentTo += "\(p.Peer.addr);"
+                    }
+                    if show { emit *Vein.Console.Io.@Print { text: text } }
+                } else {
+                    target $Peer as p {
+                        if not contains(sentTo, ";\(p.Peer.addr);") {
+                            emit *Vein.Net.Peer.@Send { to: p.Peer.addr, text: text }
+                            sentTo += "\(p.Peer.addr);"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,100 @@
+// vss/candidates/game/Quest/Quest.vein — CANDIDATE (VSS shard factory, 2026-12-05).
+//
+//   shard Quests from *vss.Quest.Journal.!Quests { tune pay = 100 }
+//
+// samples/event_flow/Quests.vein writes the journal by hand, in text: a kill emits @QuestAdvanced { quest: "Slay " + who }
+// for ANY death, and "Slay Grub" completes when an item NAMED "rusty key" reaches the bag. vss/compositions/looted_slime
+// writes it again, as a `var questDone = false` in its own Journal shard set inside `hear @PickedUp`. Neither quest is
+// a thing: nothing can ask who holds it, what is left to do, or whether it is done; and the registry's @Earned ("a
+// kill, a quest, a craft") is said by nobody.
+//
+// The ideas: a quest is an IDENTITY — a $Quest owned ($Owner) by whoever holds it, with its goals as data (slay `slay`
+// foes, only `foe` when it names one; carry `qty` of `kind`). A kill by the holder (or, with `party`, by someone in the
+// holder's $Member party) counts toward it; carrying is read from the registry's own words ($Item, #Carried, $Owner),
+// so vss.Loot's Pickup, a shop or a `run once` all fill it alike. Done is a MARK (#QuestDone), said once
+// (@QuestCompleted) and paid once (@Earned).
+
+bundle Quest by vss {
+
+    publicator Journal {
+        // `foe` 0: any body the holder kills counts. `kind` "": nothing to carry. A quest with neither goal is done at once.
+        shared("A quest its $Owner holds: slay `slay` foes (only `foe`, if set), carry `qty` of $Item `kind` (\"\": none). Pays `xp`.")
+        shape $Quest { kind: string = "", qty: int = 1, foe: Entity = 0, slay: int = 0, slain: int folds sum = 0, xp: int = 0 }
+
+        shared("Every goal of this $Quest was met: it was said and paid, and counts nothing more.")
+        mark #QuestDone
+
+        shared("A kill counted toward a quest: `who` holds it; `slain` of `slay` kills now.")
+        event @QuestAdvanced { quest: Entity, who: Entity, slain: int, slay: int }
+
+        shared("A quest is done: `who` held it. Its xp (if any) follows as the registry's @Earned.")
+        event @QuestCompleted { quest: Entity, who: Entity }
+
+        // A plain hear for kills (each @Died is its own event and its own commit, so `slain` read here is the count so far);
+        // `settled` for completion, so a kill or a pickup written this frame has landed before goals are read.
+        shared("Copy it: kills (@Died) and carried $Items fill each $Quest; one met is marked #QuestDone and pays @Earned.")
+        shard Quests {
+            tune("Whether a kill by someone in the holder's $Member party counts for the holder's quests; false: only the holder's own.")
+            var party: bool = true
+            tune("Whether a fetch quest takes the `qty` it asked for out of the holder's stacks when it is done; false: they keep them.")
+            var handOver: bool = false
+            tune("Percent of a quest's `xp` paid as @Earned: 100 all of it, 150 half again, 0 nothing (no @Earned).")
+            var pay: int = 100
+
+            hear @Died as d {
+                if not (d.killer == 0) {
+                    var band = 0
+                    if party {
+                        target $Member on d.killer as km { band = km.Member.party }
+                    }
+                    target $Quest $Owner not #QuestDone as q {
+                        if q.Quest.slay > q.Quest.slain and (q.Quest.foe == 0 or q.Quest.foe == d.who) {
+                            var counts = q.Owner.ownerId == d.killer
+                            if not counts and not (band == 0) {
+                                target $Member on q.Owner.ownerId as hm {
+                                    if hm.Member.party == band { counts = true }
+                                }
+                            }
+                            if counts {
+                                // Counted before the write: a read after it sees the pending write (RULES 13).
+                                let now = q.Quest.slain + 1
+                                q.Quest.slain += 1
+                                emit @QuestAdvanced { quest: q, who: q.Owner.ownerId, slain: now, slay: q.Quest.slay }
+                            }
+                        }
+                    }
+                }
+            }
+
+            settled {
+                target $Quest $Owner not #QuestDone as q {
+                    var have = 0
+                    if not (q.Quest.kind == "") {
+                        target $Item $Owner #Carried as it {
+                            if it.Owner.ownerId == q.Owner.ownerId and it.Item.kind == q.Quest.kind { have += it.Item.qty }
+                        }
+                    }
+                    if q.Quest.slain >= q.Quest.slay and (q.Quest.kind == "" or have >= q.Quest.qty) {
+                        mark q #QuestDone
+                        if handOver and not (q.Quest.kind == "") {
+                            // From the holder's stacks in spawn order; an emptied stack stays, at qty 0 (as vss.Remedy leaves one).
+                            var left = q.Quest.qty
+                            target $Item $Owner #Carried as it {
+                                if left > 0 and it.Owner.ownerId == q.Owner.ownerId and it.Item.kind == q.Quest.kind {
+                                    var given = it.Item.qty
+                                    if given > left { given = left }
+                                    it.Item.qty -= given
+                                    left -= given
+                                }
+                            }
+                        }
+                        emit @QuestCompleted { quest: q, who: q.Owner.ownerId }
+                        if q.Quest.xp * pay / 100 > 0 {
+                            emit @Earned { who: q.Owner.ownerId, xp: q.Quest.xp * pay / 100 }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,64 @@
+// Steps with every tune changed at the copy: the verb `go`, the letters i k j l, a 3 × 3 board, and cellSize 0 (the
+// $Position is left alone). One peer, Ann, made by hand, owning A at (1,1) with a $Position at (5,5).
+//   veinc run vss/candidates/net/Steps/tests/keys.vein --ticks 20
+//   frame 1   Ann "move ddd"   nothing: `move` is not this copy's verb
+//   frame 3   Ann "go lll"     A → (2,1): l is right, and the 3-wide board stops it at x 2
+//   frame 5   Ann "go IIII j"  A → (1,0): i is up (capitals too), stopped at y 0; then j, left
+//   frame 7   Ann "go wasd"    nothing: these letters mean nothing to this copy
+// Without the tunes, `move ddd` would step A and `go …` nothing: every line below FAILs.
+bundle StepsKeys by vsstest {
+    need "vss.Steps"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+
+    shard Walk from *vss.Steps.Grid.!Steps {
+        tune verb = "go"
+        tune up = "i"
+        tune down = "k"
+        tune left = "j"
+        tune right = "l"
+        tune width = 3
+        tune height = 3
+        tune cellSize = 0.0
+    }
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Peer to ann { addr: #Ann }
+            let a = spawn()
+            attach $Cell to a { x: 1, y: 1 }
+            attach $Position to a { x: 5.0, y: 5.0, z: 0.0 }
+            attach $Owner to a { ownerId: ann }
+        }
+    }
+
+    shard Check {
+        var said = ""
+        var bad = 0
+        hear *vss.Steps.Grid.@Stepped as s { said += "\(s.x),\(s.y);" }
+        fn cell() return string {
+            var c = ""
+            target $Cell as n { c = "\(n.Cell.x),\(n.Cell.y)" }
+            return c
+        }
+        fn place() return string {
+            var c = ""
+            target $Cell $Position as n { c = "\(n.Position.x),\(n.Position.y)" }
+            return c
+        }
+        each tick as t {
+            if t.frame == 1 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "move ddd" } }
+            if t.frame == 3 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "go lll" } }
+            if t.frame == 5 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "go IIII j" } }
+            if t.frame == 7 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "go wasd" } }
+            if t.frame == 9 {
+                if said == "2,1;1,0;" { do print("ok   only `go` lines with i k j l stepped, kept on the 3 × 3 board: \(said)") } else { do print("FAIL said: \(said)") bad += 1 }
+                if cell() == "1,0" { do print("ok   A ends on 1,0") } else { do print("FAIL A: \(cell())") bad += 1 }
+                if place() == "5,5" { do print("ok   cellSize 0 left A's $Position where it was") } else { do print("FAIL place: \(place())") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

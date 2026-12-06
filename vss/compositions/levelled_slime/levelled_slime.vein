@@ -1,0 +1,83 @@
+// vss/compositions/levelled_slime — quested_slime's xp, finally turned into levels: no levelling rule written.
+//
+//   veinc run vss/compositions/levelled_slime/levelled_slime.vein --ticks 300
+//
+// vss/compositions/quested_slime adds the hero's @Earned up in a `var xp` of its own Checks shard, and the hero's
+// registry $Level never moves. Here every rule is a copied shard:
+//   - the earlier candidates Melee (`reach = 2.0`), Wounds and Mortality fight, and say @Died with the killer;
+//   - the earlier candidate Quest counts the hero's kill toward "Slay Grub" (200 xp) and pays the registry's @Earned;
+//   - the NEW candidate Levels puts that xp on the hero ($Experience) and takes the levels it pays for, adding
+//     `life` to her $Health for each — so the fight she just won leaves her tougher for the next one.
+// vein.settings makes levels cheaper (Grow.first = 50: levels 2 and 3 cost 50 + 100) and worth 10 hp each.
+// The game's own lines are the world and the checks: it holds no xp and no level of its own.
+
+bundle LevelledSlime by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Quest"
+    need "vss.Levels"
+
+    mark #Hero
+    mark #Slime
+
+    shard Fight from *vss.Melee.Fight.!Melee { tune reach = 2.0 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Quests from *vss.Quest.Journal.!Quests
+    shard Grow from *vss.Levels.Growth.!Levels
+
+    shard Dungeon {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Ayla" }
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Fighter to hero { power: 5.0, every: 1.0 }
+            attach $Level to hero { level: 1 }
+            mark hero #Player #Hero
+
+            let slime = spawn()
+            attach $Name to slime { text: "Grub" }
+            attach $Position to slime { x: 1.5, y: 0.0, z: 0.0 }
+            attach $Health to slime { hp: 10.0, max: 10.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0, every: 1.0 }
+            mark slime #Enemy #Slime
+
+            let slay = spawn()
+            attach $Name to slay { text: "Slay Grub" }
+            attach $Quest to slay { foe: slime, slay: 1, xp: 200 }
+            do ownedBy(slay, hero)
+        }
+    }
+
+    shard Checks {
+        var said = ""
+        hear @LevelledUp as u {
+            target $Name on u.who as n { do print("\(n.Name.text) reached level \(u.level)") }
+            said += "\(u.level) "
+        }
+
+        each tick as t {
+            if t.frame == 240 {
+                var bad = 0
+                target $Health #Slime as s {
+                    if s carries #Dead { do print("ok   Melee + Wounds + Mortality: the hero killed the slime") } else { do print("FAIL the slime lives") bad += 1 }
+                }
+                target $Quest $Owner as q {
+                    if q carries #QuestDone { do print("ok   Quest: Slay Grub done, 200 xp paid as @Earned") } else { do print("FAIL Slay Grub not done") bad += 1 }
+                }
+                target $Level $Experience $Health #Hero as h {
+                    if h.Level.level == 3 and h.Experience.points == 50 { do print("ok   Grow.first = 50 from vein.settings: 200 xp take level 2 (50) and 3 (100), 50 kept") } else { do print("FAIL hero level \(h.Level.level), \(h.Experience.points) xp (at the copy's first = 100: level 2, 100 kept)") bad += 1 }
+                    if h.Health.max == 50.0 { do print("ok   Grow.life = 10.0 from vein.settings: two levels raise max hp 30 to 50") } else { do print("FAIL hero max hp \(h.Health.max) (the copy's life = 0.0 leaves 30)") bad += 1 }
+                }
+                if said == "2 3 " { do print("ok   @LevelledUp said for 2, then 3") } else { do print("FAIL levels said '\(said)'") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

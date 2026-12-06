@@ -1,0 +1,4 @@
+{
+  "Principal": "arena_assembled.vein",
+  "Bundles": [ "../../candidates/net" ]
+}

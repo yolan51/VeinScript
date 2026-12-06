@@ -1,0 +1,94 @@
+// vss/candidates/net/Steps/Steps.vein — CANDIDATE (VSS shard factory, 2026-12-05).
+//
+//   shard Walk from *vss.Steps.Grid.!Steps { tune width = 20  tune height = 10 }
+//   hear *vss.Steps.Grid.@Stepped as s { … s.who … s.x … s.y … }
+//
+// samples/arena/server.vein writes a grid walk by hand, in two shards: Input reads "move wwd", one @Step per letter
+// (w up, s down, a left, d right, anything else ignored), and Rules scans every $Player for the sender's address and
+// clamps the step to the 20 × 10 board with its own `clamp`. vss.Roster now keeps the peers and lets a game hang an
+// avatar on each ($Owner); what is left is this walk, and nothing in stdlib/, vein-registry/ or vss/ moves a $Cell.
+//
+// The ideas: the place is the registry's `$Cell` (a tile on a grid), so a board, a farm plot or a dungeon reads the
+// same field; a peer moves only what it OWNS (the sender is proven by @Message.from — no client can move another's
+// piece, the arena's authority line); a step into the edge does nothing, letter by letter, so x and y are each walked
+// on their own; the dead stand still; a body that also has `$Position` is put on its cell, so a host draws it and
+// vss.Contact sees two pieces on one square.
+bundle Steps by vss {
+    // The copier needs "vss.Roster" too, for the bare `$Peer` below (a copy reads as its new bundle, D27).
+    need "vss.Roster"
+
+    publicator Grid {
+        shared("A body's $Cell changed by a copied Steps: where it is now.")
+        event @Stepped { who: Entity, x: int, y: int }
+
+        shared("Copy it: a peer's `move wwd` line steps the $Cell it owns one square per letter, kept on the board.")
+        shard Steps {
+            tune("The first word of a step line (\"move wwd\"). Lines starting with any other word are left to others.")
+            var verb: string = "move"
+            tune("The letter for one square up (y - 1).")
+            var up: string = "w"
+            tune("The letter for one square down (y + 1).")
+            var down: string = "s"
+            tune("The letter for one square left (x - 1).")
+            var left: string = "a"
+            tune("The letter for one square right (x + 1).")
+            var right: string = "d"
+            tune("Board width in squares: x stays in 0 .. width - 1. 0 = no edge.")
+            var width: int = 20
+            tune("Board height in squares: y stays in 0 .. height - 1. 0 = no edge.")
+            var height: int = 10
+            tune("World units per square, written to the $Position (x, y) of a stepped body that has one. 0 = leave $Position alone.")
+            var cellSize: float = 1.0
+
+            // One axis, letter by letter: `minus` takes one off, `plus` adds one, and each step is kept on the board
+            // before the next — so "aaad" from 1 ends on 1 (wall, wall, wall, back), as the arena's per-step clamp does.
+            fn walk(begin: int, path: string, minus: string, plus: string, size: int) return int {
+                var at = begin
+                target chars(path) as c {
+                    if c == minus { at -= 1 }
+                    if c == plus { at += 1 }
+                    if size > 0 {
+                        if at < 0 { at = 0 }
+                        if at > size - 1 { at = size - 1 }
+                    }
+                }
+                return at
+            }
+
+            hear *Vein.Net.Peer.@Message as m {
+                let ws = words(lower(m.text))
+                var path = ""
+                target ws as w {
+                    if Index > 0 { path += w }
+                }
+                if len(ws) > 1 and ws[0] == lower(verb) {
+                    target $Peer as p {
+                        if p.Peer.addr == m.from {
+                            target $Owner $Cell not #Dead as a {
+                                if a.Owner.ownerId == p {
+                                    // One write per field, from locals (a field is not read back in the handler that
+                                    // wrote it, 3-DECISIONS §4).
+                                    let x = walk(a.Cell.x, path, lower(left), lower(right), width)
+                                    let y = walk(a.Cell.y, path, lower(up), lower(down), height)
+                                    if not (x == a.Cell.x and y == a.Cell.y) {
+                                        a.Cell.x = x
+                                        a.Cell.y = y
+                                        // $Position is optional (the arena draws text), so it is looked at only when
+                                        // there: an `on` of the binding around it, on purpose (RULES-OF-THUMB 4).
+                                        if cellSize > 0.0 and a carries $Position {
+                                            target $Position on a as at {
+                                                at.Position.x = x * cellSize
+                                                at.Position.y = y * cellSize
+                                            }
+                                        }
+                                        emit *vss.Steps.Grid.@Stepped { who: a, x: x, y: y }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

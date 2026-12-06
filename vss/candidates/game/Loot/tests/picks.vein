@@ -1,0 +1,122 @@
+// Loot.Pickup (with a Contact copy saying @Collided): a living #Player touching a loose $Item carries it — onto its own
+// stack of that kind (qty added, the touched thing gone), else as a new carried thing with no place or box. Not taken:
+// a carried thing, by a body that is not a #Player, by a dead player, nor one thing by another thing.
+//   veinc run vss/candidates/game/Loot/tests/picks.vein --ticks 10
+bundle Picks by vsstest {
+    need "vss.Loot"
+    need "vss.Contact"
+    need "Vein.Core"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Wolf
+    mark #Ghost
+    mark #Flask
+    mark #Potion
+    mark #Key
+    mark #Bone
+    mark #Relic
+    mark #Pebble
+    mark #Rock
+    mark #Theirs
+
+    shard Touch from *vss.Contact.Touch.!Contact
+    shard Grab from *vss.Loot.Ground.!Pickup
+
+    shard Seed {
+        run once {
+            // The hero at 0, with a carried flask stack of 2 (no place). On him: a loose potion and a loose key.
+            let hero = spawn()
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to hero { width: 0.5, height: 0.5 }
+            mark hero #Player #Hero
+            let flask = spawn()
+            attach $Item to flask { kind: "potion", qty: 2 }
+            do ownedBy(flask, hero)
+            mark flask #Carried #Flask
+            let potion = spawn()
+            attach $Item to potion { kind: "potion", qty: 3 }
+            attach $Position to potion { x: 0.2, y: 0.0, z: 0.0 }
+            attach $Collider to potion { width: 0.5, height: 0.5 }
+            mark potion #Potion
+            let key = spawn()
+            attach $Item to key { kind: "key", qty: 1 }
+            attach $Position to key { x: -0.2, y: 0.0, z: 0.0 }
+            attach $Collider to key { width: 0.5, height: 0.5 }
+            mark key #Key
+            // Someone else's carried thing, with a place, on the hero: not loose.
+            let theirs = spawn()
+            attach $Item to theirs { kind: "potion", qty: 9 }
+            attach $Position to theirs { x: 0.1, y: 0.0, z: 0.0 }
+            attach $Collider to theirs { width: 0.5, height: 0.5 }
+            mark theirs #Carried #Theirs
+            // A wolf (not a #Player) on a bone, at 20.
+            let wolf = spawn()
+            attach $Position to wolf { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Collider to wolf { width: 0.5, height: 0.5 }
+            mark wolf #Wolf
+            let bone = spawn()
+            attach $Item to bone { kind: "bone", qty: 1 }
+            attach $Position to bone { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Collider to bone { width: 0.5, height: 0.5 }
+            mark bone #Bone
+            // A dead player on a relic, at 40.
+            let ghost = spawn()
+            attach $Position to ghost { x: 40.0, y: 0.0, z: 0.0 }
+            attach $Collider to ghost { width: 0.5, height: 0.5 }
+            mark ghost #Player #Dead #Ghost
+            let relic = spawn()
+            attach $Item to relic { kind: "relic", qty: 1 }
+            attach $Position to relic { x: 40.0, y: 0.0, z: 0.0 }
+            attach $Collider to relic { width: 0.5, height: 0.5 }
+            mark relic #Relic
+            // Two loose things on each other, at 60: neither takes the other.
+            let pebble = spawn()
+            attach $Item to pebble { kind: "pebble", qty: 1 }
+            attach $Position to pebble { x: 60.0, y: 0.0, z: 0.0 }
+            attach $Collider to pebble { width: 0.5, height: 0.5 }
+            mark pebble #Pebble
+            let rock = spawn()
+            attach $Item to rock { kind: "rock", qty: 1 }
+            attach $Position to rock { x: 60.0, y: 0.0, z: 0.0 }
+            attach $Collider to rock { width: 0.5, height: 0.5 }
+            mark rock #Rock
+        }
+    }
+
+    shard Check {
+        var picked = 0
+        var potions = 0
+        var keys = 0
+        var bad = 0
+        hear @PickedUp as p {
+            picked += 1
+            if p.who carries #Hero and p.kind == "potion" and p.qty == 3 and p.what carries #Flask { potions += 1 }
+            if p.who carries #Hero and p.kind == "key" and p.qty == 1 and p.what carries #Key { keys += 1 }
+        }
+        each tick as t {
+            if t.frame == 6 {
+                target $Item #Flask as f {
+                    if f.Item.qty == 5 { do print("ok   the touched potion went onto the hero's flask stack: 2 + 3") } else { do print("FAIL flask qty \(f.Item.qty)") bad += 1 }
+                }
+                var potionLeft = 0
+                target $Item #Potion as p { potionLeft += 1 }
+                if potionLeft == 0 { do print("ok   the stacked potion is gone") } else { do print("FAIL the stacked potion is still there") bad += 1 }
+                target $Item $Owner #Key as k {
+                    if (k carries #Carried) and not (k carries $Position) and not (k carries $Collider) { do print("ok   the key is carried, with no place and no box") } else { do print("FAIL the key is half taken") bad += 1 }
+                    if k.Owner.ownerId carries #Hero { do print("ok   the key is the hero's") } else { do print("FAIL the key's owner") bad += 1 }
+                }
+                target $Item #Key not #Carried as k { do print("FAIL the key was not picked up") bad += 1 }
+                target $Item #Theirs as th {
+                    if th.Item.qty == 9 and not (th carries $Owner) { do print("ok   a carried thing is not taken") } else { do print("FAIL someone's carried thing was taken") bad += 1 }
+                }
+                target $Item #Bone not #Carried as b { do print("ok   a wolf (not a #Player) leaves the bone") }
+                target $Item #Relic not #Carried as r { do print("ok   a dead player takes nothing") }
+                target $Item #Pebble not #Carried as p { target $Item #Rock not #Carried as r { do print("ok   two loose things on each other: neither taken") } }
+                if picked == 2 and potions == 1 and keys == 1 { do print("ok   two @PickedUp: the potion (what = the flask, qty 3) and the key") } else { do print("FAIL \(picked) @PickedUp, \(potions) potion, \(keys) key") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

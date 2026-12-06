@@ -1,0 +1,98 @@
+// vss/candidates/console/Menu/Menu.vein — CANDIDATE (VSS shard factory, 2026-12-06).
+//
+//   shard Choices from *vss.Menu.Typed.!Menu { tune title = "What now?" }
+//   attach $Option to flask { key: "2" }   attach $Name to flask { text: "Potion" }   mark flask #Usable
+//   (the player types "2" → @Used { who: the flask's $Owner, what: flask })
+//
+// Every console game writes its menu by hand: samples/MyVeinTest (`if choice == "1" { do attack() } else if …`,
+// "Pick 1, 2, 3 or 4."), samples/app/RPGConsole (the same chain on `trim(i.text)`), samples/console_tool (`parts[0]
+// == "quit"`). And the registry's @Used ("pressed the use key on it, clicked it") has library HEARERS (vss.Remedy)
+// but no sayer: vss/compositions/slime_road and looted_slime fake the player's hand with @Used at fixed frames, and
+// print every @Refused `why` themselves.
+//
+// The ideas: a choice is an IDENTITY — the thing used (a potion stack, a door, an "attack" action) wearing $Option
+// { key } and the registry's $Name (its label); it is offered while it is #Usable (registry), so a state change is
+// a mark, never an `if` in the menu. Whose choice it is is its registry $Owner, so who drinks is who owns the potion.
+// A typed line that names an offered key is the registry's @Used; any other line is @Refused in the player's words.
+// The copied shard shows what is on offer after each line (and at the start) as @Offered — a console prints it, a
+// window host shows its text in a label — and prints the @Refused a player should read.
+
+bundle Menu by vss {
+
+    publicator Typed {
+        shared("A choice a player can type: the word or number that picks it. $Name is its label; offered while #Usable.")
+        shape $Option { key: string = "" }
+
+        shared("What is on offer, as the player reads it (`text`), and how many choices; said at the start and after each line.")
+        event @Offered { text: string, choices: int = 0 }
+
+        // Templates resolve bare names in the bundle that copies them (D27, COMPILER-LIMITS L1), so every stdlib
+        // name below is written in full: a copier needs no `need "Vein.Console"` for it.
+        shared("Copy it: a typed line naming an offered $Option's key is its $Owner's @Used on it; any other line is @Refused.")
+        shard Menu {
+            tune("A line shown above the choices; empty shows none.")
+            var title: string = ""
+            tune("What goes between two choices on the menu line.")
+            var between: string = "   "
+            tune("Whether a choice that is an $Item stack shows how many are left, as `Potion (2)`.")
+            var stock: bool = true
+            tune("What the player reads when a typed line names no offered choice (@Refused why).")
+            var unknown: string = "no such choice"
+            tune("What the player reads when the owner of the choice is #Dead (@Refused why); nothing is used.")
+            var fallen: string = "you have fallen"
+            tune("Whether the menu prints itself and the @Refused a player reads; false: only @Offered is said.")
+            var show: bool = true
+
+            var due: bool = true
+
+            hear *Vein.Console.Io.@Input as i {
+                let typed = lower(trim(i.text))
+                if not (typed == "") {
+                    var found = false
+                    target $Option $Name #Usable not #Dead as c {
+                        if not found and lower(trim(c.Option.key)) == typed {
+                            found = true
+                            var who: Entity = 0
+                            if c carries $Owner { who = c.Owner.ownerId }
+                            if not (who == 0) and who carries #Dead {
+                                emit @Refused { who: who, what: c, why: fallen }
+                            } else {
+                                emit @Used { who: who, what: c }
+                            }
+                        }
+                    }
+                    if not found { emit @Refused { who: 0, why: unknown } }
+                }
+                due = true
+            }
+
+            // A refusal is for a person: one said to nobody in particular (this menu's own), or to a #Player.
+            hear @Refused settled as r {
+                if show and (r.who == 0 or r.who carries #Player) {
+                    emit *Vein.Console.Io.@Print { text: r.why }
+                }
+            }
+
+            // After the frame's uses landed: the next frame's menu shows what they left (a potion stack one fewer).
+            settled {
+                if due {
+                    due = false
+                    var line = ""
+                    var n = 0
+                    target $Option $Name #Usable not #Dead as c {
+                        var label = c.Name.text
+                        if stock and c carries $Item { label += " (\(c.Item.qty))" }
+                        if n > 0 { line += between }
+                        line += "\(c.Option.key)) \(label)"
+                        n += 1
+                    }
+                    emit @Offered { text: line, choices: n }
+                    if show {
+                        if not (title == "") { emit *Vein.Console.Io.@Print { text: title } }
+                        emit *Vein.Console.Io.@Print { text: line }
+                    }
+                }
+            }
+        }
+    }
+}

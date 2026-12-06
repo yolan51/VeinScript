@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.LootedSlime]
+# The NEW candidate Loot, at its Drop copy: the copy's box is 0.5, the project's 1.5. The slime falls 1.5 from the
+# hero; a 0.5 box there never meets his (1.5 >= 0.5 + 0.5), a 1.5 box does (1.5 < 0.5 + 1.5), so he picks up what it
+# dropped without a step. At 0.5 the key and the potions stay on the ground: no quest, nothing to drink.
+Drops.size = 1.5

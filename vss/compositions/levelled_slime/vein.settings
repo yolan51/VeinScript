@@ -1,0 +1,7 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.LevelledSlime]
+# The NEW candidate Levels, at its Grow copy: the first level costs 50 (the copy says 100), so with growth 50 the
+# quest's 200 xp take level 2 (50) and level 3 (100), 50 kept. At the copy's 100 she would reach 2 with 100 kept.
+Grow.first = 50
+# Each level adds 10 to the hero's max (and current) hp; the copy adds nothing.
+Grow.life = 10.0

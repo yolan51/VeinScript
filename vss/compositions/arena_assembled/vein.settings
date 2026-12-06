@@ -1,0 +1,8 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.ArenaAssembled]
+# This arena is 8 × 4, not the 20 × 10 both copies default to. The walk and the drawing are told the same size:
+# the board every peer receives is 8 squares wide and 4 high, and Ann's walk right stops on x 7.
+Walk.width = 8
+Walk.height = 4
+View.width = 8
+View.height = 4

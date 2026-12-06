@@ -1,0 +1,9 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.TypedSlime]
+# The NEW candidate Menu, at its Choices copy: a line that names no choice is answered in MyVeinTest's own words
+# (the copy says "Which one?").
+Choices.unknown = "Pick 1 or 2."
+# Choices on one line with MyVeinTest's three spaces between them (the copy says " | ").
+Choices.between = "   "
+# The earlier candidate Remedy, at its Potions copy: 12 hp a drink, as MyVeinTest heals (the copy says 6).
+Potions.heal = 12.0

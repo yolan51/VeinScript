@@ -1,0 +1,101 @@
+// Board with its defaults (20 × 10, "." empty, "o" unnamed, crowd = first spawned, legend on). Peers made by hand
+// (no Roster copy): with no network, every @Send comes back as @Undelivered, which is how the test reads the boards.
+//   veinc run vss/candidates/net/Board/tests/board.vein --ticks 30
+//   seed      Ann, Bob peers; pieces ann (0,0), bob (5,0), a dead D (2,2), an unnamed one (19,9), one off the board (25,0)
+//   frame 1   first board → Ann and Bob, once each
+//   frame 3   nothing changed → nothing sent
+//   frame 4   ann moved to (1,0) by a plain field write → one new board each
+//   frame 6   Cy joins (a new $Peer), board unchanged → Cy alone gets it
+//   frame 8   bob moved onto ann's square → the first spawned (ann) is drawn there
+bundle BoardDefaults by vsstest {
+    need "vss.Board"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Cy
+    mark #Mover
+
+    shard View from *vss.Board.Text.!Board
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Peer to ann { addr: #Ann }
+            let bob = spawn()
+            attach $Peer to bob { addr: #Bob }
+            let a = spawn()
+            attach $Name to a { text: "ann" }
+            attach $Cell to a { x: 0, y: 0 }
+            mark a #Mover
+            let b = spawn()
+            attach $Name to b { text: "bob" }
+            attach $Cell to b { x: 5, y: 0 }
+            let d = spawn()
+            attach $Name to d { text: "dead" }
+            attach $Cell to d { x: 2, y: 2 }
+            mark d #Dead
+            let u = spawn()
+            attach $Cell to u { x: 19, y: 9 }
+            let far = spawn()
+            attach $Name to far { text: "far" }
+            attach $Cell to far { x: 25, y: 0 }
+        }
+    }
+
+    shard Check {
+        var ann: list<string> = []
+        var bob: list<string> = []
+        var cy: list<string> = []
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u {
+            if "\(u.to)" == "Ann" { ann += u.text }
+            if "\(u.to)" == "Bob" { bob += u.text }
+            if "\(u.to)" == "Cy" { cy += u.text }
+        }
+        SF expect(ok: bool, what: string) {
+            if ok { emit *Vein.Console.Io.@Print { text: "ok   \(what)" } } else {
+                emit *Vein.Console.Io.@Print { text: "FAIL \(what)" }
+                bad += 1
+            }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                do expect(len(ann) == 1 and len(bob) == 1, "first board sent once to each peer (\(len(ann)), \(len(bob)))")
+                if len(ann) == 1 {
+                    let rows = lines(ann[0])
+                    do expect(len(rows) == 11, "10 rows and a legend (\(len(rows)) lines)")
+                    do expect(rows[0] == "A....B..............", "row 0: \(rows[0])")
+                    do expect(rows[2] == "....................", "the dead piece is not drawn: \(rows[2])")
+                    do expect(rows[9] == "...................o", "an unnamed piece shows o: \(rows[9])")
+                    do expect(rows[10] == "A = ann  B = bob", "legend, without the dead and the off-board: \(rows[10])")
+                    do expect(ann[0] == bob[0], "both peers saw the same board")
+                }
+            }
+            if t.frame == 4 {
+                do expect(len(ann) == 1, "nothing sent while nothing changed (\(len(ann)))")
+                target $Cell #Mover as m { m.Cell.x = 1 }
+            }
+            if t.frame == 6 {
+                do expect(len(ann) == 2 and len(bob) == 2, "one new board after a move (\(len(ann)), \(len(bob)))")
+                if len(ann) == 2 { do expect(lines(ann[1])[0] == ".A...B..............", "row 0 after the move: \(lines(ann[1])[0])") }
+                let c = spawn()
+                attach $Peer to c { addr: #Cy }
+            }
+            if t.frame == 8 {
+                do expect(len(cy) == 1 and len(ann) == 2 and len(bob) == 2, "the newcomer alone got the standing board (\(len(cy)), \(len(ann)), \(len(bob)))")
+                if len(cy) == 1 { do expect(cy[0] == ann[1], "the newcomer's board is the current one") }
+                target $Name $Cell as n {
+                    if n.Name.text == "bob" { n.Cell.x = 1 }
+                }
+            }
+            if t.frame == 10 {
+                do expect(len(ann) == 3, "a board after bob's move (\(len(ann)))")
+                if len(ann) == 3 { do expect(lines(ann[2])[0] == ".A..................", "two on one square: the first spawned is drawn: \(lines(ann[2])[0])") }
+            }
+            if t.frame == 11 {
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -560,6 +560,276 @@
       ],
       "differsFrom": "Nothing else relays; arena's Broadcast sends a drawn board, not a peer's line. Relay works on any $Peer, with or without the Roster copy.",
       "reason": "The chat server's relay, with the one choice a game mixing chat and commands needs: relay only `say …` lines."
+    },
+    {
+      "bundle": "vss.Steps",
+      "shard": "*vss.Steps.Grid.!Steps",
+      "path": "vss/candidates/net/Steps/Steps.vein",
+      "status": "candidate",
+      "run": "2026-12-05T0035Z",
+      "uses": [
+        "*Vein.Net.Peer.@Message",
+        "$Peer (vss.Roster)",
+        "$Owner (registry)",
+        "$Cell (registry)",
+        "$Position (registry)",
+        "#Dead (registry)"
+      ],
+      "declares": [
+        "@Stepped { who: Entity, x: int, y: int }"
+      ],
+      "settings": [
+        "verb: string = \"move\" — first word of a step line",
+        "up/down/left/right: string = \"w\"/\"s\"/\"a\"/\"d\" — the step letters",
+        "width: int = 20 — board width in squares (0 = no edge)",
+        "height: int = 10 — board height in squares (0 = no edge)",
+        "cellSize: float = 1.0 — world units per square written to $Position (0 = leave it)"
+      ],
+      "compositions": [
+        "vss/compositions/tag_arena"
+      ],
+      "tests": [
+        "vss/candidates/net/Steps/tests/steps.vein",
+        "vss/candidates/net/Steps/tests/keys.vein"
+      ],
+      "handRolledIn": [
+        "samples/arena/server.vein (Input: \"move wwd\" → one @Step per letter; Rules: scan for the sender's $Player, clamp to the 20 × 10 board)"
+      ],
+      "differsFrom": "vss.Seek walks a $Position toward a $Motion at a $Speed, continuously, and never reads a peer's line; Steps moves a whole-square $Cell at once, from a peer's typed letters, only what that peer $Owns, kept on a board. Nothing else in stdlib/, vein-registry/ or vss/ writes a $Cell.",
+      "reason": "The arena's authoritative grid walk, the last hand-rolled part of its phase 1 besides drawing; with Roster and Contact it assembles the arena's phase 2 (tag) with two rules of game code."
+    },
+    {
+      "bundle": "vss.Board",
+      "shard": "*vss.Board.Text.!Board",
+      "path": "vss/candidates/net/Board/Board.vein",
+      "status": "candidate",
+      "run": "2026-12-05T0636Z",
+      "uses": [
+        "$Cell (registry)",
+        "$Name (registry)",
+        "#Dead (registry)",
+        "$Peer (vss.Roster)",
+        "*Vein.Net.Peer.@Send",
+        "*Vein.Console.Io.@Print",
+        "*vss.Steps.Grid.!Steps (its $Cell writes are what is drawn, in the composition)",
+        "*vss.Roster.Peers.!Roster (the readers)"
+      ],
+      "declares": [],
+      "settings": [
+        "width: int = 20 — board width in squares",
+        "height: int = 10 — board height in squares",
+        "empty: string = \".\" — an empty square",
+        "piece: string = \"o\" — a piece with no (or an empty) $Name",
+        "crowd: string = \"\" — a square with two or more pieces (\"\" = the first spawned)",
+        "legend: bool = true — a last line \"A = ann  B = bob\"",
+        "show: bool = false — also print each new board on this console"
+      ],
+      "compositions": [
+        "vss/compositions/arena_assembled"
+      ],
+      "tests": [
+        "vss/candidates/net/Board/tests/board.vein",
+        "vss/candidates/net/Board/tests/keys.vein"
+      ],
+      "handRolledIn": [
+        "samples/arena/server.vein (Broadcast: a 20 × 10 text grid scanned square by square, the first letter of each player, a legend, sent to every player on every @Changed — three boards for one \"move wwd\")",
+        "vss/compositions/tag_arena (needs it and cannot have it: its peers are never shown the board)"
+      ],
+      "differsFrom": "vss.Roster's Relay sends a peer's LINE on to the others; Board sends the program's own STATE (the $Cell grid), drawn in settled, only when it changed, and once to a newcomer. Nothing in stdlib/, vein-registry/ or vss/ reads a $Cell to draw it.",
+      "reason": "The arena's Broadcast, the last hand-rolled part of its phase 1: with Roster and Steps the whole arena server is three copies and one rule, and tag_arena's peers can finally see the board."
+    },
+    {
+      "bundle": "vss.Loot",
+      "shard": "*vss.Loot.Ground.!Drop",
+      "path": "vss/candidates/game/Loot/Loot.vein",
+      "status": "candidate",
+      "run": "2026-12-05T1236Z",
+      "uses": [
+        "@Died (registry; said by *vss.Mortality.Death.!Mortality)",
+        "$Item (registry)",
+        "#Carried (registry)",
+        "#Worn (registry)",
+        "$Owner (registry)",
+        "$Position (registry)",
+        "*Vein.Game.Collision.$Collider"
+      ],
+      "declares": [
+        "@Dropped { who: Entity, what: Entity }"
+      ],
+      "settings": [
+        "size: float = 0.5 — half-extent of the box a dropped thing gets when it has none",
+        "spread: float = 0.0 — distance along x between the things one body drops",
+        "worn: bool = true — whether #Worn gear falls too"
+      ],
+      "compositions": [
+        "vss/compositions/looted_slime"
+      ],
+      "tests": [
+        "vss/candidates/game/Loot/tests/drops.vein",
+        "vss/candidates/game/Loot/tests/keep_worn.vein"
+      ],
+      "handRolledIn": [
+        "samples/event_flow/Loot.vein (Dropper: hears @Died and says the text \"rusty key\" fell; Picker: says the finder picked it up — nothing on the ground, nothing held) with Inventory.vein (a count in a shard var) and Quests.vein (completes on the item NAMED \"rusty key\")",
+        "vss/compositions/slime_road and sword_road (hand the hero his potions and gear in run once: nothing can drop or pick one up)"
+      ],
+      "differsFrom": "vss.Bounty also hears @Died, but moves COINS from the dead body's $Bounty into the killer's $Purse; Drop moves the dead body's carried THINGS ($Item #Carried, its $Owner) to the ground, loose, where it fell, for anyone to pick up. Nothing in stdlib/, vein-registry/ or vss/ unmarks #Carried.",
+      "reason": "event_flow's Dropper, on identities: the first shard that turns a carried $Item into a loose one, so loot lies somewhere and can be touched."
+    },
+    {
+      "bundle": "vss.Loot",
+      "shard": "*vss.Loot.Ground.!Pickup",
+      "path": "vss/candidates/game/Loot/Loot.vein",
+      "status": "candidate",
+      "run": "2026-12-05T1236Z",
+      "uses": [
+        "*Vein.Game.Collision.@Collided (said by *vss.Contact.Touch.!Contact)",
+        "$Item (registry; qty folds sum)",
+        "#Carried (registry)",
+        "$Owner (registry)",
+        "#Player (registry)",
+        "#Dead (registry)",
+        "$Position (registry)",
+        "*Vein.Game.Collision.$Collider"
+      ],
+      "declares": [
+        "@PickedUp { who: Entity, what: Entity, kind: string, qty: int }"
+      ],
+      "settings": [
+        "players: bool = true — only #Player bodies pick things up",
+        "stack: bool = true — a thing goes onto a carried stack of its kind (qty added, the thing removed)"
+      ],
+      "compositions": [
+        "vss/compositions/looted_slime"
+      ],
+      "tests": [
+        "vss/candidates/game/Loot/tests/picks.vein",
+        "vss/candidates/game/Loot/tests/any_taker.vein"
+      ],
+      "handRolledIn": [
+        "samples/event_flow/Loot.vein (Dropper: hears @Died and says the text \"rusty key\" fell; Picker: says the finder picked it up — nothing on the ground, nothing held) with Inventory.vein (a count in a shard var) and Quests.vein (completes on the item NAMED \"rusty key\")",
+        "vss/compositions/slime_road and sword_road (hand the hero his potions and gear in run once: nothing can drop or pick one up)"
+      ],
+      "differsFrom": "vss.Remedy SPENDS from a carried $Item stack on @Used; Pickup FILLS one (or makes a new carried thing) on @Collided. Contact only says that two boxes touch; Pickup is the first hearer of @Collided that is not a composition's own rule.",
+      "reason": "event_flow's Picker and Inventory, on identities: a body that touches loot carries it, on its stack of that kind, so Remedy's potions and Armory's gear can be found instead of handed out."
+    },
+    {
+      "bundle": "vss.Quest",
+      "shard": "*vss.Quest.Journal.!Quests",
+      "path": "vss/candidates/game/Quest/Quest.vein",
+      "status": "candidate",
+      "run": "2026-12-05T1836Z",
+      "uses": [
+        "@Died { who, killer } (registry; said by *vss.Mortality.Death.!Mortality)",
+        "@Earned { who, xp } (registry; its first library sayer)",
+        "$Item (registry; kind, qty — filled by *vss.Loot.Ground.!Pickup, spent by *vss.Remedy.Supplies.!Remedy)",
+        "#Carried (registry)",
+        "$Owner (registry; who holds the quest, whose items count)",
+        "$Member (registry; party kills — its first library reader)"
+      ],
+      "declares": [
+        "$Quest { kind: string = \"\", qty: int = 1, foe: Entity = 0, slay: int = 0, slain: int folds sum = 0, xp: int = 0 }",
+        "#QuestDone",
+        "@QuestAdvanced { quest: Entity, who: Entity, slain: int, slay: int }",
+        "@QuestCompleted { quest: Entity, who: Entity }"
+      ],
+      "settings": [
+        "party: bool = true — a kill by someone in the holder's $Member party counts",
+        "handOver: bool = false — a done fetch quest takes its qty out of the holder's stacks",
+        "pay: int = 100 — percent of a quest's xp paid as @Earned"
+      ],
+      "compositions": [
+        "vss/compositions/quested_slime"
+      ],
+      "tests": [
+        "vss/candidates/game/Quest/tests/slay_fetch.vein",
+        "vss/candidates/game/Quest/tests/hand_over.vein"
+      ],
+      "handRolledIn": [
+        "samples/event_flow/Quests.vein (@QuestAdvanced for ANY death as the text \"Slay \" + who; \"Slay Grub\" completes when an item NAMED \"rusty key\" arrives)",
+        "vss/compositions/looted_slime (its own Journal shard: `var questDone = false` set in hear @PickedUp — a state as a bool)"
+      ],
+      "differsFrom": "vss.Bounty also hears @Died and pays the killer, but in COINS from the dead body's $Bounty, for any kill; Quest pays XP (@Earned) from a $Quest the killer HOLDS, once, when every goal of it is met. vss.Rout says a whole side is gone; a quest counts kills of one named foe or any, per holder. Loot.Pickup fills a stack; Quest only reads stacks (and, with handOver, takes from them).",
+      "reason": "event_flow's journal on identities: a quest is a thing someone holds, its goals are data, done is a mark, so Mortality's kills and Loot's pickups move it and @Earned finally has a sayer for a levelling bundle."
+    },
+    {
+      "bundle": "vss.Levels",
+      "shard": "*vss.Levels.Growth.!Levels",
+      "path": "vss/candidates/game/Levels/Levels.vein",
+      "status": "candidate",
+      "run": "2026-12-06T0035Z",
+      "uses": [
+        "@Earned { who, xp } (registry; said by *vss.Quest.Journal.!Quests — its first library HEARER)",
+        "$Level { level } (registry; who grows, and what quests, recipes and gear gate on — its first library writer)",
+        "$Health { hp, max } (registry; `life` per level, read by *vss.Mortality.Death.!Mortality and *vss.Wounds.Blows.!Wounds)",
+        "#Dead (registry; the dead take no level until they are back)"
+      ],
+      "declares": [
+        "$Experience { points: int folds sum = 0 }",
+        "@LevelledUp { who: Entity, level: int }"
+      ],
+      "settings": [
+        "first: int = 100 — xp the first level-up costs",
+        "growth: int = 50 — level L costs first + growth * (L - 1)",
+        "cap: int = 20 — the highest $Level; xp there is kept",
+        "life: float = 0.0 — added to $Health max and hp per level taken"
+      ],
+      "compositions": [
+        "vss/compositions/levelled_slime"
+      ],
+      "tests": [
+        "vss/candidates/game/Levels/tests/grows.vein",
+        "vss/candidates/game/Levels/tests/curve_cap.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/quested_slime (its Checks shard adds the hero's @Earned into a `var xp` of its own; the registry $Level never moves)",
+        "vein-registry/Registry.vein (a contract nobody keeps: @Earned 'A levelling bundle turns it into levels', @Died 'levels pay for it', $Level 'Quests, recipes and gear gate on it')"
+      ],
+      "differsFrom": "vss.Quest SAYS @Earned (once per quest done) and never reads $Level; Levels HEARS @Earned from any sayer and spends it into $Level. vss.Bounty and vss.Till fill a $Purse in coins; Levels holds xp ($Experience) and spends it on a curve, never as money. Registry $Score adds points and is never spent.",
+      "reason": "The registry's @Earned had a sayer (Quest) and no hearer; $Level had readers promised and no writer. One copy turns any bundle's xp into levels, said as @LevelledUp, and lets each level feed $Health, so quests and fights compose into growth."
+    },
+    {
+      "bundle": "vss.Menu",
+      "shard": "*vss.Menu.Typed.!Menu",
+      "path": "vss/candidates/console/Menu/Menu.vein",
+      "status": "candidate",
+      "run": "2026-12-06T1236Z",
+      "uses": [
+        "*Vein.Console.Io.@Input { text } (stdlib; each typed line) and *Vein.Console.Io.@Print (the menu and refusals, when `show`)",
+        "@Used { who, what } (registry; its first library SAYER — heard by *vss.Remedy.Supplies.!Remedy)",
+        "@Refused { who, what, why } (registry; said for an unknown line or a #Dead owner; its first library HEARER: prints the why a #Player should read, e.g. Remedy's 'Your bag is empty!')",
+        "$Name { text } (registry; the choice's label)",
+        "$Owner { ownerId } (registry/Vein.Core; who uses the choice — who drinks is who owns the potion)",
+        "#Usable (registry; a choice is offered while it carries it — its first library reader)",
+        "$Item { qty } (registry; a stack's count shown on the menu)",
+        "#Player, #Dead (registry)"
+      ],
+      "declares": [
+        "$Option { key: string = \"\" }",
+        "@Offered { text: string, choices: int = 0 }"
+      ],
+      "settings": [
+        "title: string = \"\" — a line shown above the choices",
+        "between: string = \"   \" — what goes between two choices",
+        "stock: bool = true — an $Item choice shows its count, `Potion (2)`",
+        "unknown: string = \"no such choice\" — @Refused why for a line naming no offered choice",
+        "fallen: string = \"you have fallen\" — @Refused why when the choice's owner is #Dead",
+        "show: bool = true — print the menu and a #Player's refusals; false: only @Offered"
+      ],
+      "compositions": [
+        "vss/compositions/typed_slime"
+      ],
+      "tests": [
+        "vss/candidates/console/Menu/tests/offers.vein",
+        "vss/candidates/console/Menu/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (`if choice == \"1\" { do attack() } else if choice == \"2\" …`, 'Pick 1, 2, 3 or 4.', showMenu SF)",
+        "samples/app/RPGConsole.vein (the same if-chain on trim(i.text))",
+        "samples/console_tool.vein (`parts[0] == \"quit\"`, `parts[0] == \"show\"`)",
+        "vss/compositions/slime_road and looted_slime (the player's hand faked as @Used at fixed frames; each prints every @Refused why by hand)"
+      ],
+      "differsFrom": "Vein.Desktop's $Choice/Dropdown/Radios and #Menu/#MenuItem are WINDOW widgets (a picked index on a widget); Menu is a console: a typed word picks an identity and says the registry's @Used on it. vss.Remedy and the compositions HEAR @Used; nothing in stdlib/, vein-registry/, samples/ or vss/ SAYS it from input. Its shape is $Option, not $Choice, because Vein.Desktop's $Choice would unify with it by bare name (RULES 15b).",
+      "reason": "Every console game hand-rolls a numbered menu as an if-chain, and the registry's @Used — the input every use-shard waits for — had no sayer. One copy makes any identity a typed choice (a potion stack, an action, a door), turns lines into @Used/@Refused, shows what is on offer by #Usable, and prints refusals in the player's words, so Remedy and the fight shards become playable from a keyboard."
     }
   ],
   "gates": {
@@ -570,6 +840,12 @@
     "2026-12-03T1236Z": "check/run/integration: all pass (vss/check-all.sh, 8 candidates, 5 compositions). wolf_field negatives: each of its four vein.settings lines removed in turn gives a FAIL. Pursue stop_sight negatives (no tunes; stop only; sight only) FAIL the matching line. Chronicle words: without `tune echo = false` a line beginning FAIL is printed (the tripwire). veinc emit: no notes for Pursue or Chronicle copies.",
     "2026-12-03T1836Z": "check/run/integration: all pass (vss/check-all.sh, 10 candidates, 20 tests, 6 compositions). wool_market negatives: each of its two vein.settings lines removed in turn gives FAIL lines. Yield pace_plenty without tunes and yields without ownedBy FAIL; Till kind_rate without tunes FAILs all four lines. veinc emit: Yield and Till copies compile to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures.",
     "2026-12-04T0636Z": "check/run/integration: all pass (vss/check-all.sh, 13 candidates, 26 tests, 8 compositions). sword_road negatives: with both vein.settings lines removed, exactly the two matching checks FAIL (Dice.whole, Arms.perArmor). Armory worn without the copy, Armory tunes without its tunes, Spread rolls without its tunes, and Spread before_armor with the roll moved to group 5 all FAIL. veinc emit: sword_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
-    "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-04T1236Z": "check/run/integration: all pass (vss/check-all.sh, 14 candidates, 28 tests, 9 compositions). spike_road negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Contact skin_reach without its tunes FAILs 2 lines; touches without the copy FAILs. veinc emit: spike_road compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-05T0035Z": "check/run/integration: all pass (vss/check-all.sh, 16 candidate bundles, 34 tests, 11 compositions). tag_arena negative: with its vein.settings line removed, 4 checks FAIL (exit 1). Steps steps.vein without the copy FAILs 3 lines; keys.vein without its tunes FAILs 3 lines. veinc emit: tag_arena compiles to C# with no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-05T0636Z": "check/run/integration: all pass (vss/check-all.sh: 17 candidate bundles, 36 tests, 12 compositions). Board negatives: without the copy, tests/board.vein prints 5 FAIL and exits 1; arena_assembled without its vein.settings prints 3 FAIL and exits 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-05T1236Z": "check/run/integration: all pass (vss/check-all.sh: 18 candidate bundles, 40 tests, 13 compositions). Loot negatives: drops.vein without the Drop copy 5 FAIL; picks.vein without the Pickup copy 4 FAIL, without the Contact copy 4 FAIL; keep_worn.vein and any_taker.vein without their tunes 4 and 2 FAIL; looted_slime without its vein.settings 4 FAIL, exit 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-05T1836Z": "check/run/integration: all pass (vss/check-all.sh). quested_slime negatives: each of its two vein.settings lines removed in turn gives a FAIL (exit 1). Quest tests without the copy (slay_fetch) or without its tunes (hand_over) FAIL. veinc emit quested_slime: no notes.",
+    "2026-12-06T0035Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-06T1236Z": "check/run/integration: all pass (vss/check-all.sh: 83 checks, 62 runs). typed_slime negatives: each of its three vein.settings lines removed in turn gives a FAIL; tunes.vein without its tunes gives 2 FAIL. veinc emit typed_slime: no notes. dotnet test src/Vein.Tests: 2587/2597 — the usual 9 container-only failures plus ServiceTests.Send_event_routes_through_the_bus (timing; passes alone, 67/67 twice)."
   }
 }

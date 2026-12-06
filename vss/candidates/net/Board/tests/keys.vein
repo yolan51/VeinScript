@@ -1,0 +1,67 @@
+// Board with every tune changed at the copy: a 4 × 3 board, "_" empty, "x" unnamed, "*" a crowded square, no legend,
+// printed on this console too (`show`, seen in the run's output).
+//   veinc run vss/candidates/net/Board/tests/keys.vein --ticks 20
+//   seed      one peer Ann; an unnamed piece (0,0), a piece named "" (2,0), two pieces on (1,1), "zed" on (3,2),
+//             "out" on (4,0) — one past the 4-wide edge
+//   frame 2   the board: "x_x_" / "_*__" / "___Z", no legend line
+bundle BoardKeys by vsstest {
+    need "vss.Board"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+
+    shard View from *vss.Board.Text.!Board {
+        tune width = 4
+        tune height = 3
+        tune empty = "_"
+        tune piece = "x"
+        tune crowd = "*"
+        tune legend = false
+        tune show = true
+    }
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Peer to ann { addr: #Ann }
+            let u = spawn()
+            attach $Cell to u { x: 0, y: 0 }
+            let blank = spawn()
+            attach $Name to blank { text: "" }
+            attach $Cell to blank { x: 2, y: 0 }
+            let p = spawn()
+            attach $Name to p { text: "pat" }
+            attach $Cell to p { x: 1, y: 1 }
+            let q = spawn()
+            attach $Name to q { text: "quin" }
+            attach $Cell to q { x: 1, y: 1 }
+            let z = spawn()
+            attach $Name to z { text: "zed" }
+            attach $Cell to z { x: 3, y: 2 }
+            let o = spawn()
+            attach $Name to o { text: "out" }
+            attach $Cell to o { x: 4, y: 0 }
+        }
+    }
+
+    shard Check {
+        var got: list<string> = []
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u { got += u.text }
+        SF expect(ok: bool, what: string) {
+            if ok { emit *Vein.Console.Io.@Print { text: "ok   \(what)" } } else {
+                emit *Vein.Console.Io.@Print { text: "FAIL \(what)" }
+                bad += 1
+            }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                do expect(len(got) == 1, "one board sent (\(len(got)))")
+                if len(got) == 1 {
+                    do expect(got[0] == "x_x_\n_*__\n___Z", "4 × 3, _ empty, x unnamed, * crowded, no legend, out not drawn: " + replace(got[0], "\n", "/"))
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

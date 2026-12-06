@@ -1,0 +1,80 @@
+// Levels.Levels at its defaults (first 100, growth 50, cap 20, life 0.0).
+//   veinc run vss/candidates/game/Levels/tests/grows.vein --ticks 12
+// Ayla (level 1) earns 250 at frame 2: level 2 costs 100, level 3 costs 150, so she is level 3 with 0 left, said twice
+// (2, then 3). Bo earns 10 and 20 in one frame, his first @Earned: the first attaches his $Experience, the second adds
+// to it, so he holds 30 at level 1. A crate with no $Level earns 500 and nothing happens to it. Cy (level 5) earns 299
+// of the 300 his next level costs: he stays at 5 with 299 and nothing is said.
+bundle Grows by vsstest {
+    need "vss.Levels"
+    need "Vein.Console"
+
+    mark #Ayla
+    mark #Bo
+    mark #Cy
+    mark #Crate
+
+    shard Grow from *vss.Levels.Growth.!Levels
+
+    shard Seed {
+        run once {
+            let ayla = spawn()
+            attach $Level to ayla { level: 1 }
+            mark ayla #Ayla
+            let bo = spawn()
+            attach $Level to bo { }
+            mark bo #Bo
+            let cy = spawn()
+            attach $Level to cy { level: 5 }
+            mark cy #Cy
+            let crate = spawn()
+            attach $Name to crate { text: "crate" }
+            mark crate #Crate
+        }
+    }
+
+    shard World {
+        each tick as t {
+            if t.frame == 2 {
+                target $Level #Ayla as a { emit @Earned { who: a, xp: 250 } }
+                target $Level #Bo as b {
+                    emit @Earned { who: b, xp: 10 }
+                    emit @Earned { who: b, xp: 20 }
+                }
+                target $Level #Cy as c { emit @Earned { who: c, xp: 299 } }
+                target $Name #Crate as k { emit @Earned { who: k, xp: 500 } }
+            }
+        }
+    }
+
+    shard Check {
+        var said = ""
+        hear @LevelledUp as u {
+            if u.who carries #Ayla { said += "A\(u.level) " }
+            if u.who carries #Bo { said += "B\(u.level) " }
+            if u.who carries #Cy { said += "C\(u.level) " }
+        }
+
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                target $Level $Experience #Ayla as a {
+                    if a.Level.level == 3 and a.Experience.points == 0 { do print("ok   250 xp from level 1: 100 + 150 spent, level 3, 0 left") } else { do print("FAIL Ayla level \(a.Level.level), \(a.Experience.points) xp") bad += 1 }
+                }
+                if said == "A2 A3 " { do print("ok   @LevelledUp said once per level, lowest first") } else { do print("FAIL said '\(said)'") bad += 1 }
+                target $Level $Experience #Bo as b {
+                    if b.Level.level == 1 and b.Experience.points == 30 { do print("ok   two @Earned in one frame, the first attaching $Experience: 30 kept") } else { do print("FAIL Bo level \(b.Level.level), \(b.Experience.points) xp") bad += 1 }
+                }
+                target $Level #Bo as b {
+                    if not (b carries $Experience) { do print("FAIL Bo has no $Experience") bad += 1 }
+                }
+                target $Level $Experience #Cy as c {
+                    if c.Level.level == 5 and c.Experience.points == 299 { do print("ok   299 of the 300 level 6 costs: stays 5, keeps 299") } else { do print("FAIL Cy level \(c.Level.level), \(c.Experience.points) xp") bad += 1 }
+                }
+                target $Name #Crate as k {
+                    if k carries $Experience { do print("FAIL the crate holds xp") bad += 1 } else { do print("ok   no $Level, no growth: the crate's 500 xp go nowhere") }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
