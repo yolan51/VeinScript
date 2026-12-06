@@ -784,6 +784,50 @@
       ],
       "differsFrom": "vss.Quest SAYS @Earned (once per quest done) and never reads $Level; Levels HEARS @Earned from any sayer and spends it into $Level. vss.Bounty and vss.Till fill a $Purse in coins; Levels holds xp ($Experience) and spends it on a curve, never as money. Registry $Score adds points and is never spent.",
       "reason": "The registry's @Earned had a sayer (Quest) and no hearer; $Level had readers promised and no writer. One copy turns any bundle's xp into levels, said as @LevelledUp, and lets each level feed $Health, so quests and fights compose into growth."
+    },
+    {
+      "bundle": "vss.Menu",
+      "shard": "*vss.Menu.Typed.!Menu",
+      "path": "vss/candidates/console/Menu/Menu.vein",
+      "status": "candidate",
+      "run": "2026-12-06T1236Z",
+      "uses": [
+        "*Vein.Console.Io.@Input { text } (stdlib; each typed line) and *Vein.Console.Io.@Print (the menu and refusals, when `show`)",
+        "@Used { who, what } (registry; its first library SAYER — heard by *vss.Remedy.Supplies.!Remedy)",
+        "@Refused { who, what, why } (registry; said for an unknown line or a #Dead owner; its first library HEARER: prints the why a #Player should read, e.g. Remedy's 'Your bag is empty!')",
+        "$Name { text } (registry; the choice's label)",
+        "$Owner { ownerId } (registry/Vein.Core; who uses the choice — who drinks is who owns the potion)",
+        "#Usable (registry; a choice is offered while it carries it — its first library reader)",
+        "$Item { qty } (registry; a stack's count shown on the menu)",
+        "#Player, #Dead (registry)"
+      ],
+      "declares": [
+        "$Option { key: string = \"\" }",
+        "@Offered { text: string, choices: int = 0 }"
+      ],
+      "settings": [
+        "title: string = \"\" — a line shown above the choices",
+        "between: string = \"   \" — what goes between two choices",
+        "stock: bool = true — an $Item choice shows its count, `Potion (2)`",
+        "unknown: string = \"no such choice\" — @Refused why for a line naming no offered choice",
+        "fallen: string = \"you have fallen\" — @Refused why when the choice's owner is #Dead",
+        "show: bool = true — print the menu and a #Player's refusals; false: only @Offered"
+      ],
+      "compositions": [
+        "vss/compositions/typed_slime"
+      ],
+      "tests": [
+        "vss/candidates/console/Menu/tests/offers.vein",
+        "vss/candidates/console/Menu/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (`if choice == \"1\" { do attack() } else if choice == \"2\" …`, 'Pick 1, 2, 3 or 4.', showMenu SF)",
+        "samples/app/RPGConsole.vein (the same if-chain on trim(i.text))",
+        "samples/console_tool.vein (`parts[0] == \"quit\"`, `parts[0] == \"show\"`)",
+        "vss/compositions/slime_road and looted_slime (the player's hand faked as @Used at fixed frames; each prints every @Refused why by hand)"
+      ],
+      "differsFrom": "Vein.Desktop's $Choice/Dropdown/Radios and #Menu/#MenuItem are WINDOW widgets (a picked index on a widget); Menu is a console: a typed word picks an identity and says the registry's @Used on it. vss.Remedy and the compositions HEAR @Used; nothing in stdlib/, vein-registry/, samples/ or vss/ SAYS it from input. Its shape is $Option, not $Choice, because Vein.Desktop's $Choice would unify with it by bare name (RULES 15b).",
+      "reason": "Every console game hand-rolls a numbered menu as an if-chain, and the registry's @Used — the input every use-shard waits for — had no sayer. One copy makes any identity a typed choice (a potion stack, an action, a door), turns lines into @Used/@Refused, shows what is on offer by #Usable, and prints refusals in the player's words, so Remedy and the fight shards become playable from a keyboard."
     }
   ],
   "gates": {
@@ -798,6 +842,7 @@
     "2026-12-05T0636Z": "check/run/integration: all pass (vss/check-all.sh: 17 candidate bundles, 36 tests, 12 compositions). Board negatives: without the copy, tests/board.vein prints 5 FAIL and exits 1; arena_assembled without its vein.settings prints 3 FAIL and exits 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T1236Z": "check/run/integration: all pass (vss/check-all.sh: 18 candidate bundles, 40 tests, 13 compositions). Loot negatives: drops.vein without the Drop copy 5 FAIL; picks.vein without the Pickup copy 4 FAIL, without the Contact copy 4 FAIL; keep_worn.vein and any_taker.vein without their tunes 4 and 2 FAIL; looted_slime without its vein.settings 4 FAIL, exit 1. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-05T1836Z": "check/run/integration: all pass (vss/check-all.sh). quested_slime negatives: each of its two vein.settings lines removed in turn gives a FAIL (exit 1). Quest tests without the copy (slay_fetch) or without its tunes (hand_over) FAIL. veinc emit quested_slime: no notes.",
-    "2026-12-06T0035Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name."
+    "2026-12-06T0035Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
+    "2026-12-06T1236Z": "check/run/integration: all pass (vss/check-all.sh: 83 checks, 62 runs). typed_slime negatives: each of its three vein.settings lines removed in turn gives a FAIL; tunes.vein without its tunes gives 2 FAIL. veinc emit typed_slime: no notes. dotnet test src/Vein.Tests: 2587/2597 — the usual 9 container-only failures plus ServiceTests.Send_event_routes_through_the_bus (timing; passes alone, 67/67 twice)."
   }
 }

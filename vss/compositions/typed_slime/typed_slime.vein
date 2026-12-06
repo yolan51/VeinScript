@@ -1,0 +1,129 @@
+// vss/compositions/typed_slime — samples/MyVeinTest's VEIN QUEST, played by typed lines: no menu, blow, death,
+// reward or potion written.
+//
+//   veinc run vss/compositions/typed_slime/typed_slime.vein --ticks 420
+//
+// samples/MyVeinTest reads the keyboard by hand (`if choice == "1" { do attack() } else if choice == "2" …`, "Pick 1,
+// 2, 3 or 4.") and vss/compositions/slime_road, which assembled the rest of it, still had to fake the player's hand
+// with @Used at fixed frames. Here the hero's two choices are identities wearing the NEW candidate Menu's $Option:
+//   - "2" IS the potion stack (an $Item of 2, owned by the hero), so typing 2 is the hero's @Used on it and the
+//     earlier candidate Remedy drinks it — heals up to max, spends one, "Your bag is empty!" when none is left;
+//   - "1" is an Attack action owned by the hero: the game's one rule of its own turns its @Used into a @Strike;
+//   - the earlier candidates Melee (the slime bites every second), Wounds, Mortality and Bounty fight, kill and pay.
+// When the slime dies the game unmarks Attack's #Usable: the menu stops offering it, and a "1" is refused.
+// The Keyboard shard stands in for a person (a check runs with no stdin): it emits the lines a player would type.
+
+bundle TypedSlime by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Menu"
+    need "vss.Remedy"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+
+    mark #Hero
+    mark #Slime
+    mark #Bag
+    mark #Strike
+
+    shard Choices from *vss.Menu.Typed.!Menu { tune title = "What now?"  tune between = " | "  tune unknown = "Which one?" }
+    shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 6.0  tune noneLeft = "Your bag is empty!" }
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Loot from *vss.Bounty.Reward.!Bounty
+
+    shard Road {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Purse to hero { coins: 0 }
+            mark hero #Player #Hero
+            let strike = spawn()
+            attach $Option to strike { key: "1" }
+            attach $Name to strike { text: "Attack" }
+            do ownedBy(strike, hero)
+            mark strike #Usable #Strike
+            let bag = spawn()
+            attach $Option to bag { key: "2" }
+            attach $Name to bag { text: "Potion" }
+            attach $Item to bag { kind: "potion", qty: 2 }
+            do ownedBy(bag, hero)
+            mark bag #Usable #Carried #Bag
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 20.0, max: 20.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 6.0, every: 1.0, wait: 1.0 }
+            attach $Bounty to slime { coins: 15 }
+            mark slime #Enemy #Slime
+        }
+    }
+
+    // The game's own rule: the hero's Attack is a blow of 8 at the slime. When the slime is gone, Attack is no longer
+    // on offer — a state, so a mark.
+    shard Rules {
+        hear @Used as u {
+            if u.what carries #Strike {
+                target $Health #Slime not #Dead as s { emit @Strike { victim: s, attacker: u.who, amount: 8.0 } }
+            }
+        }
+        hear @Died as d {
+            if d.who carries #Slime {
+                target $Option #Strike as a { unmark a #Usable }
+                do print("The Slime melts away.")
+            }
+        }
+    }
+
+    // A person at the keyboard, one line every second or so (60 frames a second).
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 100 { emit *Vein.Console.Io.@Input { text: "run" } }
+            if t.frame == 130 { emit *Vein.Console.Io.@Input { text: "2" } }
+            if t.frame == 190 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 220 { emit *Vein.Console.Io.@Input { text: "2" } }
+            if t.frame == 250 { emit *Vein.Console.Io.@Input { text: "2" } }
+            if t.frame == 280 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 310 { emit *Vein.Console.Io.@Input { text: "1" } }
+        }
+    }
+
+    shard Story {
+        var killer = ""
+        var whys = ""
+        var first = ""
+        var last = ""
+
+        hear @Died as d {
+            if d.who carries #Slime and d.killer carries #Hero { killer = "hero" }
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+        hear @Offered as o {
+            if first == "" { first = o.text }
+            last = o.text
+        }
+
+        each tick as t {
+            if t.frame == 360 {
+                var bad = 0
+                if killer == "hero" { do print("ok   Menu + Rules + Wounds + Mortality: three typed 1s killed the slime") } else { do print("FAIL the slime lives (killer [\(killer)])") bad += 1 }
+                if whys == "[Pick 1 or 2.][Your bag is empty!][Pick 1 or 2.]" { do print("ok   Choices.unknown from vein.settings; Remedy refused the empty bag; a 1 after the slime died was refused") } else { do print("FAIL refusals [\(whys)]") bad += 1 }
+                if first == "1) Attack   2) Potion (2)" { do print("ok   Choices.between from vein.settings: the first menu, three spaces between") } else { do print("FAIL first menu [\(first)]") bad += 1 }
+                if last == "2) Potion (0)" { do print("ok   the last menu: Attack gone (unmarked #Usable), the bag empty") } else { do print("FAIL last menu [\(last)]") bad += 1 }
+                target $Health #Hero as h {
+                    if h.Health.hp == 24.0 { do print("ok   Potions.heal from vein.settings: 12 a drink, the hero stands on \(h.Health.hp) hp") } else { do print("FAIL hero hp \(h.Health.hp)") bad += 1 }
+                }
+                target $Purse #Hero as p {
+                    if p.Purse.coins == 15 { do print("ok   Bounty: the slime's 15 gold went to the hero") } else { do print("FAIL hero holds \(p.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

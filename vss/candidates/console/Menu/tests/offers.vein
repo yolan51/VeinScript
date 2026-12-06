@@ -1,0 +1,102 @@
+// Menu.Menu at its defaults (title "", between "   ", stock true, unknown "no such choice", fallen "you have fallen").
+//   veinc run vss/candidates/console/Menu/tests/offers.vein --ticks 14
+// Ayla (a #Player) owns two choices: "A" Attack and "2" a Potion stack of 2. A Door ("3") is not #Usable yet; a
+// ghost's (#Dead) "4" Haunt is offered but refused. The player types, one line a frame: "2", " a " (any case, any
+// space), "3" (not on offer), "4" (its owner is dead), "" (just shows the menu again). Then the door opens (#Usable).
+// The test's own hand spends a potion on each @Used of it, so the next menu shows the stack one fewer.
+bundle Offers by vsstest {
+    need "vss.Menu"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Flask
+    mark #Strike
+    mark #Door
+    mark #Ghost
+
+    shard Choices from *vss.Menu.Typed.!Menu
+
+    shard Seed {
+        run once {
+            let ayla = spawn()
+            attach $Name to ayla { text: "Ayla" }
+            attach $Health to ayla { hp: 10.0, max: 30.0 }
+            mark ayla #Player
+            let strike = spawn()
+            attach $Option to strike { key: "A" }
+            attach $Name to strike { text: "Attack" }
+            do ownedBy(strike, ayla)
+            mark strike #Usable #Strike
+            let flask = spawn()
+            attach $Option to flask { key: "2" }
+            attach $Name to flask { text: "Potion" }
+            attach $Item to flask { kind: "potion", qty: 2 }
+            do ownedBy(flask, ayla)
+            mark flask #Usable #Carried #Flask
+            let door = spawn()
+            attach $Option to door { key: "3" }
+            attach $Name to door { text: "Door" }
+            mark door #Door
+            let ghost = spawn()
+            attach $Name to ghost { text: "ghost" }
+            mark ghost #Dead #Ghost
+            let haunt = spawn()
+            attach $Option to haunt { key: "4" }
+            attach $Name to haunt { text: "Haunt" }
+            do ownedBy(haunt, ghost)
+            mark haunt #Usable
+        }
+    }
+
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "2" } }
+            if t.frame == 3 { emit *Vein.Console.Io.@Input { text: " a " } }
+            if t.frame == 4 { emit *Vein.Console.Io.@Input { text: "3" } }
+            if t.frame == 5 { emit *Vein.Console.Io.@Input { text: "4" } }
+            if t.frame == 6 {
+                emit *Vein.Console.Io.@Input { text: "" }
+                target $Option #Door as d { mark d #Usable }
+            }
+        }
+    }
+
+    shard Check {
+        var used = ""
+        var refused = ""
+        var offers = 0
+        var first = ""
+        var last = ""
+        var lastCount = 0
+
+        hear @Used as u {
+            if u.what carries #Flask {
+                target $Item on u.what as it { it.Item.qty -= 1 }
+                if u.who carries #Player { used += "potion " }
+            }
+            if u.what carries #Strike and u.who carries #Player { used += "attack " }
+        }
+        hear @Refused as r {
+            if r.who == 0 { refused += "[\(r.why)]" }
+            if r.who carries #Ghost { refused += "[ghost: \(r.why)]" }
+        }
+        hear @Offered as o {
+            offers += 1
+            if offers == 1 { first = o.text }
+            last = o.text
+            lastCount = o.choices
+        }
+
+        each tick as t {
+            if t.frame == 10 {
+                var bad = 0
+                if first == "A) Attack   2) Potion (2)   4) Haunt" { do print("ok   first menu: the #Usable choices, key) label, the stack's count") } else { do print("FAIL first menu [\(first)]") bad += 1 }
+                if used == "potion attack " { do print("ok   \"2\" and \" a \" were Ayla's @Used on her potion and her attack") } else { do print("FAIL used [\(used)]") bad += 1 }
+                if refused == "[no such choice][ghost: you have fallen]" { do print("ok   \"3\" (not #Usable) refused to nobody; \"4\" refused to its dead owner") } else { do print("FAIL refused [\(refused)]") bad += 1 }
+                if offers == 6 { do print("ok   @Offered at the start and after each of 5 lines, the empty one too") } else { do print("FAIL \(offers) offers") bad += 1 }
+                if last == "A) Attack   2) Potion (1)   3) Door   4) Haunt" and lastCount == 4 { do print("ok   last menu: one potion left, the door opened") } else { do print("FAIL last menu [\(last)] \(lastCount)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
