@@ -830,6 +830,66 @@
       ],
       "differsFrom": "Vein.Desktop's $Choice/Dropdown/Radios and #Menu/#MenuItem are WINDOW widgets (a picked index on a widget); Menu is a console: a typed word picks an identity and says the registry's @Used on it. vss.Remedy and the compositions HEAR @Used; nothing in stdlib/, vein-registry/, samples/ or vss/ SAYS it from input. Its shape is $Option, not $Choice, because Vein.Desktop's $Choice would unify with it by bare name (RULES 15b).",
       "reason": "Every console game hand-rolls a numbered menu as an if-chain, and the registry's @Used — the input every use-shard waits for — had no sayer. One copy makes any identity a typed choice (a potion stack, an action, a door), turns lines into @Used/@Refused, shows what is on offer by #Usable, and prints refusals in the player's words, so Remedy and the fight shards become playable from a keyboard."
+    },
+    {
+      "bundle": "vss.Turns",
+      "status": "candidate",
+      "run": "2026-12-06T1239Z",
+      "compositions": [
+        "vss/compositions/turned_slime/turned_slime.vein"
+      ],
+      "tests": [
+        "vss/candidates/game/Turns/tests/turns.vein",
+        "vss/candidates/game/Turns/tests/tunes.vein"
+      ],
+      "shard": "*vss.Turns.Turn.!Attacks",
+      "uses": [
+        "@Used (registry; said by *vss.Menu.Typed.!Menu)",
+        "@Refused (registry)",
+        "$Team (registry)",
+        "$Health (registry)",
+        "#Dead (registry, as set by vss.Mortality)",
+        "@Strike (vss.Wounds)",
+        "$Owner (registry, via Menu)"
+      ],
+      "settings": [
+        "scale: float = 1.0 — multiplies every blow an $Attack deals",
+        "nobody: string = \"nobody to strike\" — @Refused why when no living foe is left"
+      ],
+      "differsFrom": "vss.Melee also says @Strike at the first living $Health of another $Team side, but on its own TIMER, for every $Fighter; Attacks strikes once per @Used of an ACTION identity ($Attack), so the hand (a typed key through Menu, a click) decides when. typed_slime wrote this as its own Rules shard.",
+      "reason": "samples/MyVeinTest's attack() and samples/RpgDemoCopyPaste's Combat hand-roll the blow on the player's action; vss/compositions/typed_slime hand-rolled @Used → @Strike in its Rules shard and unmarked #Usable when the slime died. Declares only $Attack."
+    },
+    {
+      "bundle": "vss.Turns",
+      "status": "candidate",
+      "run": "2026-12-06T1239Z",
+      "compositions": [
+        "vss/compositions/turned_slime/turned_slime.vein"
+      ],
+      "tests": [
+        "vss/candidates/game/Turns/tests/turns.vein",
+        "vss/candidates/game/Turns/tests/tunes.vein"
+      ],
+      "shard": "*vss.Turns.Turn.!Retort",
+      "uses": [
+        "@Used (registry)",
+        "@Refused (registry; said by vss.Remedy, vss.Menu, Attacks)",
+        "#Player (registry)",
+        "$Team (registry)",
+        "$Health (registry)",
+        "#Dead (registry)",
+        "$Fighter.power (vss.Melee)",
+        "@Strike (vss.Wounds)",
+        "settled"
+      ],
+      "settings": [
+        "players: bool = true — only a #Player's use is a turn",
+        "refused: bool = false — whether a @Refused use still costs the turn",
+        "scale: float = 1.0 — multiplies every answering blow",
+        "most: int = 0 — how many foes answer one turn (0: all)"
+      ],
+      "differsFrom": "vss.Melee strikes every `every` seconds whatever anyone does; Retort strikes once per TURN (a @Used by a #Player), after the turn's own blow landed, so a foe that blow killed never answers, and a refused use (an empty bag) costs nothing. It reuses Melee's $Fighter.power, not its timer. Nothing else in stdlib/, vein-registry/, samples/ or vss/ answers a turn.",
+      "reason": "samples/MyVeinTest calls slimeBites() after attack, potion and a failed escape (not after an invalid key or an empty bag); samples/RpgDemoCopyPaste's Resolve has every living foe strike the hero back in settled; typed_slime could only make the slime bite on Melee's timer. Declares only the shared mark #Turned (a turn is a state, D30)."
     }
   ],
   "gates": {

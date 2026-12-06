@@ -1,0 +1,118 @@
+// vss/compositions/turned_slime — samples/MyVeinTest's VEIN QUEST as it really plays: turn by turn. Nothing is
+// written but the road (who stands on it) and the hand and the checks a test needs.
+//
+//   veinc run vss/compositions/turned_slime/turned_slime.vein --ticks 420
+//
+// MyVeinTest's `attack()` swings and then calls `slimeBites()`; its potion and its failed escape call `slimeBites()`
+// too, while "Pick 1, 2, 3 or 4." and the empty bag cost no turn. vss/compositions/typed_slime got as far as typed
+// lines, but its own Rules shard had to turn Attack's @Used into a @Strike and take Attack off the menu when the slime
+// died, and its slime bit on vss.Melee's timer, every second, whatever the hero did. Here:
+//   - the NEW candidate Turns, copied twice: Moves (Attacks) makes the hero's @Used on the Attack a @Strike at the
+//     slime, and once the slime is gone refuses in the game's words; Answer (Retort) has the slime bite back once per
+//     turn the hero takes, after the blow lands (a slime the blow killed does not bite), and not for a refused use;
+//   - the earlier candidates Menu (typed keys → @Used, prints every @Refused), Remedy (the potion), Wounds, Mortality
+//     and Bounty (the 15 gold).
+// The Keyboard shard stands in for a person (a check runs with no stdin): it emits the lines a player would type.
+
+bundle TurnedSlime by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Menu"
+    need "vss.Remedy"
+    need "vss.Turns"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+
+    mark #Hero
+    mark #Slime
+
+    shard Choices from *vss.Menu.Typed.!Menu { tune title = "What now?"  tune unknown = "Which one?" }
+    shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 12.0  tune noneLeft = "Your bag is empty!" }
+    shard Moves from *vss.Turns.Turn.!Attacks
+    shard Answer from *vss.Turns.Turn.!Retort
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Loot from *vss.Bounty.Reward.!Bounty
+
+    shard Road {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Purse to hero { coins: 0 }
+            mark hero #Player #Hero
+            let sword = spawn()
+            attach $Option to sword { key: "1" }
+            attach $Name to sword { text: "Attack" }
+            attach $Attack to sword { power: 8.0 }
+            do ownedBy(sword, hero)
+            mark sword #Usable
+            let bag = spawn()
+            attach $Option to bag { key: "2" }
+            attach $Name to bag { text: "Potion" }
+            attach $Item to bag { kind: "potion", qty: 1 }
+            do ownedBy(bag, hero)
+            mark bag #Usable #Carried
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 20.0, max: 20.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0 }
+            attach $Bounty to slime { coins: 15 }
+            mark slime #Enemy #Slime
+        }
+    }
+
+    // A person at the keyboard, one line every half second (60 frames a second).
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 100 { emit *Vein.Console.Io.@Input { text: "run" } }
+            if t.frame == 130 { emit *Vein.Console.Io.@Input { text: "2" } }
+            if t.frame == 160 { emit *Vein.Console.Io.@Input { text: "2" } }
+            if t.frame == 190 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 220 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 250 { emit *Vein.Console.Io.@Input { text: "1" } }
+        }
+    }
+
+    shard Story {
+        var killer = ""
+        var whys = ""
+        var bites = 0
+        var lastBite = 0.0
+
+        hear @Died as d {
+            if (d.who carries #Slime) and (d.killer carries #Hero) { killer = "hero" }
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+        hear @Strike settled as s {
+            if (s.attacker carries #Slime) {
+                bites += 1
+                lastBite = s.amount
+            }
+        }
+
+        each tick as t {
+            if t.frame == 360 {
+                var bad = 0
+                if killer == "hero" { do print("ok   Turns.Attacks: three typed 1s of 8 killed the 20 hp slime, the hero its killer") } else { do print("FAIL the slime lives (killer [\(killer)])") bad += 1 }
+                // Turns taken: attack, potion, attack, attack (the kill). "run", the empty bag and the last "1" are refused.
+                if bites == 3 { do print("ok   Turns.Retort: the slime bit once per turn (3), not for the killing blow or a refused line") } else { do print("FAIL \(bites) bites") bad += 1 }
+                if lastBite == 5.0 { do print("ok   Answer.scale from vein.settings: a 4 power slime bites for 5") } else { do print("FAIL a bite of \(lastBite)") bad += 1 }
+                if whys == "[Pick 1 or 2.][Your bag is empty!][The road is clear.]" { do print("ok   Choices.unknown and Moves.nobody from vein.settings; Remedy refused the empty bag") } else { do print("FAIL refusals [\(whys)]") bad += 1 }
+                // 30 - 5 (turn 1) + 5 (potion, capped at max) - 5 - 5 (turns 2 and 3) = 20.
+                target $Health #Hero as h {
+                    if h.Health.hp == 20.0 { do print("ok   the hero stands on \(h.Health.hp) hp") } else { do print("FAIL hero hp \(h.Health.hp)") bad += 1 }
+                }
+                target $Purse #Hero as p {
+                    if p.Purse.coins == 15 { do print("ok   Bounty: the slime's 15 gold went to the hero") } else { do print("FAIL hero holds \(p.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

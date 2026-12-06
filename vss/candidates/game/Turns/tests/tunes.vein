@@ -1,0 +1,105 @@
+// Turns with every setting changed at the copy: Attacks scale 2.0 and its own `nobody` words; Retort players = false
+//   veinc run vss/candidates/game/Turns/tests/tunes.vein --ticks 60
+// (an ally bot's use is answered too), refused = true (a refused use still costs the turn), scale 0.5, most = 1 (only
+// the first foe answers).
+bundle TurnsTunes by vsstest {
+    need "vss.Turns"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Slime
+    mark #Goblin
+    mark #Sword
+    mark #Helper
+    mark #Idle
+    mark #Stick
+
+    shard Moves from *vss.Turns.Turn.!Attacks { tune scale = 2.0  tune nobody = "Nothing to fight." }
+    shard Answer from *vss.Turns.Turn.!Retort { tune players = false  tune refused = true  tune scale = 0.5  tune most = 1 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Player #Hero
+            let sword = spawn()
+            attach $Attack to sword { power: 5.0 }
+            do ownedBy(sword, hero)
+            mark sword #Sword
+            let slime = spawn()
+            attach $Health to slime { hp: 100.0, max: 100.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0 }
+            mark slime #Slime
+            let goblin = spawn()
+            attach $Health to goblin { hp: 100.0, max: 100.0 }
+            attach $Team to goblin { side: 2 }
+            attach $Fighter to goblin { power: 2.0 }
+            mark goblin #Goblin
+            let helper = spawn()
+            attach $Health to helper { hp: 50.0, max: 50.0 }
+            attach $Team to helper { side: 1 }
+            mark helper #Helper
+            let idle = spawn()
+            attach $Health to idle { hp: 50.0, max: 50.0 }
+            attach $Team to idle { side: 0 }
+            mark idle #Idle
+            let stick = spawn()
+            attach $Attack to stick { power: 1.0 }
+            mark stick #Stick
+        }
+    }
+
+    shard Hand {
+        each tick as t {
+            if t.frame == 5 {
+                target $Attack #Sword as s { target $Health #Hero as h { emit @Used { who: h, what: s } } }
+            }
+            if t.frame == 10 {
+                target $Health #Hero as h { emit @Used { who: h, what: 0 } }
+            }
+            if t.frame == 15 {
+                target $Health #Helper as h { emit @Used { who: h, what: 0 } }
+            }
+            if t.frame == 20 {
+                target $Attack #Stick as s { target $Health #Idle as i { emit @Used { who: i, what: s } } }
+            }
+        }
+        hear @Used as u {
+            if (u.who carries #Hero) and not (u.what carries #Sword) {
+                emit @Refused { who: u.who, what: u.what, why: "empty bag" }
+            }
+        }
+    }
+
+    shard Check {
+        var byGoblin = 0
+        var whys = ""
+        hear @Strike settled as s { if (s.attacker carries #Goblin) { byGoblin += 1 } }
+        hear @Refused as r { whys += "[\(r.why)]" }
+
+        each tick as t {
+            if t.frame == 40 {
+                var bad = 0
+                target $Health #Slime as x {
+                    if x.Health.hp == 90.0 { do print("ok   Attacks scale 2.0: a 5 power sword took 10 off the slime") } else { do print("FAIL slime hp \(x.Health.hp)") bad += 1 }
+                }
+                // Two hero turns (the refused one counts: refused = true), each answered by the slime alone at 4 x 0.5.
+                target $Health #Hero as h {
+                    if h.Health.hp == 26.0 { do print("ok   Retort refused/scale/most: two turns, each one blow of 2 (hero on \(h.Health.hp))") } else { do print("FAIL hero hp \(h.Health.hp)") bad += 1 }
+                }
+                if byGoblin == 0 { do print("ok   most = 1: the goblin never answered") } else { do print("FAIL the goblin answered \(byGoblin) times") bad += 1 }
+                target $Health #Helper as h {
+                    if h.Health.hp == 48.0 { do print("ok   players = false: the ally bot's use was answered") } else { do print("FAIL helper hp \(h.Health.hp)") bad += 1 }
+                }
+                if whys == "[empty bag][Nothing to fight.]" { do print("ok   Attacks.nobody from the copy") } else { do print("FAIL refusals \(whys)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

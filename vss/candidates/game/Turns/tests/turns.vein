@@ -1,0 +1,119 @@
+// Turns at its defaults: an $Attack's @Used strikes the first living foe; each #Player turn is answered by every living
+//   veinc run vss/candidates/game/Turns/tests/turns.vein --ticks 60
+// $Fighter of another side, after the blow lands (a foe it killed does not answer); a refused use, a bot's use and a
+// side-0 bystander are not answered; an $Attack with no foe is @Refused.
+bundle TurnsDefaults by vsstest {
+    need "vss.Turns"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Slime
+    mark #Goblin
+    mark #Sword
+    mark #Helper
+    mark #Idle
+    mark #Stick
+
+    shard Moves from *vss.Turns.Turn.!Attacks
+    shard Answer from *vss.Turns.Turn.!Retort
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Player #Hero
+            let sword = spawn()
+            attach $Attack to sword { power: 8.0 }
+            do ownedBy(sword, hero)
+            mark sword #Sword
+            let slime = spawn()
+            attach $Health to slime { hp: 10.0, max: 10.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0 }
+            mark slime #Slime
+            let goblin = spawn()
+            attach $Health to goblin { hp: 100.0, max: 100.0 }
+            attach $Team to goblin { side: 2 }
+            attach $Fighter to goblin { power: 3.0 }
+            mark goblin #Goblin
+            // An ally that is not a #Player, and a bystander of side 0 who fights nobody.
+            let helper = spawn()
+            attach $Health to helper { hp: 50.0, max: 50.0 }
+            attach $Team to helper { side: 1 }
+            mark helper #Helper
+            let idle = spawn()
+            attach $Health to idle { hp: 50.0, max: 50.0 }
+            attach $Team to idle { side: 0 }
+            attach $Fighter to idle { power: 9.0 }
+            mark idle #Idle
+            let stick = spawn()
+            attach $Attack to stick { power: 1.0 }
+            mark stick #Stick
+        }
+    }
+
+    // The hand: what a player (or a menu) would say.
+    shard Hand {
+        each tick as t {
+            if t.frame == 5 or t.frame == 10 {
+                target $Attack #Sword as s { target $Health #Hero as h { emit @Used { who: h, what: s } } }
+            }
+            if t.frame == 15 {
+                target $Health #Hero as h { emit @Used { who: h, what: 0 } }
+            }
+            if t.frame == 20 {
+                target $Health #Helper as h { emit @Used { who: h, what: 0 } }
+            }
+            if t.frame == 25 {
+                target $Attack #Stick as s { target $Health #Idle as i { emit @Used { who: i, what: s } } }
+            }
+        }
+        // The hero's use at frame 15 is refused by the game (an empty bag, say): no turn is spent.
+        hear @Used as u {
+            if (u.who carries #Hero) and not (u.what carries #Sword) {
+                emit @Refused { who: u.who, what: u.what, why: "empty bag" }
+            }
+        }
+    }
+
+    shard Check {
+        var killer = ""
+        var answersOnHero = 0
+        var onHelper = 0
+        var byIdle = 0
+        var whys = ""
+        hear @Died as d { if (d.who carries #Slime) and (d.killer carries #Hero) { killer = "hero" } }
+        hear @Strike settled as s {
+            if (s.victim carries #Hero) { answersOnHero += 1 }
+            if (s.victim carries #Helper) { onHelper += 1 }
+            if (s.attacker carries #Idle) or (s.victim carries #Idle) { byIdle += 1 }
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+
+        each tick as t {
+            if t.frame == 40 {
+                var bad = 0
+                if killer == "hero" { do print("ok   Attacks: two sword blows of 8 killed the 10 hp slime, the hero its killer") } else { do print("FAIL slime killer [\(killer)]") bad += 1 }
+                // turn 1: slime 4 + goblin 3; turn 2: the slime is dead, goblin 3. The refused turn costs nothing.
+                target $Health #Hero as h {
+                    if h.Health.hp == 20.0 { do print("ok   Retort: both foes answered turn 1, only the goblin turn 2, none the refused use (hero on \(h.Health.hp))") } else { do print("FAIL hero hp \(h.Health.hp)") bad += 1 }
+                }
+                if answersOnHero == 3 { do print("ok   three answering blows in all") } else { do print("FAIL \(answersOnHero) blows on the hero") bad += 1 }
+                if onHelper == 0 { do print("ok   a non-#Player's use is not answered (players = true)") } else { do print("FAIL helper struck \(onHelper)") bad += 1 }
+                if byIdle == 0 { do print("ok   side 0 neither answers nor is struck") } else { do print("FAIL side-0 strikes \(byIdle)") bad += 1 }
+                if whys == "[empty bag][nobody to strike]" { do print("ok   an $Attack with no foe is @Refused: nobody to strike") } else { do print("FAIL refusals \(whys)") bad += 1 }
+                target $Health #Goblin as g {
+                    if g.Health.hp == 100.0 { do print("ok   the first living foe is the victim: the goblin was never struck") } else { do print("FAIL goblin hp \(g.Health.hp)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

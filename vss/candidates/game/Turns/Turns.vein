@@ -1,0 +1,105 @@
+// vss/candidates/game/Turns/Turns.vein — CANDIDATE (VSS shard factory, 2026-12-06).
+//
+//   shard Moves from *vss.Turns.Turn.!Attacks { tune nobody = "Nothing to fight." }
+//   shard Answer from *vss.Turns.Turn.!Retort { tune scale = 1.0 }
+//   attach $Attack to sword { power: 8.0 }   do ownedBy(sword, hero)      (the hero's @Used on it is a blow)
+//   attach $Fighter to slime { power: 4.0 }  attach $Team to slime { side: 2 }   (it answers each of the hero's turns)
+//
+// A turn-based fight is written by hand in every program that has one: samples/MyVeinTest's `attack()` rolls a blow
+// at the slime and then calls `slimeBites()`, and its potion and its failed escape call `slimeBites()` too — the foe
+// answers every turn the hero takes, and a "Pick 1, 2, 3 or 4." or an empty bag costs no turn.
+// samples/RpgDemoCopyPaste's Combat strikes the first living foe, then its Resolve has every living foe strike the
+// hero back in `settled`. vss/compositions/typed_slime, which assembled MyVeinTest from candidates, still had to write
+// that Attack's @Used is a @Strike at the slime (its Rules shard), and made the slime bite on Melee's TIMER, every
+// second, whatever the hero did: no shard answers a turn.
+//
+// The ideas: an action is an identity (an Attack wears $Attack and its $Owner is who swings) and using it is the
+// registry's @Used, said by any input (a typed key through vss.Menu, a click, a test). The victim is chosen as
+// vss.Melee chooses: the first living $Health of another $Team side. A turn is a MARK on who took it (#Turned, D30:
+// work in a state, never an order of events); a use that was @Refused is no turn; the foes answer in `settled`, after
+// the blow landed, so a foe the blow killed does not answer. The answering blows are vss.Wounds' @Strike, at the
+// foe's vss.Melee $Fighter power.
+
+bundle Turns by vss {
+    // @Strike is Wounds' shared event; $Fighter is Melee's shared shape (power: how hard it strikes). A copier needs
+    // both bundles too (vss/COMPILER-LIMITS L1).
+    need "vss.Wounds"
+    need "vss.Melee"
+
+    publicator Turn {
+        shared("An action that strikes: its user's @Used on it is a @Strike of `power` at the first living foe.")
+        shape $Attack { power: float = 1.0 }
+
+        shared("Took a turn: the foes of its $Team answer it in the next settled. Given by a copied Retort.")
+        mark #Turned
+
+        shared("Copy it: @Used of an $Attack is a @Strike at the first living $Health of another $Team side than the user's.")
+        shard Attacks {
+            tune("Multiplies every blow an $Attack deals: 0.5 halves them, 2.0 doubles them.")
+            var scale: float = 1.0
+            tune("What the player reads when there is no living foe to strike (@Refused why); nothing is struck.")
+            var nobody: string = "nobody to strike"
+
+            // A body with no $Team is side 0, nobody's: it has no foes.
+            fn sideOf(e: Entity) return int {
+                target $Team on e as t { return t.Team.side }
+                return 0
+            }
+
+            hear @Used as u {
+                target $Attack on u.what as a {
+                    let mine = sideOf(u.who)
+                    var hit = false
+                    if not (mine == 0) and not (u.who carries #Dead) {
+                        target $Health $Team not #Dead as v {
+                            if not hit and v.Health.hp > 0.0 and not (v.Team.side == 0) and not (v.Team.side == mine) {
+                                emit @Strike { victim: v, attacker: u.who, amount: a.Attack.power * scale }
+                                hit = true
+                            }
+                        }
+                    }
+                    if not hit { emit @Refused { who: u.who, what: u.what, why: nobody } }
+                }
+            }
+        }
+
+        // The turn is a mark given on @Used and taken back on that user's @Refused (both commit before the next
+        // settled). In settled every living $Fighter of another side strikes the one who took it, once.
+        shared("Copy it: each @Used by a #Player is a turn; every living $Fighter of another $Team side strikes back, once.")
+        shard Retort {
+            tune("Whether only a #Player's use is a turn; false: any body with a $Team side is answered.")
+            var players: bool = true
+            tune("Whether a use that was @Refused (an empty bag, nobody to strike) still costs the turn.")
+            var refused: bool = false
+            tune("Multiplies every answering blow: 0.5 halves them, 2.0 doubles them.")
+            var scale: float = 1.0
+            tune("How many foes answer one turn, in spawn order; 0 is all of them.")
+            var most: int = 0
+
+            hear @Used as u {
+                if (u.who carries $Team) and (u.who carries #Player or not players) {
+                    mark u.who #Turned
+                }
+            }
+
+            hear @Refused as r {
+                if not refused and not (r.who == 0) { unmark r.who #Turned }
+            }
+
+            settled {
+                target $Health $Team #Turned as p {
+                    unmark p #Turned
+                    if not (p carries #Dead) and p.Health.hp > 0.0 and not (p.Team.side == 0) {
+                        var n = 0
+                        target $Fighter $Health $Team not #Dead as f {
+                            if (most == 0 or n < most) and f.Health.hp > 0.0 and not (f.Team.side == 0) and not (f.Team.side == p.Team.side) {
+                                emit @Strike { victim: p, attacker: f, amount: f.Fighter.power * scale }
+                                n += 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

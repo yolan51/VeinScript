@@ -1,0 +1,11 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.TurnedSlime]
+# The NEW candidate Turns, at its Answer (Retort) copy: every answering bite x1.25, so the 4 power slime bites for 5
+# as MyVeinTest's slime does at most (the copy says 1.0).
+Answer.scale = 1.25
+# The NEW candidate Turns, at its Moves (Attacks) copy: what a "1" says once the slime is gone (the copy says
+# "nobody to strike").
+Moves.nobody = "The road is clear."
+# The earlier candidate Menu, at its Choices copy: a line that names no choice, in MyVeinTest's words (the copy says
+# "Which one?").
+Choices.unknown = "Pick 1 or 2."
