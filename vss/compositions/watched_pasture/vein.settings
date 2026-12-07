@@ -1,0 +1,7 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.WatchedPasture]
+# The NEW candidate Watch: the dog sees 6.0 (the copy says 2.0), so the alarm goes while the wolf is still on its
+# way, not when it is already at the flock.
+Lookout.range = 6.0
+# An earlier candidate, Pursue: every pursuer halts 1.0 short of its quarry (the default 0.0 walks right onto it).
+Chase.stop = 1.0

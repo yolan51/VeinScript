@@ -1061,6 +1061,45 @@
       ],
       "differsFrom": "vss.Ending ends a GAME (an $Ending, @Ended, later lines answered) and vss.Flight leaves a FIGHT; neither ends the PROGRAM, and nothing in vss/ emits @Quit outside a test. Leave is the program's way out as a choice: a role (#Exit) on a usable thing, so any @Used sayer quits with no rule of the game's own. Stdlib Vein.Console's quit(code) is the SF a hand-written handler calls; Leave is the handler.",
       "reason": "Every vss.Menu composition (typed_slime, fled_slime…) runs until its ticks or input run out, and offering \"Quit\" needed a shards/ fragment. Two samples (RPGConsole, console_tool) hand-roll the quit; with Leave, farewell_menu assembles RPGConsole's Inventory + Quit menu from copies alone."
+    },
+    {
+      "bundle": "vss.Watch",
+      "shard": "*vss.Watch.Lookout.!Watch",
+      "path": "vss/candidates/game/Watch/Watch.vein",
+      "status": "candidate",
+      "run": "2026-12-07T1833Z",
+      "uses": [
+        "$Team (registry: who watches whom, the side rule Melee and Pursue use; side 0 neither watches nor is seen)",
+        "$Position (registry) and D35's grid (`target … on near(b, range)`, never a scan)",
+        "#Dead (registry: dead watchers do not watch, the dead are not watched)",
+        "*Vein.Graphics.Looks.#Hidden (stdlib, shared: a hidden body is not seen — samples/near.vein's `not #Hidden`)",
+        "$Name (registry: only for the optional echo line)",
+        "vss.Pursue (a #Pursuer given on @Spotted: a guard that waits for the alarm — watched_pasture)",
+        "vss.Seek (walks the pursuer the alarm sent)"
+      ],
+      "declares": [
+        "#Watcher (shared: the role of a body that keeps watch)",
+        "#Seen (shared: the state of a body in some watcher's sight, given and taken by Watch)",
+        "@Spotted { who: Entity, what: Entity } (shared: said once when a body comes into sight)",
+        "@Unseen { what: Entity } (shared: said once when it is out of every watcher's sight)"
+      ],
+      "settings": [
+        "range: float = 8.0 — how near a body must be to a watcher to be seen",
+        "slack: float = 0.0 — how far past range a #Seen body must go to be let go (hysteresis)",
+        "echo: bool = false — also print \"<watcher> spots <body>\" (needs $Name)"
+      ],
+      "compositions": [
+        "vss/compositions/watched_pasture/watched_pasture.vein"
+      ],
+      "tests": [
+        "vss/candidates/game/Watch/tests/spots_once.vein",
+        "vss/candidates/game/Watch/tests/range_slack.vein"
+      ],
+      "handRolledIn": [
+        "samples/near.vein (Watch: every #Guard, in settled, asks near(g, 8.0) for $Wanted not #Hidden and emits @Spotted — again every frame while they stay, so its own hear @Spotted prints once a frame)"
+      ],
+      "differsFrom": "vss.Pursue's `sight` picks a quarry to walk to and says nothing; vss.Contact says a touch (@Collided within reach), not a sighting, and is for overlap. near.vein's guard says @Spotted every frame (no edge) from its own $Wanted. Watch says it once on entry and @Unseen once on exit, and keeps the state as a mark (#Seen) other shards can query. `veinc vocab spot sight seen watch`: no registry word.",
+      "reason": "Nothing in stdlib/, the registry or vss/ says 'a foe came into sight', so a body that should react to one (an alarm, a chase that waits, a gate) has nothing to hear; the one program that wants it (near.vein) re-says it every frame. With Watch, watched_pasture's shepherd waits for the dog's alarm with one rule of game code."
     }
   ],
   "gates": {
@@ -1081,6 +1120,7 @@
     "2026-12-06T1837Z": "check/run/integration: all pass (vss/check-all.sh: 23 candidate bundle files, 50 tests, 19 compositions). glanced_slime negatives: without Gauges.purse 3 FAIL, without Gauges.fallen 1 FAIL, without Choices.unknown 1 FAIL (exit 1 each). Status tests: shows.vein without the copy 3 FAIL; tunes.vein without its tunes 8 FAIL (6 tripwire lines + 2 checks). veinc emit glanced_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-07T0035Z": "check/run: bash vss/check-all.sh ALL PASS (97 checks, 73 runs: 24 candidate bundle files, 53 tests, 20 compositions). Ending tests: ends.vein without the Won copy 3 FAIL; tunes.vein without its tunes 2 FAIL; leaves.vein with leave = false trips its FAIL line; exitCode = 3 exits 3. ended_slime: without Won.words 1 FAIL, without Won.after 1 FAIL, without Gauges.purse 1 FAIL, without vein.marks 4 FAIL. veinc emit ended_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-07T0637Z": "vss/check-all.sh: ALL PASS (102 checks, 77 runs: 25 candidate bundle files, 56 tests, 21 compositions). Flight negatives: flees with odds 0.0 → 5 FAIL; cornered with odds 1.0 → 4 FAIL; stays with ends = true → 2 FAIL. fled_slime: without Run.words 1 FAIL, without Choices.unknown 1 FAIL, without vein.marks 1 FAIL (Moves answers a line after the end). veinc emit fled_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
-    "2026-12-07T1237Z": "check/run/integration: all pass (vss/check-all.sh: 106 checks, 80 runs; 26 candidate bundle files, 58 tests, 22 compositions). Leave negatives: leaves without #Exit on the door FAILs (watchdog); leaves with pause = false FAILs (Play counted 7); tunes with words = \"Bye.\" FAILs; tunes without its own quit exits 7 (code reaches @Quit). farewell_menu negatives: without Door.words, without Choices.unknown, without vein.marks: 1 FAIL each. veinc emit farewell_menu: no notes."
+    "2026-12-07T1237Z": "check/run/integration: all pass (vss/check-all.sh: 106 checks, 80 runs; 26 candidate bundle files, 58 tests, 22 compositions). Leave negatives: leaves without #Exit on the door FAILs (watchdog); leaves with pause = false FAILs (Play counted 7); tunes with words = \"Bye.\" FAILs; tunes without its own quit exits 7 (code reaches @Quit). farewell_menu negatives: without Door.words, without Choices.unknown, without vein.marks: 1 FAIL each. veinc emit farewell_menu: no notes.",
+    "2026-12-07T1833Z": "check/run/integration: all pass (vss/check-all.sh, 110 checks, 83 runs). Watch: 5 shard mutations each FAIL a test. watched_pasture negatives: Lookout.range, Chase.stop and the alarm rule each removed in turn give a FAIL. veinc emit: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name. New limit L3 (qualified mark in a template, VS0218 in a mark-declaring copier)."
   }
 }

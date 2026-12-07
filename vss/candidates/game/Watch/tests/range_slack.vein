@@ -1,0 +1,88 @@
+// Watch tuned at the copy (range 3, slack 2): a wolf is seen only within 3, and once seen is let go only past 5. Two
+// watchers of side 1 (a dog spawned first, a hound second) stand together: @Spotted names the FIRST in spawn order, and
+// is said once for the two of them. Later the wolf walks back in and both watchers fall (#Dead): it is @Unseen at once,
+// though it stands within range, and never spotted again.
+//   veinc run vss/candidates/game/Watch/tests/range_slack.vein --ticks 60
+bundle RangeSlack by vsstest {
+    need "vss.Watch"
+    need "Vein.Console"
+    need "Vein.Graphics"   // COMPILER-LIMITS L3: the template's *Vein.Graphics.Looks.#Hidden is VS0218 in a copier that declares marks
+
+    mark #Walker
+    mark #Dog
+
+    shard Lookout from *vss.Watch.Lookout.!Watch { tune range = 3.0  tune slack = 2.0 }
+
+    shard Seed {
+        run once {
+            let dog = spawn()
+            attach $Name to dog { text: "dog" }
+            attach $Position to dog { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Team to dog { side: 1 }
+            mark dog #Watcher #Dog
+            let hound = spawn()
+            attach $Name to hound { text: "hound" }
+            attach $Position to hound { x: 0.0, y: 0.0, z: 0.5 }
+            attach $Team to hound { side: 1 }
+            mark hound #Watcher #Dog
+            let wolf = spawn()
+            attach $Name to wolf { text: "wolf" }
+            attach $Position to wolf { x: 10.0, y: 0.0, z: 0.0 }
+            attach $Team to wolf { side: 2 }
+            mark wolf #Walker
+        }
+    }
+
+    // The wolf: in from x = 10 to x = 1 (frame 9), out to x = 10 (frame 18), in again to x = 1 (frame 27), and stays.
+    shard Walk {
+        each tick as t {
+            target $Position #Walker as w {
+                if t.frame <= 9 {
+                    w.Position.x = 10.0 - t.frame
+                } else if t.frame <= 18 {
+                    w.Position.x = 1.0 + (t.frame - 9)
+                } else if t.frame <= 27 {
+                    w.Position.x = 10.0 - (t.frame - 18)
+                }
+            }
+            // Both watchers fall at frame 30, with the wolf at x = 1.
+            if t.frame == 30 {
+                target $Name #Dog as d { mark d #Dead }
+            }
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var spotted = 0
+        var firstAt = 0
+        var secondAt = 0
+        var unseen = 0
+        var unseenAt = 0
+        var lastUnseenAt = 0
+        var bad = 0
+        each tick as t { frame = t.frame }
+        hear @Spotted as s {
+            spotted += 1
+            if spotted == 1 { firstAt = frame } else { secondAt = frame }
+            target $Name on s.who as d {
+                if not (d.Name.text == "dog") { do print("FAIL @Spotted named " + d.Name.text + ", not the first watcher") bad += 1 }
+            }
+        }
+        hear @Unseen as u {
+            unseen += 1
+            if unseen == 1 { unseenAt = frame } else { lastUnseenAt = frame }
+        }
+        each tick as t {
+            if t.frame == 45 {
+                // In within 3: x = 3 at frame 7. Let go past 5: x = 6 at frame 14. In again: x = 3 at frame 25.
+                if firstAt >= 7 and firstAt <= 8 { do print("ok   seen only within the tuned range (frame \(firstAt))") } else { do print("FAIL first sighting at frame \(firstAt)") bad += 1 }
+                if unseenAt >= 14 and unseenAt <= 15 { do print("ok   let go only past range + slack (frame \(unseenAt))") } else { do print("FAIL first @Unseen at frame \(unseenAt)") bad += 1 }
+                if spotted == 2 and secondAt >= 25 and secondAt <= 26 { do print("ok   two watchers, one @Spotted each time it came (\(spotted))") } else { do print("FAIL spotted \(spotted) times, second at frame \(secondAt)") bad += 1 }
+                if unseen == 2 and lastUnseenAt >= 30 and lastUnseenAt <= 32 { do print("ok   the watchers fell: @Unseen within range (frame \(lastUnseenAt))") } else { do print("FAIL unseen \(unseen) times, last at frame \(lastUnseenAt)") bad += 1 }
+                target $Name #Seen as s { do print("FAIL " + s.Name.text + " still #Seen with no watcher alive") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

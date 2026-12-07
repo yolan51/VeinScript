@@ -1,0 +1,106 @@
+// Watch (defaults: range 8, slack 0, echo off): a wolf of another side walks into a dog's sight and out again. @Spotted
+// is said ONCE when it comes (naming the dog), @Unseen once when it goes, #Seen is worn only between. A sheep of the
+// dog's own side, a side-0 stray, a #Hidden wolf and a #Dead wolf all stand within range the whole time and are never
+// seen. Tripwire: the dog is named "FAIL dog", so if `echo` were on by default the line it printed would fail the run.
+//   veinc run vss/candidates/game/Watch/tests/spots_once.vein --ticks 60
+bundle SpotsOnce by vsstest {
+    need "vss.Watch"
+    need "Vein.Console"
+    need "Vein.Graphics"
+
+    mark #Walker
+
+    shard Lookout from *vss.Watch.Lookout.!Watch
+
+    shard Seed {
+        run once {
+            let dog = spawn()
+            attach $Name to dog { text: "FAIL dog" }
+            attach $Position to dog { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Team to dog { side: 1 }
+            mark dog #Watcher
+            let wolf = spawn()
+            attach $Name to wolf { text: "wolf" }
+            attach $Position to wolf { x: 12.0, y: 0.0, z: 0.0 }
+            attach $Team to wolf { side: 2 }
+            mark wolf #Walker
+            let sheep = spawn()
+            attach $Name to sheep { text: "sheep" }
+            attach $Position to sheep { x: 1.0, y: 0.0, z: 0.0 }
+            attach $Team to sheep { side: 1 }
+            let stray = spawn()
+            attach $Name to stray { text: "stray" }
+            attach $Position to stray { x: 2.0, y: 0.0, z: 0.0 }
+            attach $Team to stray { side: 0 }
+            let lurker = spawn()
+            attach $Name to lurker { text: "lurker" }
+            attach $Position to lurker { x: 3.0, y: 0.0, z: 0.0 }
+            attach $Team to lurker { side: 2 }
+            mark lurker #Hidden
+            let carcass = spawn()
+            attach $Name to carcass { text: "carcass" }
+            attach $Position to carcass { x: 4.0, y: 0.0, z: 0.0 }
+            attach $Team to carcass { side: 2 }
+            mark carcass #Dead
+        }
+    }
+
+    // The wolf: x = 12 - frame up to frame 10 (x = 2), then back out one a frame (x = 9 at frame 17).
+    shard Walk {
+        each tick as t {
+            target $Position #Walker as w {
+                if t.frame <= 10 {
+                    w.Position.x = 12.0 - t.frame
+                } else {
+                    w.Position.x = 2.0 + (t.frame - 10)
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var spotted = 0
+        var spottedAt = 0
+        var unseen = 0
+        var unseenAt = 0
+        var bad = 0
+        var seenFrames = 0
+        each tick as t { frame = t.frame }
+        hear @Spotted as s {
+            spotted += 1
+            spottedAt = frame
+            target $Name on s.what as w {
+                target $Name on s.who as d {
+                    if w.Name.text == "wolf" and d.Name.text == "FAIL dog" {
+                        do print("ok   @Spotted names the dog and the wolf")
+                    } else {
+                        do print("FAIL @Spotted said " + d.Name.text + " saw " + w.Name.text)
+                        bad += 1
+                    }
+                }
+            }
+        }
+        hear @Unseen as u {
+            unseen += 1
+            unseenAt = frame
+            target $Name on u.what as w {
+                if not (w.Name.text == "wolf") { do print("FAIL @Unseen of " + w.Name.text) bad += 1 }
+            }
+        }
+        settled {
+            target $Name #Seen as s {
+                if s.Name.text == "wolf" { seenFrames += 1 } else { do print("FAIL " + s.Name.text + " is #Seen") bad += 1 }
+            }
+        }
+        each tick as t {
+            if t.frame == 30 {
+                // In range (x <= 8) from frame 4 to frame 16; said the frame it is read in settled.
+                if spotted == 1 and spottedAt >= 4 and spottedAt <= 5 { do print("ok   spotted once, at frame \(spottedAt)") } else { do print("FAIL spotted \(spotted) times, last at frame \(spottedAt)") bad += 1 }
+                if unseen == 1 and unseenAt >= 17 and unseenAt <= 18 { do print("ok   unseen once, at frame \(unseenAt)") } else { do print("FAIL unseen \(unseen) times, last at frame \(unseenAt)") bad += 1 }
+                if seenFrames >= 11 and seenFrames <= 14 { do print("ok   #Seen worn only while in range (\(seenFrames) frames)") } else { do print("FAIL #Seen worn \(seenFrames) frames") bad += 1 }
+                if bad == 0 { do print("ok   own side, side 0, #Hidden and #Dead never seen") do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

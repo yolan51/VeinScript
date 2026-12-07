@@ -1,0 +1,86 @@
+// vss/candidates/game/Watch/Watch.vein — CANDIDATE (VSS shard factory, 2026-12-07).
+//
+//   shard Lookout from *vss.Watch.Lookout.!Watch { tune range = 8.0 }
+//   mark dog #Watcher      (with $Position $Team; what it watches for: $Position $Team of another side)
+//   hear @Spotted as s { … s.who saw s.what … }      hear @Unseen as u { … u.what is out of every watcher's sight … }
+//
+// samples/near.vein hand-rolls a guard: in `settled`, every #Guard asks who of the $Wanted (not #Hidden) stands within
+// 8 of it and says `@Spotted { who: g, what: w }` — and says it again every frame for as long as they stand there, so
+// its own `hear @Spotted` prints "the child is near too" once a frame. Nothing in stdlib/, the registry or vss/ says
+// "something came into sight": Pursue (an earlier candidate) has a `sight` too, but it only picks a quarry to walk to
+// and says nothing, and Contact says a touch (@Collided), not a sighting. So a body that should react when a foe comes
+// near (raise an alarm, start a chase, shut a gate) has nothing to hear, and every program would scan for it each frame.
+//
+// The ideas: watching is a ROLE, so it is a mark (#Watcher); "in sight" is a STATE, so it is a mark too (#Seen) on the
+// body seen, given and taken here; @Spotted is said once, when a body comes into sight (and names the first watcher
+// that sees it, in spawn order), @Unseen once, when it is out of every watcher's sight again. Who watches whom is the
+// registry's $Team, as Melee and Pursue choose: another side, never side 0. A watcher's dead do not watch, the dead are
+// not watched, and a *Vein.Graphics.Looks.#Hidden body is not seen (near.vein's `not #Hidden`). Who is near is D35's
+// grid (`on near`), never a scan.
+
+bundle Watch by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27, COMPILER-LIMITS L1), so the template names the
+    // stdlib's #Hidden in full.
+
+    publicator Lookout {
+        shared("A body that keeps watch: a copied Watch says when a body of another $Team side comes within its range.")
+        mark #Watcher
+
+        shared("In sight of at least one #Watcher, for as long as it is: given and taken by a copied Watch.")
+        mark #Seen
+
+        shared("A body of another side came into a watcher's sight: `who` is the first watcher that sees it.")
+        event @Spotted { who: Entity, what: Entity }
+
+        shared("A body that was #Seen is out of every watcher's sight again (it left, hid, or its watchers fell).")
+        event @Unseen { what: Entity }
+
+        // Read in `settled`, where every move of the frame has landed; `near` measures where things stood at the last
+        // commit, so a sighting is said the frame after the step that brought the body in. #Seen lands at the commit,
+        // so the edge is said once: the next frame reads the mark this one gave.
+        shared("Copy it: a body of another side within `range` of a living #Watcher is #Seen; @Spotted when it comes, @Unseen when it goes.")
+        shard Watch {
+            tune("How near a body must be to a watcher to be seen (world units).")
+            var range: float = 8.0
+            tune("How far past `range` a #Seen body must go to be let go (world units): 0.0 lets go at once.")
+            var slack: float = 0.0
+            tune("Whether a body seen by a watcher is also said to the console: \"<watcher> spots <body>\" (needs $Name).")
+            var echo: bool = false
+
+            settled {
+                target $Position $Team not #Dead as b {
+                    // How far a watcher may be: a body already #Seen is held a little longer with `slack`.
+                    var reach = range
+                    if b carries #Seen { reach = range + slack }
+                    var found = false
+                    var seer = b
+                    if not (b.Team.side == 0) and not (b carries *Vein.Graphics.Looks.#Hidden) {
+                        target $Team #Watcher not #Dead on near(b, reach) as w {
+                            if not found and not (w.Team.side == 0) and not (w.Team.side == b.Team.side) {
+                                found = true
+                                seer = w
+                            }
+                        }
+                    }
+                    if found and not (b carries #Seen) {
+                        mark b #Seen
+                        emit @Spotted { who: seer, what: b }
+                        if echo {
+                            target $Name on seer as wn {
+                                target $Name on b as bn { do *Vein.Console.Io.print(wn.Name.text + " spots " + bn.Name.text) }
+                            }
+                        }
+                    } else if not found and b carries #Seen {
+                        unmark b #Seen
+                        emit @Unseen { what: b }
+                    }
+                }
+                // The dead are not watched: one that fell while seen is let go too.
+                target $Team #Seen #Dead as d {
+                    unmark d #Seen
+                    emit @Unseen { what: d }
+                }
+            }
+        }
+    }
+}

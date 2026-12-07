@@ -1,0 +1,121 @@
+// vss/compositions/watched_pasture — a dog keeps watch, and the shepherd runs only when it gives the alarm.
+//
+//   veinc run vss/compositions/watched_pasture/watched_pasture.vein --ticks 400
+//
+// In wolf_field every #Pursuer runs from the first frame: a body could not wait for a foe to come near, because nothing
+// said "a foe came near" — samples/near.vein's guard says it by hand, every frame. Here:
+//   - the NEW candidate Watch makes the dog a #Watcher: when the wolf (another $Team side) comes within its range, the
+//     wolf is #Seen and @Spotted is said once;
+//   - the earlier candidates Pursue and Seek do all the walking: the wolf is a #Pursuer from the start (it goes for the
+//     first sheep of the other side), the shepherd becomes one on the alarm;
+//   - the program's own code is one rule: `hear @Spotted` → the shepherd is a #Pursuer. The pursuit itself (whom, where,
+//     how far short) is Pursue's; the steps are Seek's.
+// vein.settings sets the dog's range (Watch) and how short of a quarry a pursuer halts (Pursue); each is asserted.
+
+bundle WatchedPasture by vsscomp {
+    need "Vein.Console"
+    need "Vein.Graphics"   // COMPILER-LIMITS L3: Watch names *Vein.Graphics.Looks.#Hidden; this bundle declares marks
+    need "vss.Watch"
+    need "vss.Pursue"
+    need "vss.Seek"
+
+    mark #Shepherd
+    mark #Wolf
+    mark #Dog
+
+    shard Lookout from *vss.Watch.Lookout.!Watch { tune range = 2.0 }
+    shard Chase from *vss.Pursue.Hunt.!Pursue
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    shard Pasture {
+        run once {
+            let sheep = spawn()
+            attach $Name to sheep { text: "Dolly" }
+            attach $Position to sheep { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to sheep { hp: 40.0, max: 40.0 }
+            attach $Team to sheep { side: 1 }
+            let dog = spawn()
+            attach $Name to dog { text: "Shep" }
+            attach $Position to dog { x: 6.0, y: 0.0, z: 0.0 }
+            attach $Health to dog { hp: 20.0, max: 20.0 }
+            attach $Team to dog { side: 1 }
+            mark dog #Watcher #Dog
+            let tom = spawn()
+            attach $Name to tom { text: "Tom" }
+            attach $Position to tom { x: -10.0, y: 0.0, z: 4.0 }
+            attach $Motion to tom { x: -10.0, y: 0.0, z: 4.0 }
+            attach $Speed to tom { value: 12.0 }
+            attach $Health to tom { hp: 30.0, max: 30.0 }
+            attach $Team to tom { side: 1 }
+            mark tom #Shepherd
+            let wolf = spawn()
+            attach $Name to wolf { text: "Grey" }
+            attach $Position to wolf { x: 40.0, y: 0.0, z: 0.0 }
+            attach $Motion to wolf { x: 40.0, y: 0.0, z: 0.0 }
+            attach $Speed to wolf { value: 12.0 }
+            attach $Health to wolf { hp: 10.0, max: 10.0 }
+            attach $Team to wolf { side: 2 }
+            mark wolf #Wolf #Pursuer
+        }
+    }
+
+    // The one rule of this program: the alarm sends the shepherd.
+    shard Alarm {
+        hear @Spotted as s {
+            if s.who carries #Dog {
+                target $Name #Shepherd not #Pursuer as t { mark t #Pursuer }
+            }
+        }
+    }
+
+    shard Story {
+        var frame = 0
+        var spotted = 0
+        var spotGap = -1.0
+        var tomBefore = 0.0
+        var tomMovedEarly = false
+        var bad = 0
+
+        each tick as t { frame = t.frame }
+
+        // Until the alarm, the shepherd stands where he was put.
+        settled {
+            if spotted == 0 {
+                target $Position #Shepherd as t {
+                    if not (t.Position.x == -10.0) { tomMovedEarly = true }
+                }
+            }
+        }
+
+        hear @Spotted as s {
+            spotted += 1
+            target $Position on s.who as d {
+                target $Position $Name #Wolf on s.what as w {
+                    let dx = w.Position.x - d.Position.x
+                    let dz = w.Position.z - d.Position.z
+                    spotGap = *Vein.Math.Roots.sqrt(dx * dx + dz * dz)
+                    do print(w.Name.text + " is spotted \(*Vein.Math.Round.roundTo(spotGap, 2)) from the dog (frame \(frame)); Tom runs.")
+                }
+            }
+        }
+
+        each tick as t {
+            if t.frame == 300 {
+                // The wolf walks 0.2 a frame, so it is first read within 6.0 at a gap between 5.8 and 6.0.
+                if spotted == 1 and spotGap > 5.7 and spotGap <= 6.0 { do print("ok   Lookout.range from vein.settings: the alarm at \(*Vein.Math.Round.roundTo(spotGap, 2)) from the dog") } else { do print("FAIL spotted \(spotted) times, at \(spotGap) from the dog: Lookout.range = 6.0 was not taken") bad += 1 }
+                if not tomMovedEarly { do print("ok   Tom stood still until the alarm") } else { do print("FAIL Tom moved before anything was spotted") bad += 1 }
+                target $Position #Wolf as w {
+                    target $Position #Shepherd #Pursuer as tom {
+                        let dx = tom.Position.x - w.Position.x
+                        let dz = tom.Position.z - w.Position.z
+                        let gap = *Vein.Math.Roots.sqrt(dx * dx + dz * dz)
+                        if gap >= 0.95 and gap <= 1.05 { do print("ok   Chase.stop from vein.settings: Tom halted \(*Vein.Math.Round.roundTo(gap, 2)) from the wolf") } else { do print("FAIL Tom stands \(gap) from the wolf: Chase.stop = 1.0 was not taken") bad += 1 }
+                    }
+                    if w carries #Seen { do print("ok   the wolf is still #Seen, by the flock it reached") } else { do print("FAIL the wolf is no longer #Seen") bad += 1 }
+                }
+                target $Position #Shepherd not #Pursuer as t { do print("FAIL the alarm did not send Tom") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

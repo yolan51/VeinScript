@@ -50,6 +50,41 @@ execution view report no conflicts on registry or needed shapes. The Connectome 
 (`ExecutionModel.Analyze(bundle, outside)`, D39); `veinc exec` and the Workbench do not yet: that changes what they
 report, which is the owner's call.
 
+## L3. A template's QUALIFIED mark is VS0218 in a copier that declares marks (2026-12-07)
+
+1-LANGUAGE §17.6 says a qualified mark at a use site "counts as declared, so a bundle that checks its marks (VS0218)
+asks nothing more". That holds in the template's own bundle, not in a copy: a copier that declares any mark of its own
+(so its marks are checked) and does not `need` the mark's bundle gets VS0218 for the template's `*A.B.P.#Mark`, located
+in the TEMPLATE's file. A copier that declares no marks gets `ok`.
+
+```vein
+// Lib/Lib.vein  —  `veinc check` prints: ok
+bundle Lib by vss {
+    publicator P {
+        shared("Copy it.")
+        shard T { each tick { target $Name not *Vein.Graphics.Looks.#Hidden as n { } } }
+    }
+}
+
+// app/app.vein  (app/.veinproj: { "Bundles": [ ".." ] })
+bundle App by vss {
+    need "vss.Lib"
+    mark #Mine
+    shard Mine from *vss.Lib.P.!T
+}
+```
+
+```
+Lib.vein:4:31: warning VS0218: Mark #Hidden is not declared in this bundle. known: #Mine
+0 error(s), 1 warning(s)
+```
+
+Without `mark #Mine` the same app prints `ok`. Found by vss.Watch (`not *Vein.Graphics.Looks.#Hidden`). Workaround used:
+the copier adds `need "Vein.Graphics"` (vss/candidates/game/Watch/tests/range_slack.vein, vss/compositions/watched_pasture).
+Same family as L1 (a copy resolves in its copier), but here the name is already written in full, which §17.6 says is
+enough. It is a warning, and the copy runs correctly (range_slack's #Hidden-free asserts pass either way), but `check`
+no longer prints `ok`.
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must
