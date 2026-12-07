@@ -1,0 +1,7 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.FarewellMenu]
+# The NEW candidate Leave, at its Door copy: RPGConsole's own parting line (the copy says "Bye.").
+Door.words = "Farewell, adventurer!"
+# The earlier candidate Menu, at its Choices copy: a line naming no choice is answered in RPGConsole's words (the copy
+# says "Pick 3 or 4.").
+Choices.unknown = "Invalid choice. Try again."

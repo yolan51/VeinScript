@@ -1,0 +1,61 @@
+// Leave.Leave tuned at the copy: words = "", code = 7. Two exits used in one frame say ONE @Left, carrying "" and 7.
+// The test ends the run itself with code 0 from its @Left hear — queued before the copy's own @Quit { 7 } — so a pass
+// exits 0; run with `tune words = "Bye."` it FAILs.
+//   veinc run vss/candidates/console/Leave/tests/tunes.vein --ticks 40
+// Frame 4 both doors are used. Frame 30 is the watchdog.
+bundle LeaveTunes by vsstest {
+    need "vss.Leave"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Door
+
+    shard Door from *vss.Leave.Exit.!Leave {
+        tune words = ""
+        tune code = 7
+    }
+
+    shard Seed {
+        run once {
+            repeat 2 {
+                let d = spawn()
+                attach $Name to d { text: "Quit" }
+                mark d #Door #Exit #Usable
+            }
+        }
+        each tick as t {
+            if t.frame == 4 {
+                target $Name #Door as d { emit @Used { who: 0, what: d } }
+            }
+        }
+    }
+
+    shard Check {
+        var lefts = 0
+        var words = ""
+        var code = 0
+        hear @Left as l {
+            lefts += 1
+            words = l.words
+            code = l.code
+        }
+        hear @Left settled as l {
+            if lefts == 1 {
+                var bad = 0
+                do print("ok   two exits in one frame: one @Left")
+                if words == "" { do print("ok   tune words = \"\": @Left carries no words") } else { do print("FAIL words [\(words)]") bad += 1 }
+                if code == 7 { do print("ok   tune code = 7 reached @Left") } else { do print("FAIL code \(code)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            } else {
+                do print("FAIL \(lefts) @Left")
+                do quit(1)
+            }
+        }
+        each tick as t {
+            if t.frame == 30 {
+                do print("FAIL still running at frame 30 (\(lefts) @Left)")
+                do quit(1)
+            }
+        }
+    }
+}

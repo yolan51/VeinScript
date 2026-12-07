@@ -1,0 +1,60 @@
+// vss/candidates/console/Leave/Leave.vein — CANDIDATE (VSS shard factory, 2026-12-07).
+//
+//   shard Door from *vss.Leave.Exit.!Leave { tune words = "Farewell, adventurer!" }
+//   attach $Option to quit { key: "4" }   attach $Name to quit { text: "Quit" }   mark quit #Usable #Exit
+//   (the player types "4" → vss.Menu's @Used on it → "Farewell, adventurer!", @Left, and the program ends)
+//
+// Console programs end themselves by hand: samples/app/RPGConsole (`else if choice == "4" { print "Farewell,
+// adventurer!" }` — the one branch that does not show the menu again, so the run idles until stdin closes) and
+// samples/console_tool (`if parts[0] == "quit" { do quit(0) }`). samples/MyVeinTest, once `over`, can only say "Press
+// Ctrl+D (Ctrl+Z on Windows) to quit." No vss shard ends a program: every composition built on vss.Menu
+// (typed_slime, fled_slime…) runs until its --ticks or its input run out, and offering "Quit" needs code of its own.
+//
+// The ideas: the way out is a ROLE, a mark (#Exit) on a usable thing, so any sayer of the registry's @Used — vss.Menu's
+// typed key, a window's button — ends the program with no rule of the game's own. Leaving is said as @Left (so a
+// save or a log can answer it), the parting words are printed, and @Quit is sent the frame after, in `settled`, so
+// whatever answered @Left has run first; by then `mute #Gameplay` has silenced play (RPGConsole shows no menu after
+// its farewell). The words, the exit code and the pause are settings.
+
+bundle Leave by vss {
+
+    publicator Exit {
+        shared("A thing whose @Used ends the program: a menu's Quit choice. Offered like any choice while #Usable.")
+        mark #Exit
+
+        shared("Someone used an #Exit: the program ends the next frame with `code`. `words` is what the player read.")
+        event @Left { who: Entity = 0, what: Entity = 0, words: string = "", code: int = 0 }
+
+        // Templates resolve bare names in the bundle that copies them (D27, COMPILER-LIMITS L1), so the stdlib's
+        // @Print and @Quit are written in full: a copier needs no `need "Vein.Console"` for them.
+        shared("Copy it: an @Used of an #Exit says @Left, prints the parting words and quits the frame after.")
+        shard Leave {
+            tune("What the player reads on the way out; empty prints nothing (and @Left carries \"\").")
+            var words: string = "Goodbye."
+            tune("The exit code the program ends with: 0 is success, anything else tells a script it failed.")
+            var code: int = 0
+            tune("Whether the parting words are printed on the console, not only carried by @Left.")
+            var echo: bool = true
+            tune("Whether play stops on the way out (`mute #Gameplay`), so a #Gameplay menu says nothing after the farewell.")
+            var pause: bool = true
+
+            // One way out: a second #Exit used before the quit lands says nothing more.
+            var leaving: bool = false
+
+            hear @Used as u {
+                if not leaving and u.what carries #Exit {
+                    leaving = true
+                    emit *vss.Leave.Exit.@Left { who: u.who, what: u.what, words: words, code: code }
+                    if echo and not (words == "") { emit *Vein.Console.Io.@Print { text: words } }
+                    if pause { mute #Gameplay }
+                }
+            }
+
+            // The frame after: every hearer of @Left (a save, a log) has run, and what it queued still lands (@Quit
+            // lets the queue drain).
+            settled {
+                if leaving { emit *Vein.Console.Io.@Quit { code: code } }
+            }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+# The project's marks (D20): the shards that are PLAY. The Door copy's `mute #Gameplay` (Leave.pause) silences them on
+# the way out, so the menu is not shown after the farewell. Delete these lines and the composition FAILs.
+#Gameplay
+    vsscomp.FarewellMenu.Choices
+    vsscomp.FarewellMenu.Keyboard

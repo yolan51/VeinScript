@@ -1,0 +1,83 @@
+// Leave.Leave at its defaults: an @Used of something that is not an #Exit leaves nothing; an @Used of the #Exit says
+// @Left once (with who, what, "Goodbye.", code 0), play (#Gameplay) is muted from the frame after, the run's other
+// shards still go through that frame, and then it ends.
+//   veinc run vss/candidates/console/Leave/tests/leaves.vein --ticks 60
+// Frame 3 the hero uses a potion (no #Exit). Frame 6 it uses the door. Frame 40 is the watchdog: a run still going
+// there never quit, and FAILs.
+bundle LeaveLeaves by vsstest {
+    need "vss.Leave"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Flask
+    mark #Door
+
+    shape $Tally { frames: int = 0 }
+
+    shard Door from *vss.Leave.Exit.!Leave
+
+    shard Seed {
+        run once {
+            let h = spawn()
+            attach $Name to h { text: "Hero" }
+            mark h #Hero #Player
+            let f = spawn()
+            do ownedBy(f, h)
+            mark f #Flask #Usable
+            let d = spawn()
+            do ownedBy(d, h)
+            mark d #Door #Exit #Usable
+            let c = spawn()
+            attach $Tally to c { }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                target $Owner #Flask as f { emit @Used { who: f.Owner.ownerId, what: f } }
+            }
+            if t.frame == 6 {
+                target $Owner #Door as d { emit @Used { who: d.Owner.ownerId, what: d } }
+            }
+        }
+    }
+
+    shard Play #Gameplay {
+        each tick { target $Tally as c { c.Tally.frames += 1 } }
+    }
+
+    shard Check {
+        var lefts = 0
+        var at = 0
+        var frame = 0
+        var bad = 0
+        hear @Left as l {
+            lefts += 1
+            at = frame
+            if lefts == 1 {
+                if at == 6 { do print("ok   the potion at frame 3 left nothing; the door at frame 6 did") } else { do print("FAIL @Left at frame \(at)") bad += 1 }
+                if l.who carries #Hero and l.what carries #Door { do print("ok   @Left names the hero and its door") } else { do print("FAIL @Left who \(l.who) what \(l.what)") bad += 1 }
+                if l.words == "Goodbye." and l.code == 0 { do print("ok   the defaults: \"Goodbye.\", code 0") } else { do print("FAIL words [\(l.words)] code \(l.code)") bad += 1 }
+                if bad > 0 { do quit(1) }
+            } else {
+                do print("FAIL a second @Left")
+                do quit(1)
+            }
+        }
+        // After the frame's commit: a Play not muted would have counted this frame too.
+        settled {
+            if lefts == 1 and frame == at + 1 {
+                target $Tally as c {
+                    if c.Tally.frames == at { do print("ok   pause: #Gameplay was muted from the frame after (Play counted \(c.Tally.frames))") } else { do print("FAIL Play counted \(c.Tally.frames) frames, not \(at)") }
+                }
+            }
+        }
+        each tick as t {
+            frame = t.frame
+            if lefts == 1 and t.frame == at + 1 { do print("ok   the frame after @Left still ran (the quit waits for settled)") }
+            if t.frame == 40 {
+                do print("FAIL still running at frame 40: Leave never quit")
+                do quit(1)
+            }
+        }
+    }
+}

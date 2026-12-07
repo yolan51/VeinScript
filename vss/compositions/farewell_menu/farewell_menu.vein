@@ -1,0 +1,107 @@
+// vss/compositions/farewell_menu — samples/app/RPGConsole's main menu, assembled: no menu, stats line or quit written.
+//
+//   veinc run vss/compositions/farewell_menu/farewell_menu.vein --ticks 200
+//
+// samples/app/RPGConsole writes its menu as an `if choice == "1" … else if choice == "4"` chain: "3" prints
+// "Hero | HP: 100 | Gold: 50", "4" prints "Farewell, adventurer!" and is the one branch that does not show the menu
+// again, anything else is "Invalid choice. Try again.". Here each choice is an identity:
+//   - "3" Inventory wears the earlier candidate Status's #Glance: its @Used shows the hero's line now, in RPGConsole's
+//     words (Status tuned to "| HP:" and "| Gold:", #Player bodies only);
+//   - "4" Quit wears the NEW candidate Leave's #Exit: its @Used prints the parting words, says @Left and ends the run;
+//   - the earlier candidate Menu reads the typed line, offers both, refuses anything else. vein.marks makes its copy
+//     (and the Keyboard) #Gameplay, so Leave's `mute #Gameplay` keeps it from showing the menu after the farewell, as
+//     RPGConsole's quit branch does.
+// RPGConsole's "1 New Game" and "2 Continue" only print a line and show the menu again; they are left out, since a
+// choice nobody answers would read as a menu that works.
+// The Keyboard shard stands in for a person (a check runs with no stdin). Its "3" at frame 80 comes after the quit,
+// so it must never be read: the run ends at frame 61, and frame 150 is the watchdog.
+
+bundle FarewellMenu by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Menu"
+    need "vss.Status"
+    need "vss.Leave"
+
+    mark #Hero
+
+    shard Choices from *vss.Menu.Typed.!Menu { tune title = "===== RPG MAIN MENU ====="  tune unknown = "Pick 3 or 4." }
+    shard Line from *vss.Status.Panel.!Status { tune label = "| HP:"  tune purse = "| Gold:"  tune players = true }
+    shard Door from *vss.Leave.Exit.!Leave { tune words = "Bye." }
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 100.0, max: 100.0 }
+            attach $Purse to hero { coins: 50 }
+            mark hero #Player #Hero
+            let bag = spawn()
+            attach $Option to bag { key: "3" }
+            attach $Name to bag { text: "Inventory" }
+            do ownedBy(bag, hero)
+            mark bag #Usable #Glance
+            let quit = spawn()
+            attach $Option to quit { key: "4" }
+            attach $Name to quit { text: "Quit" }
+            do ownedBy(quit, hero)
+            mark quit #Usable #Exit
+        }
+    }
+
+    // A person at the keyboard.
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 20 { emit *Vein.Console.Io.@Input { text: "3" } }
+            if t.frame == 40 { emit *Vein.Console.Io.@Input { text: "9" } }
+            if t.frame == 60 { emit *Vein.Console.Io.@Input { text: "4" } }
+            if t.frame == 80 { emit *Vein.Console.Io.@Input { text: "3" } }
+        }
+    }
+
+    shard Story {
+        var shown = 0
+        var line = ""
+        var whys = ""
+        var menu = ""
+        var lefts = 0
+        var words = ""
+        var leaver = false
+        var frame = 0
+
+        hear @Shown as s {
+            shown += 1
+            line = s.line
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+        hear @Offered as o {
+            if menu == "" { menu = o.text }
+            if lefts > 0 { do print("FAIL the menu was offered after the farewell: Choices is not #Gameplay, or Door did not pause") }
+        }
+        hear @Left as l {
+            lefts += 1
+            words = l.words
+            if l.who carries #Hero { leaver = true }
+        }
+
+        hear @Left settled as l {
+            var bad = 0
+            if frame == 60 { do print("ok   Menu + Leave: the typed 4 at frame 60 was the hero's way out") } else { do print("FAIL @Left at frame \(frame)") bad += 1 }
+            if words == "Farewell, adventurer!" and leaver { do print("ok   Door.words from vein.settings: RPGConsole's parting line, said by the hero") } else { do print("FAIL left with [\(words)] (hero \(leaver))") bad += 1 }
+            if whys == "[Invalid choice. Try again.]" { do print("ok   Choices.unknown from vein.settings: the 9 was refused in RPGConsole's words") } else { do print("FAIL refusals [\(whys)]") bad += 1 }
+            if shown == 2 and line == "Hero | HP: 100 | Gold: 50" { do print("ok   Status + #Glance: the 3 showed RPGConsole's line again, unchanged") } else { do print("FAIL \(shown) lines shown, last [\(line)]") bad += 1 }
+            if menu == "3) Inventory   4) Quit" { do print("ok   the menu offered Inventory and Quit") } else { do print("FAIL menu [\(menu)]") bad += 1 }
+            if bad > 0 { do quit(1) }
+        }
+
+        // The run ends in the next frame's settled; a menu shown there (Choices not muted) FAILs in the hear above.
+
+        each tick as t {
+            frame = t.frame
+            if t.frame == 150 {
+                do print("FAIL still running at frame 150 (\(lefts) @Left): the Quit choice never ended the run")
+                do quit(1)
+            }
+        }
+    }
+}

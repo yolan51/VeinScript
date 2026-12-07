@@ -1021,6 +1021,46 @@
       ],
       "differsFrom": "vss.Ending ends a game only when a side FALLS (@Routed); Flight is the end the player CHOOSES, behind a roll, and a failed roll is a turn (nothing @Refused, so Turns' Retort answers). It writes Ending's own $Ending/@Ended rather than a second end-word, so Ending's 'made once' and 'answer after' apply. vss.Turns' Attacks strikes a foe; nothing else in vss/ or stdlib removes a body from a fight.",
       "reason": "MyVeinTest's fourth choice is the last hand-rolled part of VEIN QUEST that no composition could play: with Flight, fled_slime offers all of 1) Attack 2) Potion 4) Run from copies alone (3) Stats is Status, always shown)."
+    },
+    {
+      "bundle": "vss.Leave",
+      "shard": "*vss.Leave.Exit.!Leave",
+      "path": "vss/candidates/console/Leave/Leave.vein",
+      "status": "candidate",
+      "run": "2026-12-07T1237Z",
+      "uses": [
+        "@Used (registry: leaving is an @Used of an #Exit; said by vss.Menu's $Option, or any other sayer)",
+        "#Usable (registry: an exit is offered like any choice while it wears it)",
+        "$Owner (Vein.Core: whose exit it is, carried as @Left.who)",
+        "#Gameplay (registry: `mute #Gameplay` on the way out, so a #Gameplay menu shows nothing after the farewell)",
+        "vss.Menu (its typed key is the way to an exit; its #Gameplay copy is silenced by the pause)",
+        "vss.Status (#Glance beside #Exit on one menu: RPGConsole's Inventory and Quit)",
+        "*Vein.Console.Io.@Print, *Vein.Console.Io.@Quit (stdlib, written in full: COMPILER-LIMITS L1)"
+      ],
+      "declares": [
+        "#Exit (shared: the role of a way out of the program)",
+        "@Left { who: Entity = 0, what: Entity = 0, words: string = \"\", code: int = 0 } (shared)"
+      ],
+      "settings": [
+        "words: string = \"Goodbye.\" — printed on the way out and carried by @Left; empty prints nothing",
+        "code: int = 0 — the exit code of the @Quit",
+        "echo: bool = true — print the words, not only carry them",
+        "pause: bool = true — `mute #Gameplay` on the way out"
+      ],
+      "compositions": [
+        "vss/compositions/farewell_menu/farewell_menu.vein"
+      ],
+      "tests": [
+        "vss/candidates/console/Leave/tests/leaves.vein",
+        "vss/candidates/console/Leave/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/app/RPGConsole.vein (choice \"4\": prints \"Farewell, adventurer!\" and is the one branch that does not show the menu again; the run then idles until stdin closes)",
+        "samples/console_tool.vein (`if parts[0] == \"quit\" { do quit(0) }`)",
+        "samples/MyVeinTest/MyVeinTest.vein (once `over`: \"The adventure is over. Press Ctrl+D (Ctrl+Z on Windows) to quit.\")"
+      ],
+      "differsFrom": "vss.Ending ends a GAME (an $Ending, @Ended, later lines answered) and vss.Flight leaves a FIGHT; neither ends the PROGRAM, and nothing in vss/ emits @Quit outside a test. Leave is the program's way out as a choice: a role (#Exit) on a usable thing, so any @Used sayer quits with no rule of the game's own. Stdlib Vein.Console's quit(code) is the SF a hand-written handler calls; Leave is the handler.",
+      "reason": "Every vss.Menu composition (typed_slime, fled_slime…) runs until its ticks or input run out, and offering \"Quit\" needed a shards/ fragment. Two samples (RPGConsole, console_tool) hand-roll the quit; with Leave, farewell_menu assembles RPGConsole's Inventory + Quit menu from copies alone."
     }
   ],
   "gates": {
@@ -1040,6 +1080,7 @@
     "2026-12-06T1236Z": "check/run/integration: all pass (vss/check-all.sh: 83 checks, 62 runs). typed_slime negatives: each of its three vein.settings lines removed in turn gives a FAIL; tunes.vein without its tunes gives 2 FAIL. veinc emit typed_slime: no notes. dotnet test src/Vein.Tests: 2587/2597 — the usual 9 container-only failures plus ServiceTests.Send_event_routes_through_the_bus (timing; passes alone, 67/67 twice).",
     "2026-12-06T1837Z": "check/run/integration: all pass (vss/check-all.sh: 23 candidate bundle files, 50 tests, 19 compositions). glanced_slime negatives: without Gauges.purse 3 FAIL, without Gauges.fallen 1 FAIL, without Choices.unknown 1 FAIL (exit 1 each). Status tests: shows.vein without the copy 3 FAIL; tunes.vein without its tunes 8 FAIL (6 tripwire lines + 2 checks). veinc emit glanced_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-07T0035Z": "check/run: bash vss/check-all.sh ALL PASS (97 checks, 73 runs: 24 candidate bundle files, 53 tests, 20 compositions). Ending tests: ends.vein without the Won copy 3 FAIL; tunes.vein without its tunes 2 FAIL; leaves.vein with leave = false trips its FAIL line; exitCode = 3 exits 3. ended_slime: without Won.words 1 FAIL, without Won.after 1 FAIL, without Gauges.purse 1 FAIL, without vein.marks 4 FAIL. veinc emit ended_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
-    "2026-12-07T0637Z": "vss/check-all.sh: ALL PASS (102 checks, 77 runs: 25 candidate bundle files, 56 tests, 21 compositions). Flight negatives: flees with odds 0.0 → 5 FAIL; cornered with odds 1.0 → 4 FAIL; stays with ends = true → 2 FAIL. fled_slime: without Run.words 1 FAIL, without Choices.unknown 1 FAIL, without vein.marks 1 FAIL (Moves answers a line after the end). veinc emit fled_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
+    "2026-12-07T0637Z": "vss/check-all.sh: ALL PASS (102 checks, 77 runs: 25 candidate bundle files, 56 tests, 21 compositions). Flight negatives: flees with odds 0.0 → 5 FAIL; cornered with odds 1.0 → 4 FAIL; stays with ends = true → 2 FAIL. fled_slime: without Run.words 1 FAIL, without Choices.unknown 1 FAIL, without vein.marks 1 FAIL (Moves answers a line after the end). veinc emit fled_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
+    "2026-12-07T1237Z": "check/run/integration: all pass (vss/check-all.sh: 106 checks, 80 runs; 26 candidate bundle files, 58 tests, 22 compositions). Leave negatives: leaves without #Exit on the door FAILs (watchdog); leaves with pause = false FAILs (Play counted 7); tunes with words = \"Bye.\" FAILs; tunes without its own quit exits 7 (code reaches @Quit). farewell_menu negatives: without Door.words, without Choices.unknown, without vein.marks: 1 FAIL each. veinc emit farewell_menu: no notes."
   }
 }
