@@ -1,0 +1,38 @@
+// Ending.Finale with leave = true: the program quits once the end is said, after what was already queued.
+//   veinc run vss/candidates/game/Ending/tests/leaves.vein --ticks 20
+// Frame 3 the only foe falls, so Won ends the game at once. Check hears @Ended (queued before the quit) and says ok;
+// a tripwire at frame 12 says FAIL, so a program that went on after the end fails the run (vss/check-all.sh).
+bundle EndingLeaves by vsstest {
+    need "vss.Ending"
+    need "vss.Rout"
+    need "Vein.Console"
+
+    mark #Foe
+
+    shard FoesDown from *vss.Rout.Sides.!Rout
+    shard Won from *vss.Ending.Close.!Finale { tune leave = true  tune exitCode = 0 }
+
+    shard Seed {
+        run once {
+            let f = spawn()
+            attach $Health to f { hp: 10.0 }
+            attach $Team to f { side: 2 }
+            mark f #Foe
+        }
+        each tick as t {
+            if t.frame == 3 { target $Health #Foe as f { mark f #Dead } }
+        }
+    }
+
+    shard Check {
+        hear @Ended settled as e {
+            if e.side == 2 { do print("ok   leave = true: @Ended { side 2 } was heard, then the program quit") } else { do print("FAIL ended side \(e.side)") }
+        }
+        each tick as t {
+            if t.frame == 12 {
+                do print("FAIL the program still runs at frame 12: leave did not quit")
+                do quit(1)
+            }
+        }
+    }
+}

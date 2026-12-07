@@ -1,0 +1,93 @@
+// Ending.Finale with its defaults (side 2, no words, pause, no answer, no quit), copied twice: Won (side 2) and Lost
+// (side 1), each fed by a Rout copy of its side.
+//   veinc run vss/candidates/game/Ending/tests/ends.vein --ticks 20
+// Frame 3 the first foe falls, frame 5 the second: side 2 is routed, Won ends the game once. Frame 9 the hero falls:
+// side 1 is routed too, but the game is already over, so Lost makes no second end. Play wears #Gameplay: it counts
+// frames and typed lines until the end mutes it. The Keyboard (no #Gameplay) types at frames 2 and 11.
+bundle EndingEnds by vsstest {
+    need "vss.Ending"
+    need "vss.Rout"
+    need "Vein.Console"
+
+    mark #Foe
+    mark #Hero
+
+    // What Play counted, kept on an identity: one shard cannot read another's vars (VS0413).
+    shape $Tally { frames: int = 0, lines: int = 0 }
+
+    shard FoesDown from *vss.Rout.Sides.!Rout
+    shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+    shard Won from *vss.Ending.Close.!Finale
+    shard Lost from *vss.Ending.Close.!Finale { tune side = 1 }
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 10.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Hero
+            repeat 2 {
+                let f = spawn()
+                attach $Health to f { hp: 10.0 }
+                attach $Team to f { side: 2 }
+                mark f #Foe
+            }
+            let t = spawn()
+            attach $Tally to t { }
+        }
+        each tick as t {
+            if t.frame == 3 or t.frame == 5 {
+                target $Health #Foe not #Dead as f { if Index == 0 { mark f #Dead } }
+            }
+            if t.frame == 9 { target $Health #Hero as h { mark h #Dead } }
+        }
+    }
+
+    shard Play #Gameplay {
+        each tick { target $Tally as c { c.Tally.frames += 1 } }
+        hear *Vein.Console.Io.@Input as i { target $Tally as c { c.Tally.lines += 1 } }
+    }
+
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 11 { emit *Vein.Console.Io.@Input { text: "1" } }
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var ends = 0
+        var endedAt = 0
+        var endedSide = 0
+        var routs = 0
+        var refusals = 0
+        each tick as t { frame = t.frame }
+        hear @Routed as r { routs += 1 }
+        hear @Refused as r { refusals += 1 }
+        hear @Ended as e {
+            ends += 1
+            endedAt = frame
+            endedSide = e.side
+        }
+        each tick as t {
+            if t.frame == 16 {
+                var bad = 0
+                if ends == 1 and endedSide == 2 and endedAt >= 5 and endedAt <= 6 { do print("ok   Won ended the game once, at frame \(endedAt), when side 2's last foe fell") } else { do print("FAIL \(ends) ends, last side \(endedSide) at frame \(endedAt)") bad += 1 }
+                if routs == 2 { do print("ok   the hero's fall routed side 1 too, and Lost made no second end: the game was over") } else { do print("FAIL \(routs) routs") bad += 1 }
+                var endings = 0
+                target $Ending as e {
+                    endings += 1
+                    if e.Ending.side == 2 and e.Ending.words == "" { do print("ok   one $Ending { side 2, words \"\" } is what \"over\" is") } else { do print("FAIL ending \(e.Ending.side) [\(e.Ending.words)]") bad += 1 }
+                }
+                if endings == 1 { do print("ok   exactly one $Ending") } else { do print("FAIL \(endings) endings") bad += 1 }
+                target $Tally as c {
+                    if c.Tally.frames >= 5 and c.Tally.frames <= 7 { do print("ok   pause: Play (#Gameplay) stopped counting at the end, after \(c.Tally.frames) frames") } else { do print("FAIL Play counted \(c.Tally.frames) frames") bad += 1 }
+                    if c.Tally.lines == 1 { do print("ok   the line typed before the end was played, the one after it was not") } else { do print("FAIL Play heard \(c.Tally.lines) lines") bad += 1 }
+                }
+                if refusals == 0 { do print("ok   after = \"\": a line typed after the end is not answered") } else { do print("FAIL \(refusals) refusals") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

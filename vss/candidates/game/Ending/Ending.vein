@@ -1,0 +1,75 @@
+// vss/candidates/game/Ending/Ending.vein — CANDIDATE (VSS shard factory, 2026-12-07).
+//
+//   shard Won from *vss.Ending.Close.!Finale { tune side = 2  tune words = "You win!" }
+//   shard Lost from *vss.Ending.Close.!Finale { tune side = 1  tune words = "GAME OVER." }
+//   (a copier also needs vss.Rout and copies !Rout once per side: COMPILER-LIMITS L1)
+//
+// Every game with an end writes the end by hand, and as a flag: samples/MyVeinTest keeps `over = true` in three SFs
+// (the slime melts: "You win 15 gold!"; the hero collapses: "GAME OVER."; a flight), and every later line is answered
+// "The adventure is over. Press Ctrl+D …" instead of a turn. samples/RpgDemoCopyPaste says "has fallen. Game over."
+// and "The dungeon is cleared!" from two hand counts. samples/app/RPGConsole stops showing its menu on "4": the one
+// branch with no @ShowMenu. vss.Rout already says WHEN a side is down (@Routed { side }); nothing says what that
+// means: vss/compositions/turned_slime and glanced_slime go on offering "1) Attack" after the slime melted, and a
+// hero at 0 hp would still be asked "What now?".
+//
+// The ideas: the end is DATA, an identity carrying $Ending { side, words } (made once: a second rout, of any side,
+// changes nothing), so "is it over?" is `target $Ending`, never a bool. Play stops by the standing rule the
+// language already has: `mute #Gameplay` (D20) — the project marks the shards that are play (a menu, a fight) in its
+// vein.marks, and every one of them is silent from the next commit, in any bundle. A copy per way to end: foes down
+// is a win, heroes down a loss, each with its own words.
+
+bundle Ending by vss {
+    need "vss.Rout"
+
+    publicator Close {
+        shared("The game is over: the $Team side whose rout ended it, and the words the player was told. Made once.")
+        shape $Ending { side: int = 0, words: string = "" }
+
+        shared("The game ended because $Team `side` fell; `words` is what the player was told (may be empty).")
+        event @Ended { side: int, words: string = "" }
+
+        // Templates resolve bare names in the bundle that copies them (D27, COMPILER-LIMITS L1): every stdlib name
+        // is written in full, so a copier needs no `need "Vein.Console"`.
+        shared("Copy it per way to end: when side `side` is routed, the game is over once — said, #Gameplay muted.")
+        shard Finale {
+            tune("The $Team side whose @Routed ends the game: foes' side for a win, the players' for a loss.")
+            var side: int = 2
+            tune("What the player reads when the game ends this way; empty prints nothing (@Ended still says it).")
+            var words: string = ""
+            tune("Whether play stops at the end: `mute #Gameplay`, so every shard the project marked #Gameplay is silent.")
+            var pause: bool = true
+            tune("The answer (@Refused, printed) to every line typed after this end; empty answers nothing.")
+            var after: string = ""
+            tune("Whether the program quits once the end is said (after what is already queued).")
+            var leave: bool = false
+            tune("The exit code it quits with when `leave` is true.")
+            var exitCode: int = 0
+
+            hear @Routed as r {
+                if r.side == side and not (side == 0) {
+                    var over = false
+                    target $Ending as e { over = true }
+                    if not over {
+                        let e = spawn()
+                        attach $Ending to e { side: side, words: words }
+                        emit @Ended { side: side, words: words }
+                        if not (words == "") { emit *Vein.Console.Io.@Print { text: words } }
+                        if pause { mute #Gameplay }
+                        if leave { emit *Vein.Console.Io.@Quit { code: exitCode } }
+                    }
+                }
+            }
+
+            // A line typed after the end asks for something that cannot happen: the registry's @Refused, in the
+            // player's words. Only the copy whose end it was answers, so a win's words and a loss's never both print.
+            hear *Vein.Console.Io.@Input as i {
+                target $Ending as e {
+                    if e.Ending.side == side and not (after == "") {
+                        emit @Refused { who: 0, why: after }
+                        emit *Vein.Console.Io.@Print { text: after }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -935,6 +935,48 @@
       ],
       "differsFrom": "vss.Chronicle tells EVENTS (who slew whom, who hit whom) as they happen; Status shows STATE (every body's hp and coins), derived in settled and said only when it changed. vss.Menu's @Offered lists the choices, not anyone's numbers. Nothing in stdlib/, vein-registry/ or samples/ formats the registry's $Health/$Purse as a readout; each sample formats its own hp field by hand.",
       "reason": "Four samples print their bodies' numbers by hand, each from its own hp field; vss/compositions/turned_slime plays MyVeinTest's fight but a player cannot see any hp. Status reads the registry's words, so it shows what every vss fight shard does, and a #Glance makes MyVeinTest's Stats key a Menu choice with no rule of the game's own."
+    },
+    {
+      "bundle": "vss.Ending",
+      "shard": "*vss.Ending.Close.!Finale",
+      "path": "vss/candidates/game/Ending/Ending.vein",
+      "status": "candidate",
+      "run": "2026-12-07T0035Z",
+      "uses": [
+        "@Routed { side } (vss.Rout, copied once per side)",
+        "$Team (registry, through Rout)",
+        "#Gameplay (registry: `mute #Gameplay`, D20; the project marks play shards in vein.marks)",
+        "@Refused (registry: the answer to a line typed after the end)",
+        "*Vein.Console.Io.@Input / @Print / @Quit (stdlib, written in full: COMPILER-LIMITS L1)"
+      ],
+      "declares": [
+        "$Ending { side: int = 0, words: string = \"\" } (shared: the game is over, made once)",
+        "@Ended { side: int, words: string = \"\" } (shared)"
+      ],
+      "settings": [
+        "side: int = 2 — the $Team side whose @Routed ends the game",
+        "words: string = \"\" — printed at the end (@Ended carries it either way)",
+        "pause: bool = true — `mute #Gameplay` at the end",
+        "after: string = \"\" — the @Refused (printed) answer to each line typed after this end",
+        "leave: bool = false — quit once the end is said",
+        "exitCode: int = 0 — the exit code when leave"
+      ],
+      "compositions": [
+        "vss/compositions/ended_slime/ended_slime.vein"
+      ],
+      "tests": [
+        "vss/candidates/game/Ending/tests/ends.vein",
+        "vss/candidates/game/Ending/tests/tunes.vein",
+        "vss/candidates/game/Ending/tests/leaves.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (`over = true` in attack, runAway, slimeBites; every later line: \"The adventure is over. Press Ctrl+D …\")",
+        "samples/RpgDemoCopyPaste/RpgDemoCopyPaste.vein (\"has fallen. Game over.\" / \"The dungeon is cleared!\" from hand counts)",
+        "samples/app/RPGConsole.vein (\"4\" → \"Farewell\", the one branch that stops the menu)",
+        "vss/compositions/turned_slime and glanced_slime (never end: \"1) Attack\" offered after the slime melted)"
+      ],
+      "differsFrom": "vss.Rout only SAYS a side is down (@Routed, once per wave, re-armed by a new one); it ends nothing. Ending turns one such rout into THE end: made once ($Ending), play muted by #Gameplay, later lines answered, optional quit. stdlib game.Pause (VeinScriptBundle, not in this repo) toggles a pause on an action; nothing ends a game, answers input after it, or quits.",
+      "reason": "Three samples write their end by hand (one as a bool flag, against RULES-OF-THUMB 5), and every MyVeinTest composition so far plays on after the fight is decided. Ending gives Rout's event a consequence and makes the registry's #Gameplay mark useful to a composition: a project lists its play shards in vein.marks and they stop at the end."
     }
   ],
   "gates": {
@@ -952,6 +994,7 @@
     "2026-12-05T1836Z": "check/run/integration: all pass (vss/check-all.sh). quested_slime negatives: each of its two vein.settings lines removed in turn gives a FAIL (exit 1). Quest tests without the copy (slay_fetch) or without its tunes (hand_over) FAIL. veinc emit quested_slime: no notes.",
     "2026-12-06T0035Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-06T1236Z": "check/run/integration: all pass (vss/check-all.sh: 83 checks, 62 runs). typed_slime negatives: each of its three vein.settings lines removed in turn gives a FAIL; tunes.vein without its tunes gives 2 FAIL. veinc emit typed_slime: no notes. dotnet test src/Vein.Tests: 2587/2597 — the usual 9 container-only failures plus ServiceTests.Send_event_routes_through_the_bus (timing; passes alone, 67/67 twice).",
-    "2026-12-06T1837Z": "check/run/integration: all pass (vss/check-all.sh: 23 candidate bundle files, 50 tests, 19 compositions). glanced_slime negatives: without Gauges.purse 3 FAIL, without Gauges.fallen 1 FAIL, without Choices.unknown 1 FAIL (exit 1 each). Status tests: shows.vein without the copy 3 FAIL; tunes.vein without its tunes 8 FAIL (6 tripwire lines + 2 checks). veinc emit glanced_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
+    "2026-12-06T1837Z": "check/run/integration: all pass (vss/check-all.sh: 23 candidate bundle files, 50 tests, 19 compositions). glanced_slime negatives: without Gauges.purse 3 FAIL, without Gauges.fallen 1 FAIL, without Choices.unknown 1 FAIL (exit 1 each). Status tests: shows.vein without the copy 3 FAIL; tunes.vein without its tunes 8 FAIL (6 tripwire lines + 2 checks). veinc emit glanced_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
+    "2026-12-07T0035Z": "check/run: bash vss/check-all.sh ALL PASS (97 checks, 73 runs: 24 candidate bundle files, 53 tests, 20 compositions). Ending tests: ends.vein without the Won copy 3 FAIL; tunes.vein without its tunes 2 FAIL; leaves.vein with leave = false trips its FAIL line; exitCode = 3 exits 3. ended_slime: without Won.words 1 FAIL, without Won.after 1 FAIL, without Gauges.purse 1 FAIL, without vein.marks 4 FAIL. veinc emit ended_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
   }
 }

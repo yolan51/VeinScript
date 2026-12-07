@@ -1,0 +1,6 @@
+# The project's marks (D20): the shards that are PLAY. Ending's `mute #Gameplay` silences them when the game is over;
+# the readout (Gauges), the deaths and the story keep running.
+#Gameplay
+    vsscomp.EndedSlime.Choices
+    vsscomp.EndedSlime.Moves
+    vsscomp.EndedSlime.Answer

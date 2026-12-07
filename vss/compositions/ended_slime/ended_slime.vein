@@ -1,0 +1,122 @@
+// vss/compositions/ended_slime — samples/MyVeinTest's VEIN QUEST, played to its end. Nothing is written but the road
+// (who stands on it), the hand and the checks a test needs.
+//
+//   veinc run vss/compositions/ended_slime/ended_slime.vein --ticks 420
+//
+// vss/compositions/glanced_slime and turned_slime never end: after the slime melts the menu still offers "1) Attack"
+// and every "1" is refused "nobody to strike". MyVeinTest ends with `over = true` and then answers every line "The
+// adventure is over. Press Ctrl+D …". Here:
+//   - the NEW candidate Ending, copied twice: Won (side 2, the slime's: MyVeinTest's "You win 15 gold!") and Lost (side
+//     1, the hero's: "GAME OVER."), each fed by the earlier Rout, copied once per side;
+//   - play stops by the standing rule `mute #Gameplay`: this project's vein.marks puts #Gameplay on Choices (the
+//     menu), Moves and Answer (the fight). Gauges, Deaths and Loot are not play, and run on;
+//   - the earlier candidates Menu, Turns, Status, Wounds, Mortality, Bounty and Rout.
+// The Keyboard shard stands in for a person (a check runs with no stdin): it emits the lines a player would type.
+
+bundle EndedSlime by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Ending"
+    need "vss.Rout"
+    need "vss.Status"
+    need "vss.Menu"
+    need "vss.Turns"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Bounty"
+
+    mark #Hero
+    mark #Slime
+
+    shard SlimeDown from *vss.Rout.Sides.!Rout { tune side = 2 }
+    shard HeroDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+    shard Won from *vss.Ending.Close.!Finale { tune side = 2  tune words = "Won."  tune after = "Over." }
+    shard Lost from *vss.Ending.Close.!Finale { tune side = 1  tune words = "You collapse... GAME OVER." }
+    shard Gauges from *vss.Status.Panel.!Status
+    shard Choices from *vss.Menu.Typed.!Menu { tune title = "What now?"  tune unknown = "Pick 1 or 2." }
+    shard Moves from *vss.Turns.Turn.!Attacks { tune nobody = "FAIL-if-printed: Moves still plays after the end" }
+    shard Answer from *vss.Turns.Turn.!Retort
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Loot from *vss.Bounty.Reward.!Bounty
+
+    shard Road {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 30.0, max: 30.0 }
+            attach $Team to hero { side: 1 }
+            attach $Purse to hero { coins: 0 }
+            mark hero #Player #Hero
+            let sword = spawn()
+            attach $Option to sword { key: "1" }
+            attach $Name to sword { text: "Attack" }
+            attach $Attack to sword { power: 8.0 }
+            do ownedBy(sword, hero)
+            mark sword #Usable
+            let slime = spawn()
+            attach $Name to slime { text: "Slime" }
+            attach $Health to slime { hp: 20.0, max: 20.0 }
+            attach $Team to slime { side: 2 }
+            attach $Fighter to slime { power: 4.0 }
+            attach $Bounty to slime { coins: 15 }
+            mark slime #Enemy #Slime
+        }
+    }
+
+    // A person at the keyboard, one line every half second (60 frames a second). Three blows of 8 melt the 20 hp
+    // slime at frame 130; the lines at 160 and 190 come after the end.
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 100 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 130 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 160 { emit *Vein.Console.Io.@Input { text: "1" } }
+            if t.frame == 190 { emit *Vein.Console.Io.@Input { text: "2" } }
+        }
+    }
+
+    shard Story {
+        var frame = 0
+        var ends = ""
+        var endedAt = 0
+        var whys = ""
+        var offered = 0
+        var bites = 0
+        var used = 0
+        var shown = ""
+
+        each tick as t { frame = t.frame }
+        hear @Ended as e {
+            ends += "[\(e.side):\(e.words)]"
+            endedAt = frame
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+        hear @Offered as o { offered += 1 }
+        hear @Used as u { used += 1 }
+        hear @Shown as s { shown = s.line }
+        hear @Strike settled as s {
+            if (s.attacker carries #Slime) { bites += 1 }
+        }
+
+        each tick as t {
+            if t.frame == 360 {
+                var bad = 0
+                if ends == "[2:The Slime melts away. You win 15 gold!]" and endedAt >= 130 and endedAt <= 133 { do print("ok   Won.words from vein.settings: the game ended once, at frame \(endedAt), in MyVeinTest's words") } else { do print("FAIL ends \(ends) at frame \(endedAt)") bad += 1 }
+                if whys == "[The adventure is over. Press Ctrl+D (Ctrl+Z on Windows) to quit.][The adventure is over. Press Ctrl+D (Ctrl+Z on Windows) to quit.]" { do print("ok   Won.after from vein.settings: both lines typed after the end were answered so, and by nothing else") } else { do print("FAIL refusals \(whys)") bad += 1 }
+                if used == 3 { do print("ok   #Gameplay muted the menu: 3 uses, none after the end") } else { do print("FAIL \(used) uses") bad += 1 }
+                if offered == 4 { do print("ok   the menu was offered at the start and after each of the 3 lines it played, never after the end") } else { do print("FAIL offered \(offered) times") bad += 1 }
+                if bites == 2 { do print("ok   the slime bit after the two blows it survived; Answer is muted after the end") } else { do print("FAIL \(bites) bites") bad += 1 }
+                if shown == "Hero HP 22" { do print("ok   Gauges (not play) ran on to the last line: [\(shown)], the melted slime left out") } else { do print("FAIL last line [\(shown)]") bad += 1 }
+                var endings = 0
+                target $Ending as e { endings += 1 }
+                if endings == 1 { do print("ok   one $Ending: Lost never made a second") } else { do print("FAIL \(endings) endings") bad += 1 }
+                target $Purse #Hero as p {
+                    if p.Purse.coins == 15 { do print("ok   Bounty (not play) still paid the hero 15") } else { do print("FAIL hero holds \(p.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

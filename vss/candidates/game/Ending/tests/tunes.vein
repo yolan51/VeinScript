@@ -1,0 +1,79 @@
+// Ending.Finale with side, words, pause and after changed at the copy: Lost (side 1) says MyVeinTest's words, keeps
+// play running (pause = false) and answers every later line. Won (side 2, defaults) never ends: its side stands.
+//   veinc run vss/candidates/game/Ending/tests/tunes.vein --ticks 20
+// Frame 3 the hero falls. The Keyboard types at frames 8 and 10, after the end.
+bundle EndingTunes by vsstest {
+    need "vss.Ending"
+    need "vss.Rout"
+    need "Vein.Console"
+
+    mark #Hero
+
+    shape $Tally { frames: int = 0, lines: int = 0 }
+
+    shard FoesDown from *vss.Rout.Sides.!Rout
+    shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+    shard Won from *vss.Ending.Close.!Finale
+    shard Lost from *vss.Ending.Close.!Finale {
+        tune side = 1
+        tune words = "You collapse... GAME OVER."
+        tune pause = false
+        tune after = "The adventure is over."
+    }
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 10.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Hero
+            let f = spawn()
+            attach $Health to f { hp: 10.0 }
+            attach $Team to f { side: 2 }
+            let t = spawn()
+            attach $Tally to t { }
+        }
+        each tick as t {
+            if t.frame == 3 { target $Health #Hero as h { mark h #Dead } }
+        }
+    }
+
+    shard Play #Gameplay {
+        each tick { target $Tally as c { c.Tally.frames += 1 } }
+        hear *Vein.Console.Io.@Input as i { target $Tally as c { c.Tally.lines += 1 } }
+    }
+
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 8 or t.frame == 10 { emit *Vein.Console.Io.@Input { text: "1" } }
+        }
+    }
+
+    shard Check {
+        var ends = 0
+        var told = ""
+        var endedSide = 0
+        var whys = ""
+        hear @Ended as e {
+            ends += 1
+            endedSide = e.side
+            told = e.words
+        }
+        hear @Refused as r { whys += "[\(r.who):\(r.why)]" }
+        each tick as t {
+            if t.frame == 15 {
+                var bad = 0
+                if ends == 1 and endedSide == 1 and told == "You collapse... GAME OVER." { do print("ok   side = 1, words: the hero's fall ended it with \"\(told)\"") } else { do print("FAIL \(ends) ends, side \(endedSide), words [\(told)]") bad += 1 }
+                if whys == "[0:The adventure is over.][0:The adventure is over.]" { do print("ok   after: both later lines were @Refused in the copy's words") } else { do print("FAIL refusals \(whys)") bad += 1 }
+                target $Tally as c {
+                    if c.Tally.frames >= 14 { do print("ok   pause = false: Play went on counting (\(c.Tally.frames) frames)") } else { do print("FAIL Play counted \(c.Tally.frames) frames") bad += 1 }
+                    if c.Tally.lines == 2 { do print("ok   pause = false: Play still heard both lines") } else { do print("FAIL Play heard \(c.Tally.lines) lines") bad += 1 }
+                }
+                target $Ending as e {
+                    if e.Ending.side == 1 and e.Ending.words == told { do print("ok   the $Ending keeps the side and the words") } else { do print("FAIL ending \(e.Ending.side) [\(e.Ending.words)]") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

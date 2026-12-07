@@ -1,0 +1,9 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.EndedSlime]
+# The NEW candidate Ending, at its Won copy: MyVeinTest's words when the slime melts (the copy says "Won.").
+Won.words = "The Slime melts away. You win 15 gold!"
+# The NEW candidate Ending, at its Won copy: MyVeinTest's answer to every line typed after the end (the copy says
+# "Over.").
+Won.after = "The adventure is over. Press Ctrl+D (Ctrl+Z on Windows) to quit."
+# The earlier candidate Status, at its Gauges copy: no coins on the line, as MyVeinTest shows none.
+Gauges.purse = ""
