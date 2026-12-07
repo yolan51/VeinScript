@@ -1,0 +1,78 @@
+// Flight.Flee with odds = 0.0 and `blocked` at the copy: every try is caught. A caught try is a TURN: vss.Turns'
+// Retort answers it with the foe's blow. A try with no living foe is @Refused in `nothing`'s words: no roll, no turn.
+//   veinc run vss/candidates/game/Flight/tests/cornered.vein --ticks 20
+// Frame 3 the hero tries (the foe stands). Frame 6 the foe falls. Frame 9 the hero tries again. Frame 15 checks.
+bundle FlightCornered by vsstest {
+    need "vss.Flight"
+    need "vss.Ending"
+    need "vss.Turns"
+    need "vss.Wounds"
+    need "vss.Melee"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Foe
+
+    shard Run from *vss.Flight.Escape.!Flee {
+        tune odds = 0.0
+        tune blocked = "The Slime blocks your escape!"
+        tune nothing = "There is nobody left to run from."
+    }
+    shard Answer from *vss.Turns.Turn.!Retort
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 10.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Hero #Player
+            let way = spawn()
+            do ownedBy(way, hero)
+            mark way #Escape #Usable
+            let f = spawn()
+            attach $Health to f { hp: 10.0 }
+            attach $Team to f { side: 2 }
+            attach $Fighter to f { power: 3.0 }
+            mark f #Foe
+        }
+        each tick as t {
+            if t.frame == 3 or t.frame == 9 {
+                target $Owner #Escape as w { emit @Used { who: w.Owner.ownerId, what: w } }
+            }
+            if t.frame == 6 { target $Health #Foe as f { mark f #Dead } }
+        }
+    }
+
+    shard Check {
+        var fled = 0
+        var cornered = 0
+        var corneredAt = 0
+        var strikes = 0
+        var ends = 0
+        var whys = ""
+        hear @Fled as f { fled += 1 }
+        hear @Cornered as c {
+            cornered += 1
+            if c.who carries #Hero { corneredAt += 1 }
+        }
+        hear @Strike as s { if (s.attacker carries #Foe) and (s.victim carries #Hero) { strikes += 1 } }
+        hear @Ended as e { ends += 1 }
+        hear @Refused as r { whys += "[\(r.why)]" }
+        each tick as t {
+            if t.frame == 15 {
+                var bad = 0
+                if fled == 0 and cornered == 1 and corneredAt == 1 { do print("ok   odds = 0.0: the try while the foe stood was caught (@Cornered the hero), none got away") } else { do print("FAIL fled \(fled), cornered \(cornered) (hero \(corneredAt))") bad += 1 }
+                if strikes == 1 { do print("ok   the caught try was a turn: Retort's foe struck back once") } else { do print("FAIL the foe struck \(strikes) times") bad += 1 }
+                if whys == "[There is nobody left to run from.]" { do print("ok   nothing: the try with no living foe was @Refused in the copy's words, and not rolled") } else { do print("FAIL refusals \(whys)") bad += 1 }
+                var endings = 0
+                target $Ending as e { endings += 1 }
+                if ends == 0 and endings == 0 { do print("ok   no flight, no end") } else { do print("FAIL \(ends) ends, \(endings) endings") bad += 1 }
+                var teamed = 0
+                target $Team #Hero as h { teamed += 1 }
+                if teamed == 1 { do print("ok   the hero is still in the fight (its $Team stays)") } else { do print("FAIL the hero lost its $Team") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,94 @@
+// vss/candidates/game/Flight/Flight.vein — CANDIDATE (VSS shard factory, 2026-12-07).
+//
+//   shard Run from *vss.Flight.Escape.!Flee { tune odds = 0.5  tune words = "You flee." }
+//   let way = spawn()   attach $Option to way { key: "4" }   attach $Name to way { text: "Run" }
+//   mark way #Usable #Escape   do ownedBy(way, hero)            (the hero's @Used on it is a try to flee)
+//   (a copier also needs vss.Ending: COMPILER-LIMITS L1)
+//
+// samples/MyVeinTest's fourth choice is written by hand: `runAway()` flips `chance 50%`; away, it sets `over = true`
+// and prints "You flee back to town. Coward, but alive!"; caught, it prints "The Slime blocks your escape!" and calls
+// `slimeBites()` — a failed escape costs the turn. vss/compositions/ended_slime assembled the rest of that game
+// (menu, blows, the foe's answer, the end) and still offers only "1) Attack": no shard can leave a fight, and vss.Ending
+// ends a game only when a side falls (@Routed), never when the player chooses to go.
+//
+// The ideas: the way out is an IDENTITY wearing #Escape (a role, so a mark), offered by any menu that offers its
+// $Option, used by its $Owner (the registry's @Used). The roll is `random()` (seeded: a run is reproducible). Caught
+// is a turn like any other: nothing is @Refused, so vss.Turns' Retort answers it. Away, the fleer leaves the fight —
+// its $Team goes, so no foe answers it and no Melee or Attacks picks it — and the game ends through vss.Ending's own
+// data ($Ending, @Ended): made once, so the Rout of the side the fleer left (and that side's Finale) adds no second
+// end, and that Finale answers every later line in its `after` words. Only a try with no living foe is @Refused.
+
+bundle Flight by vss {
+    // $Ending and @Ended are Ending's shared words: a flight that ends the game is one more way to end it.
+    need "vss.Ending"
+
+    publicator Escape {
+        shared("A way out of the fight: its $Owner's @Used on it is a try to flee. Offer it with a menu's $Option.")
+        mark #Escape
+
+        shared("`who` got away: it left its $Team side, so the fight goes on without it (or the game is over).")
+        event @Fled { who: Entity }
+
+        shared("`who` tried to flee and was caught: the try was its turn.")
+        event @Cornered { who: Entity }
+
+        // Templates resolve bare names in the bundle that copies them (D27, COMPILER-LIMITS L1): every stdlib name
+        // is written in full, so a copier needs no `need "Vein.Console"`.
+        shared("Copy it: @Used of an #Escape rolls `odds`; away, the user leaves its $Team and the game ends; caught, a turn.")
+        shard Flee {
+            tune("The chance a try gets away, 0.0 to 1.0: 0.5 is MyVeinTest's coin flip, 1.0 always, 0.0 never.")
+            var odds: float = 0.5
+            tune("What the player reads on getting away; empty prints nothing (@Fled, and @Ended, still say it).")
+            var words: string = "Fled."
+            tune("What the player reads when caught; empty prints nothing (@Cornered still says it).")
+            var blocked: string = ""
+            tune("What the player reads when there is no living foe to flee from (@Refused why); no roll, no turn.")
+            var nothing: string = "nothing to flee from"
+            tune("Whether getting away ends the game (vss.Ending's $Ending and @Ended); false: the others fight on.")
+            var ends: bool = true
+            tune("Whether play stops when a flight ends the game: `mute #Gameplay`, as vss.Ending's Finale does.")
+            var pause: bool = true
+
+            // A body with no $Team is side 0, nobody's: it has no foes.
+            fn sideOf(e: Entity) return int {
+                target $Team on e as t { return t.Team.side }
+                return 0
+            }
+
+            hear @Used as u {
+                if u.what carries #Escape {
+                    let mine = sideOf(u.who)
+                    var foes = 0
+                    if not (mine == 0) and not (u.who carries #Dead) {
+                        target $Health $Team not #Dead as v {
+                            if v.Health.hp > 0.0 and not (v.Team.side == 0) and not (v.Team.side == mine) { foes += 1 }
+                        }
+                    }
+                    if foes == 0 {
+                        emit @Refused { who: u.who, what: u.what, why: nothing }
+                        emit *Vein.Console.Io.@Print { text: nothing }
+                    } else {
+                        if random() < odds {
+                            unattach $Team from u.who
+                            emit @Fled { who: u.who }
+                            if not (words == "") { emit *Vein.Console.Io.@Print { text: words } }
+                            if ends {
+                                var over = false
+                                target $Ending as e { over = true }
+                                if not over {
+                                    let e = spawn()
+                                    attach $Ending to e { side: mine, words: words }
+                                    emit @Ended { side: mine, words: words }
+                                    if pause { mute #Gameplay }
+                                }
+                            }
+                        } else {
+                            emit @Cornered { who: u.who }
+                            if not (blocked == "") { emit *Vein.Console.Io.@Print { text: blocked } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

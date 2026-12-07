@@ -977,6 +977,50 @@
       ],
       "differsFrom": "vss.Rout only SAYS a side is down (@Routed, once per wave, re-armed by a new one); it ends nothing. Ending turns one such rout into THE end: made once ($Ending), play muted by #Gameplay, later lines answered, optional quit. stdlib game.Pause (VeinScriptBundle, not in this repo) toggles a pause on an action; nothing ends a game, answers input after it, or quits.",
       "reason": "Three samples write their end by hand (one as a bool flag, against RULES-OF-THUMB 5), and every MyVeinTest composition so far plays on after the fight is decided. Ending gives Rout's event a consequence and makes the registry's #Gameplay mark useful to a composition: a project lists its play shards in vein.marks and they stop at the end."
+    },
+    {
+      "bundle": "vss.Flight",
+      "shard": "*vss.Flight.Escape.!Flee",
+      "path": "vss/candidates/game/Flight/Flight.vein",
+      "status": "candidate",
+      "run": "2026-12-07T0637Z",
+      "uses": [
+        "@Used (registry: a try to flee is its $Owner's use of an #Escape; said by vss.Menu's $Option)",
+        "@Refused (registry: a try with no living foe)",
+        "$Team, $Health, #Dead (registry: who is a foe, and leaving the fight is losing the $Team)",
+        "$Ending / @Ended (vss.Ending: a flight is one more way to end, made once; that side's Finale answers later lines)",
+        "@Routed (vss.Rout: the side the fleer left is routed, and adds no second end)",
+        "#Turned / Retort (vss.Turns: a caught try is a turn, answered by the foe)",
+        "#Gameplay (registry: `mute #Gameplay` when the flight ends the game)",
+        "*Vein.Console.Io.@Print (stdlib, written in full: COMPILER-LIMITS L1)"
+      ],
+      "declares": [
+        "#Escape (shared: the role of a way out)",
+        "@Fled { who: Entity } (shared)",
+        "@Cornered { who: Entity } (shared)"
+      ],
+      "settings": [
+        "odds: float = 0.5 — the chance a try gets away (random(), seeded)",
+        "words: string = \"Fled.\" — printed on getting away; also the $Ending's words",
+        "blocked: string = \"\" — printed when caught",
+        "nothing: string = \"nothing to flee from\" — the @Refused why with no living foe",
+        "ends: bool = true — getting away ends the game ($Ending, @Ended)",
+        "pause: bool = true — `mute #Gameplay` when it ends the game"
+      ],
+      "compositions": [
+        "vss/compositions/fled_slime/fled_slime.vein"
+      ],
+      "tests": [
+        "vss/candidates/game/Flight/tests/flees.vein",
+        "vss/candidates/game/Flight/tests/cornered.vein",
+        "vss/candidates/game/Flight/tests/stays.vein"
+      ],
+      "handRolledIn": [
+        "samples/MyVeinTest/MyVeinTest.vein (runAway(): `chance 50%`; away `over = true` + \"You flee back to town. Coward, but alive!\"; caught \"The Slime blocks your escape!\" + slimeBites())",
+        "vss/compositions/ended_slime (assembles MyVeinTest but cannot offer \"4) Run\": no shard leaves a fight)"
+      ],
+      "differsFrom": "vss.Ending ends a game only when a side FALLS (@Routed); Flight is the end the player CHOOSES, behind a roll, and a failed roll is a turn (nothing @Refused, so Turns' Retort answers). It writes Ending's own $Ending/@Ended rather than a second end-word, so Ending's 'made once' and 'answer after' apply. vss.Turns' Attacks strikes a foe; nothing else in vss/ or stdlib removes a body from a fight.",
+      "reason": "MyVeinTest's fourth choice is the last hand-rolled part of VEIN QUEST that no composition could play: with Flight, fled_slime offers all of 1) Attack 2) Potion 4) Run from copies alone (3) Stats is Status, always shown)."
     }
   ],
   "gates": {
@@ -995,6 +1039,7 @@
     "2026-12-06T0035Z": "check/run/integration: all pass (vss/check-all.sh: 79 checks, 59 runs). levelled_slime negatives: without Grow.first 3 FAIL, without Grow.life 1 FAIL (exit 1 each). Levels tests: grows without the copy 2 FAIL; curve_cap without its tunes 3 FAIL. veinc emit levelled_slime: no notes. dotnet test src/Vein.Tests: 2588/2597, the same 9 container-only failures by name.",
     "2026-12-06T1236Z": "check/run/integration: all pass (vss/check-all.sh: 83 checks, 62 runs). typed_slime negatives: each of its three vein.settings lines removed in turn gives a FAIL; tunes.vein without its tunes gives 2 FAIL. veinc emit typed_slime: no notes. dotnet test src/Vein.Tests: 2587/2597 — the usual 9 container-only failures plus ServiceTests.Send_event_routes_through_the_bus (timing; passes alone, 67/67 twice).",
     "2026-12-06T1837Z": "check/run/integration: all pass (vss/check-all.sh: 23 candidate bundle files, 50 tests, 19 compositions). glanced_slime negatives: without Gauges.purse 3 FAIL, without Gauges.fallen 1 FAIL, without Choices.unknown 1 FAIL (exit 1 each). Status tests: shows.vein without the copy 3 FAIL; tunes.vein without its tunes 8 FAIL (6 tripwire lines + 2 checks). veinc emit glanced_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
-    "2026-12-07T0035Z": "check/run: bash vss/check-all.sh ALL PASS (97 checks, 73 runs: 24 candidate bundle files, 53 tests, 20 compositions). Ending tests: ends.vein without the Won copy 3 FAIL; tunes.vein without its tunes 2 FAIL; leaves.vein with leave = false trips its FAIL line; exitCode = 3 exits 3. ended_slime: without Won.words 1 FAIL, without Won.after 1 FAIL, without Gauges.purse 1 FAIL, without vein.marks 4 FAIL. veinc emit ended_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
+    "2026-12-07T0035Z": "check/run: bash vss/check-all.sh ALL PASS (97 checks, 73 runs: 24 candidate bundle files, 53 tests, 20 compositions). Ending tests: ends.vein without the Won copy 3 FAIL; tunes.vein without its tunes 2 FAIL; leaves.vein with leave = false trips its FAIL line; exitCode = 3 exits 3. ended_slime: without Won.words 1 FAIL, without Won.after 1 FAIL, without Gauges.purse 1 FAIL, without vein.marks 4 FAIL. veinc emit ended_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
+    "2026-12-07T0637Z": "vss/check-all.sh: ALL PASS (102 checks, 77 runs: 25 candidate bundle files, 56 tests, 21 compositions). Flight negatives: flees with odds 0.0 → 5 FAIL; cornered with odds 1.0 → 4 FAIL; stays with ends = true → 2 FAIL. fled_slime: without Run.words 1 FAIL, without Choices.unknown 1 FAIL, without vein.marks 1 FAIL (Moves answers a line after the end). veinc emit fled_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
   }
 }

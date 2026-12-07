@@ -1,0 +1,8 @@
+# The project's marks (D20): the shards that are PLAY. A flight's (or Ending's) `mute #Gameplay` silences them when the
+# game is over; the readout (Gauges) and the deaths keep running.
+#Gameplay
+    vsscomp.FledSlime.Choices
+    vsscomp.FledSlime.Moves
+    vsscomp.FledSlime.Answer
+    vsscomp.FledSlime.Potions
+    vsscomp.FledSlime.Run

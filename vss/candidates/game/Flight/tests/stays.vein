@@ -1,0 +1,85 @@
+// Flight.Flee with ends = false, odds = 1.0, words = "" at the copy: one of two heroes gets away and the other fights
+// on. No $Ending, no @Ended, play is not muted; the side is not routed while the other hero stands.
+//   veinc run vss/candidates/game/Flight/tests/stays.vein --ticks 20
+// Frame 3 the first hero uses its way out. Frame 15 checks.
+bundle FlightStays by vsstest {
+    need "vss.Flight"
+    need "vss.Ending"
+    need "vss.Rout"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Coward
+    mark #Brave
+
+    shape $Tally { frames: int = 0 }
+
+    shard Run from *vss.Flight.Escape.!Flee {
+        tune odds = 1.0
+        tune words = ""
+        tune ends = false
+    }
+    shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Health to a { hp: 10.0 }
+            attach $Team to a { side: 1 }
+            mark a #Coward #Player
+            let way = spawn()
+            do ownedBy(way, a)
+            mark way #Escape #Usable
+            let b = spawn()
+            attach $Health to b { hp: 10.0 }
+            attach $Team to b { side: 1 }
+            mark b #Brave #Player
+            let f = spawn()
+            attach $Health to f { hp: 10.0 }
+            attach $Team to f { side: 2 }
+            let t = spawn()
+            attach $Tally to t { }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                target $Owner #Escape as w { emit @Used { who: w.Owner.ownerId, what: w } }
+            }
+        }
+    }
+
+    shard Play #Gameplay {
+        each tick { target $Tally as c { c.Tally.frames += 1 } }
+    }
+
+    shard Check {
+        var fled = 0
+        var coward = false
+        var ends = 0
+        var routed = 0
+        hear @Fled as f {
+            fled += 1
+            if f.who carries #Coward { coward = true }
+        }
+        hear @Ended as e { ends += 1 }
+        hear @Routed as r { routed += 1 }
+        each tick as t {
+            if t.frame == 15 {
+                var bad = 0
+                if fled == 1 and coward { do print("ok   the coward got away (@Fled once)") } else { do print("FAIL fled \(fled) (coward \(coward))") bad += 1 }
+                var endings = 0
+                target $Ending as e { endings += 1 }
+                if ends == 0 and endings == 0 { do print("ok   ends = false: no @Ended, no $Ending") } else { do print("FAIL \(ends) ends, \(endings) endings") bad += 1 }
+                var cowards = 0
+                target $Team #Coward as c { cowards += 1 }
+                var braves = 0
+                target $Team #Brave as b { braves += 1 }
+                if cowards == 0 and braves == 1 { do print("ok   the coward left its side; the brave one is still on it") } else { do print("FAIL teams: coward \(cowards), brave \(braves)") bad += 1 }
+                if routed == 0 { do print("ok   side 1 was not routed: the brave one stands") } else { do print("FAIL routed \(routed) times") bad += 1 }
+                target $Tally as c {
+                    if c.Tally.frames >= 14 { do print("ok   play went on (\(c.Tally.frames) frames): nothing muted it") } else { do print("FAIL Play counted \(c.Tally.frames) frames") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

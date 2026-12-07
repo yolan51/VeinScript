@@ -1,0 +1,86 @@
+// Flight.Flee with odds = 1.0 at the copy (the rest defaults): the hero's try gets away. It leaves its $Team, the
+// game ends once through vss.Ending's data, #Gameplay is muted, and the Rout of the side it left adds no second end.
+//   veinc run vss/candidates/game/Flight/tests/flees.vein --ticks 20
+// Frame 3 the hero uses its way out. Frame 15 checks.
+bundle FlightFlees by vsstest {
+    need "vss.Flight"
+    need "vss.Ending"
+    need "vss.Rout"
+    need "Vein.Core"
+    need "Vein.Console"
+
+    mark #Hero
+
+    shape $Tally { frames: int = 0 }
+
+    shard Run from *vss.Flight.Escape.!Flee { tune odds = 1.0 }
+    shard HeroesDown from *vss.Rout.Sides.!Rout { tune side = 1 }
+    shard Lost from *vss.Ending.Close.!Finale { tune side = 1  tune words = "FAIL-if-printed: a second end" }
+
+    shard Seed {
+        run once {
+            let hero = spawn()
+            attach $Health to hero { hp: 10.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Hero #Player
+            let way = spawn()
+            do ownedBy(way, hero)
+            mark way #Escape #Usable
+            let f = spawn()
+            attach $Health to f { hp: 10.0 }
+            attach $Team to f { side: 2 }
+            let t = spawn()
+            attach $Tally to t { }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                target $Owner #Escape as w { emit @Used { who: w.Owner.ownerId, what: w } }
+            }
+        }
+    }
+
+    shard Play #Gameplay {
+        each tick { target $Tally as c { c.Tally.frames += 1 } }
+    }
+
+    shard Check {
+        var fled = 0
+        var fledHero = false
+        var ends = 0
+        var endedSide = 0
+        var told = ""
+        var cornered = 0
+        var whys = ""
+        var routed = ""
+        hear @Routed as r { routed += "[\(r.side)]" }
+        hear @Fled as f {
+            fled += 1
+            if f.who carries #Hero { fledHero = true }
+        }
+        hear @Cornered as c { cornered += 1 }
+        hear @Ended as e {
+            ends += 1
+            endedSide = e.side
+            told = e.words
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+        each tick as t {
+            if t.frame == 15 {
+                var bad = 0
+                if fled == 1 and fledHero and cornered == 0 { do print("ok   odds = 1.0: the hero got away at the first try (@Fled once)") } else { do print("FAIL fled \(fled) (hero \(fledHero)), cornered \(cornered)") bad += 1 }
+                if ends == 1 and endedSide == 1 and told == "Fled." { do print("ok   the flight ended the game once: @Ended { side 1, \"\(told)\" } (the default words)") } else { do print("FAIL \(ends) ends, side \(endedSide), words [\(told)]") bad += 1 }
+                var endings = 0
+                target $Ending as e { endings += 1 }
+                if endings == 1 and routed == "[1]" { do print("ok   one $Ending: side 1 was routed when the hero left it, and Lost made no second") } else { do print("FAIL \(endings) endings, routed \(routed)") bad += 1 }
+                var teamed = 0
+                target $Team #Hero as h { teamed += 1 }
+                if teamed == 0 { do print("ok   the hero left the fight: it carries no $Team") } else { do print("FAIL the hero still has a $Team") bad += 1 }
+                target $Tally as c {
+                    if c.Tally.frames <= 4 { do print("ok   pause (default true): Play stopped counting at frame \(c.Tally.frames)") } else { do print("FAIL Play counted \(c.Tally.frames) frames") bad += 1 }
+                }
+                if whys == "" { do print("ok   nothing was @Refused") } else { do print("FAIL refusals \(whys)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its checks FAIL.
+[vsscomp.FledSlime]
+# The NEW candidate Flight, at its Run copy: MyVeinTest's words on getting away (the copy says "Away.").
+Run.words = "You flee back to town. Coward, but alive!"
+# The earlier candidate Menu, at its Choices copy: MyVeinTest's answer to a line that names no choice.
+Choices.unknown = "Pick 1, 2 or 4."

@@ -1,0 +1,4 @@
+{
+  "Principal": "fled_slime.vein",
+  "Bundles": [ "../../candidates/console", "../../candidates/economy", "../../candidates/game" ]
+}
