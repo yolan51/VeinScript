@@ -1,0 +1,148 @@
+// vss/compositions/rallied_pasture — the dog gives the alarm, the shepherd answers, and stands down when it is over.
+//
+//   veinc run vss/compositions/rallied_pasture/rallied_pasture.vein --ticks 500
+//
+// watched_pasture wrote its one rule by hand: `hear @Spotted` from the dog → the shepherd is a #Pursuer. It could not
+// say when the chase was over, so the shepherd stayed a #Pursuer for good. Here the program writes NO rule:
+//   - the NEW candidate Rally: Tom and Jem are #Responders of the flock's side; on the dog's @Spotted, those within
+//     `call` of it become #Pursuers (#Rallied), and stand down when no foe is #Seen any more;
+//   - the earlier candidates: Watch (the dog sees the wolf come), Pursue and Seek (the wolf runs at Dolly from the
+//     start; Tom, once rallied, runs at the wolf), Melee, Wounds and Mortality (who bites whom, the blows, the death).
+// When Tom kills the wolf, Mortality marks it #Dead, Watch lets it go (@Unseen) and Rally stands Tom down: he halts
+// where he struck. vein.settings sets how far the alarm carries (Rally) and how near a blow reaches (Melee); each is
+// asserted.
+
+bundle RalliedPasture by vsscomp {
+    need "Vein.Console"
+    need "Vein.Graphics"   // COMPILER-LIMITS L3: Watch names *Vein.Graphics.Looks.#Hidden; this bundle declares marks
+    need "vss.Rally"
+    need "vss.Watch"
+    need "vss.Pursue"
+    need "vss.Seek"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Tom
+    mark #Jem
+    mark #Wolf
+    mark #Sheep
+
+    shard Call from *vss.Rally.Call.!Rally { tune call = 5.0 }
+    shard Lookout from *vss.Watch.Lookout.!Watch { tune range = 6.0 }
+    shard Chase from *vss.Pursue.Hunt.!Pursue
+    shard Walk from *vss.Seek.Travel.!Seek
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Pasture {
+        run once {
+            let dolly = spawn()
+            attach $Name to dolly { text: "Dolly" }
+            attach $Position to dolly { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to dolly { hp: 40.0, max: 40.0 }
+            attach $Team to dolly { side: 1 }
+            mark dolly #Sheep
+            let dog = spawn()
+            attach $Name to dog { text: "Shep" }
+            attach $Position to dog { x: 2.0, y: 0.0, z: 0.0 }
+            attach $Team to dog { side: 1 }
+            mark dog #Watcher
+            let tom = spawn()
+            attach $Name to tom { text: "Tom" }
+            attach $Position to tom { x: -10.0, y: 0.0, z: 0.0 }
+            attach $Motion to tom { x: -10.0, y: 0.0, z: 0.0 }
+            attach $Speed to tom { value: 12.0 }
+            attach $Health to tom { hp: 30.0, max: 30.0 }
+            attach $Team to tom { side: 1 }
+            attach $Fighter to tom { power: 3.0, every: 0.25 }
+            mark tom #Responder #Tom
+            let jem = spawn()
+            attach $Name to jem { text: "Jem" }
+            attach $Position to jem { x: -38.0, y: 0.0, z: 0.0 }
+            attach $Motion to jem { x: -38.0, y: 0.0, z: 0.0 }
+            attach $Speed to jem { value: 12.0 }
+            attach $Health to jem { hp: 30.0, max: 30.0 }
+            attach $Team to jem { side: 1 }
+            mark jem #Responder #Jem
+            let wolf = spawn()
+            attach $Name to wolf { text: "Grey" }
+            attach $Position to wolf { x: 40.0, y: 0.0, z: 0.0 }
+            attach $Motion to wolf { x: 40.0, y: 0.0, z: 0.0 }
+            attach $Speed to wolf { value: 12.0 }
+            attach $Health to wolf { hp: 6.0, max: 6.0 }
+            attach $Team to wolf { side: 2 }
+            attach $Fighter to wolf { power: 1.0, every: 0.5 }
+            mark wolf #Wolf #Pursuer
+        }
+    }
+
+    shard Story {
+        var frame = 0
+        var rallied = 0
+        var jemCalled = 0
+        var tomMovedEarly = false
+        var dollyBittenEarly = false
+        var killedAt = 0
+        var stoodAt = 0
+        var tomAtStand = 0.0
+        var tomMovedAfter = false
+        var bad = 0
+
+        each tick as t { frame = t.frame }
+
+        hear @Rallied as r {
+            target $Name #Tom on r.who as t {
+                rallied += 1
+                do print("Shep barks; Tom answers (frame \(frame)).")
+            }
+            target $Name #Jem on r.who as j { jemCalled += 1 }
+        }
+        hear @Died as d {
+            target $Name #Wolf on d.who as w {
+                killedAt = frame
+                do print(w.Name.text + " is down (frame \(frame)).")
+            }
+        }
+        hear @StoodDown as s {
+            target $Position #Tom on s.who as t {
+                stoodAt = frame
+                tomAtStand = t.Position.x
+                do print("Tom stands down at x \(*Vein.Math.Round.roundTo(t.Position.x, 2)) (frame \(frame)).")
+            }
+        }
+
+        settled {
+            // Until the alarm, Tom stands where he was put; after he stood down, where he stood down.
+            target $Position #Tom as t {
+                if rallied == 0 and not (t.Position.x == -10.0) { tomMovedEarly = true }
+                if stoodAt > 0 and frame > stoodAt + 1 and not (t.Position.x == tomAtStand) { tomMovedAfter = true }
+            }
+            // While the wolf is still far off, Dolly is not bitten (Melee's reach).
+            target $Health #Sheep as s {
+                target $Position #Wolf as w {
+                    if w.Position.x > 3.0 and s.Health.hp < 40.0 { dollyBittenEarly = true }
+                }
+            }
+        }
+
+        each tick as t {
+            if t.frame == 400 {
+                if rallied == 1 { do print("ok   Call.call from vein.settings: Tom, 12 from the dog, answered the alarm") } else { do print("FAIL Tom answered \(rallied) times: Call.call = 15.0 was not taken (the copy's 5.0 does not reach him)") bad += 1 }
+                if jemCalled == 0 { do print("ok   Jem, 40 from the dog, was not called") } else { do print("FAIL Jem was called") bad += 1 }
+                if not tomMovedEarly { do print("ok   Tom stood still until the alarm") } else { do print("FAIL Tom moved before the alarm") bad += 1 }
+                if not dollyBittenEarly { do print("ok   Fight.reach from vein.settings: no bite from across the field") } else { do print("FAIL Dolly was bitten from afar: Fight.reach = 1.5 was not taken") bad += 1 }
+                if killedAt > 0 { do print("ok   the wolf fell (frame \(killedAt))") } else { do print("FAIL the wolf is still standing") bad += 1 }
+                if stoodAt >= killedAt and stoodAt > 0 and stoodAt <= killedAt + 2 { do print("ok   Tom stood down when the wolf fell (frame \(stoodAt))") } else { do print("FAIL Tom stood down at frame \(stoodAt), the wolf fell at \(killedAt)") bad += 1 }
+                target $Position #Tom as tom {
+                    if not (tom carries #Pursuer) and not (tom carries #Rallied) and not tomMovedAfter { do print("ok   Tom is no #Pursuer any more, and stays where he stood down") } else { do print("FAIL Tom still pursues, or moved after he stood down") bad += 1 }
+                }
+                target $Position #Jem as j {
+                    if j.Position.x == -38.0 { do print("ok   Jem never left the far field") } else { do print("FAIL Jem moved") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

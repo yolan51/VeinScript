@@ -1,0 +1,8 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.RalliedPasture]
+# The NEW candidate Rally: a responder within 15.0 of the dog answers its alarm (the copy says 5.0), so Tom, 12 from
+# the dog, comes running; Jem, 40 off in the far field, still does not.
+Call.call = 15.0
+# An earlier candidate, Melee: blows land only within 1.5 (the default 0.0 reaches anyone, anywhere), so the wolf does
+# not bite Dolly from across the field, and Tom must run to it before he strikes.
+Fight.reach = 1.5

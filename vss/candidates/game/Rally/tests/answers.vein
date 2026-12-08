@@ -1,0 +1,149 @@
+// Rally (defaults: call 0.0 = from anywhere, halt true) with Watch, Pursue and Seek: a wolf of side 2 walks into a dog's
+// sight, stays, and walks out again. The guard (side 1, #Responder) is rallied ONCE (@Rallied naming the guard, the dog
+// and the wolf); the dog is a #Responder too (no $Motion, so it pursues nowhere) and answers its own alarm once, though
+// `call` 0.0 asks every responder and the dog is one of them. The guard runs after the wolf, and stands down (@StoodDown) once the wolf is out of sight: no #Pursuer, no
+// #Rallied, no #Moving, and it stays where it halted. A #Dead responder of side 1 and a living responder of the wolf's
+// side are never called; a body the program made a #Pursuer itself is never stood down.
+//   veinc run vss/candidates/game/Rally/tests/answers.vein --ticks 70
+bundle Answers by vsstest {
+    need "vss.Rally"
+    need "vss.Watch"
+    need "vss.Pursue"
+    need "vss.Seek"
+    need "Vein.Console"
+    need "Vein.Graphics"   // COMPILER-LIMITS L3: Watch names *Vein.Graphics.Looks.#Hidden; this bundle declares marks
+
+    mark #Walker
+    mark #Guard
+    mark #Own
+
+    shard Call from *vss.Rally.Call.!Rally
+    shard Lookout from *vss.Watch.Lookout.!Watch
+    shard Chase from *vss.Pursue.Hunt.!Pursue
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    shard Seed {
+        run once {
+            let dog = spawn()
+            attach $Name to dog { text: "dog" }
+            attach $Position to dog { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Team to dog { side: 1 }
+            mark dog #Watcher #Responder
+            let guard = spawn()
+            attach $Name to guard { text: "guard" }
+            attach $Position to guard { x: -5.0, y: 0.0, z: 0.0 }
+            attach $Motion to guard { x: -5.0, y: 0.0, z: 0.0 }
+            attach $Speed to guard { value: 60.0 }
+            attach $Team to guard { side: 1 }
+            mark guard #Responder #Guard
+            let fallen = spawn()
+            attach $Name to fallen { text: "fallen" }
+            attach $Position to fallen { x: -1.0, y: 0.0, z: 0.0 }
+            attach $Motion to fallen { x: -1.0, y: 0.0, z: 0.0 }
+            attach $Speed to fallen { value: 60.0 }
+            attach $Team to fallen { side: 1 }
+            mark fallen #Responder #Dead
+            // The wolf's own side: a responder, but the alarm is not its side's. No $Health, so nobody chases it.
+            let cub = spawn()
+            attach $Name to cub { text: "cub" }
+            attach $Position to cub { x: 30.0, y: 0.0, z: 0.0 }
+            attach $Motion to cub { x: 30.0, y: 0.0, z: 0.0 }
+            attach $Speed to cub { value: 60.0 }
+            attach $Team to cub { side: 2 }
+            mark cub #Responder
+            // A pursuer the program made itself (and a responder too): Rally neither calls it nor stands it down.
+            let hunter = spawn()
+            attach $Name to hunter { text: "hunter" }
+            attach $Position to hunter { x: -40.0, y: 0.0, z: 0.0 }
+            attach $Motion to hunter { x: -40.0, y: 0.0, z: 0.0 }
+            attach $Speed to hunter { value: 0.0 }
+            attach $Team to hunter { side: 1 }
+            mark hunter #Responder #Pursuer #Own
+            let wolf = spawn()
+            attach $Name to wolf { text: "wolf" }
+            attach $Position to wolf { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Health to wolf { hp: 10.0, max: 10.0 }
+            attach $Team to wolf { side: 2 }
+            mark wolf #Walker
+        }
+    }
+
+    // The wolf: x = 20 - frame up to frame 14 (x = 6, in the dog's range 8 from frame 12), stands to frame 25, then runs
+    // out two a frame (x = 10 at frame 27, out of range).
+    shard Wolf {
+        each tick as t {
+            target $Position #Walker as w {
+                if t.frame <= 14 {
+                    w.Position.x = 20.0 - t.frame
+                } else if t.frame > 25 {
+                    w.Position.x = 6.0 + (t.frame - 25) * 2.0
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var rallied = 0
+        var dogRallied = 0
+        var rallyAt = 0
+        var stood = 0
+        var stoodAt = 0
+        var haltX = 0.0
+        var movedAfter = false
+        var chased = false
+        var bad = 0
+        each tick as t { frame = t.frame }
+        hear @Rallied as r {
+            target $Name #Watcher on r.who as d { dogRallied += 1 }
+            target $Name #Guard on r.who as g {
+                rallied += 1
+                rallyAt = frame
+            }
+            target $Name not #Watcher on r.who as g {
+                target $Name on r.caller as c {
+                    target $Name on r.what as w {
+                        if g.Name.text == "guard" and c.Name.text == "dog" and w.Name.text == "wolf" {
+                            do print("ok   @Rallied names the guard, the dog that called and the wolf")
+                        } else {
+                            do print("FAIL @Rallied: " + g.Name.text + " called by " + c.Name.text + " for " + w.Name.text)
+                            bad += 1
+                        }
+                    }
+                }
+            }
+        }
+        hear @StoodDown as s {
+            target $Name #Guard on s.who as g {
+                stood += 1
+                stoodAt = frame
+            }
+            target $Name not #Guard not #Watcher on s.who as g { do print("FAIL @StoodDown of " + g.Name.text) bad += 1 }
+        }
+        settled {
+            target $Position #Guard as g {
+                // While rallied it runs after the wolf: it gets past x = 0 (it started at -5).
+                if g carries #Rallied and g.Position.x > 0.0 { chased = true }
+                if stood == 1 and frame == stoodAt + 1 { haltX = g.Position.x }
+                if stood == 1 and frame > stoodAt + 1 and not (g.Position.x == haltX) { movedAfter = true }
+            }
+            target $Name #Rallied not #Guard not #Watcher as o { do print("FAIL " + o.Name.text + " is #Rallied") bad += 1 }
+        }
+        each tick as t {
+            if t.frame == 60 {
+                if rallied == 1 and rallyAt >= 12 and rallyAt <= 14 { do print("ok   rallied once, at frame \(rallyAt)") } else { do print("FAIL rallied \(rallied) times, last at frame \(rallyAt)") bad += 1 }
+                if dogRallied == 1 { do print("ok   the dog, a responder too, answered its own alarm once") } else { do print("FAIL the dog answered \(dogRallied) times") bad += 1 }
+                if chased { do print("ok   the rallied guard ran after the wolf") } else { do print("FAIL the guard never ran after the wolf") bad += 1 }
+                if stood == 1 and stoodAt >= 28 and stoodAt <= 31 { do print("ok   stood down once, at frame \(stoodAt), when the wolf was out of sight") } else { do print("FAIL stood down \(stood) times, last at frame \(stoodAt)") bad += 1 }
+                target $Position #Guard as g {
+                    if not (g carries #Pursuer) and not (g carries #Rallied) and not (g carries #Moving) { do print("ok   the guard is no #Pursuer, #Rallied or #Moving any more") } else { do print("FAIL the guard still carries #Pursuer, #Rallied or #Moving") bad += 1 }
+                }
+                if not movedAfter { do print("ok   halt: the guard stayed where it stood down (x \(*Vein.Math.Round.roundTo(haltX, 2)))") } else { do print("FAIL the guard moved after it stood down") bad += 1 }
+                target $Name #Own as h {
+                    if h carries #Pursuer { do print("ok   the program's own #Pursuer is left a #Pursuer") } else { do print("FAIL the program's own #Pursuer was stood down") bad += 1 }
+                }
+                if bad == 0 { do print("ok   a #Dead responder and the wolf's own side were never called") do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

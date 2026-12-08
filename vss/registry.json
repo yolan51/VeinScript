@@ -1100,6 +1100,45 @@
       ],
       "differsFrom": "vss.Pursue's `sight` picks a quarry to walk to and says nothing; vss.Contact says a touch (@Collided within reach), not a sighting, and is for overlap. near.vein's guard says @Spotted every frame (no edge) from its own $Wanted. Watch says it once on entry and @Unseen once on exit, and keeps the state as a mark (#Seen) other shards can query. `veinc vocab spot sight seen watch`: no registry word.",
       "reason": "Nothing in stdlib/, the registry or vss/ says 'a foe came into sight', so a body that should react to one (an alarm, a chase that waits, a gate) has nothing to hear; the one program that wants it (near.vein) re-says it every frame. With Watch, watched_pasture's shepherd waits for the dog's alarm with one rule of game code."
+    },
+    {
+      "bundle": "vss.Rally",
+      "shard": "*vss.Rally.Call.!Rally",
+      "path": "vss/candidates/game/Rally/Rally.vein",
+      "status": "candidate",
+      "run": "2026-12-08T0035Z",
+      "uses": [
+        "vss.Watch (@Spotted names the watcher that gives the alarm; #Seen says a foe is still in sight, so when to stand down)",
+        "vss.Pursue (#Pursuer is what a rallied responder is given and loses; Pursue then picks its quarry)",
+        "vss.Seek (walks the responder; #Moving is taken when it halts)",
+        "vss.Melee, vss.Wounds, vss.Mortality (in rallied_pasture: the fight that ends the alarm — #Dead lets the foe go)",
+        "$Team (registry: who answers — the watcher's side, never side 0)",
+        "$Position $Motion (registry: D35's grid for `call`; a halted responder's goal is where it stands)",
+        "#Dead #Moving (registry)"
+      ],
+      "declares": [
+        "#Responder (shared: the role of a body that answers alarms)",
+        "#Rallied (shared: the state of a body pursuing because of an alarm, given and taken with #Pursuer)",
+        "@Rallied { who: Entity, caller: Entity, what: Entity } (shared: a responder answered)",
+        "@StoodDown { who: Entity } (shared: a rallied responder stood down)"
+      ],
+      "settings": [
+        "call: float = 0.0 — how near the spotting watcher a responder must stand to answer; 0.0 answers from anywhere",
+        "halt: bool = true — a responder that stands down halts where it is (false: walks on to its last goal)"
+      ],
+      "compositions": [
+        "vss/compositions/rallied_pasture/rallied_pasture.vein"
+      ],
+      "tests": [
+        "vss/candidates/game/Rally/tests/answers.vein",
+        "vss/candidates/game/Rally/tests/call_range.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/watched_pasture (its one rule: hear @Spotted from the #Dog → the shepherd is a #Pursuer; nothing ever takes it back, so he pursues any foe for good)",
+        "samples/near.vein (the guard hears its own @Spotted and only prints: an alarm with nobody to answer it)"
+      ],
+      "differsFrom": "vss.Watch SAYS a foe came into sight (@Spotted/@Unseen, #Seen) and moves nobody; vss.Pursue CHASES whoever wears #Pursuer and never gives or takes it. Rally is the link between them: it gives #Pursuer to the watcher's side's #Responders on the alarm and takes it back (only from those it rallied, marked #Rallied) when no foe is #Seen. `veinc vocab rally alarm responder guard call`: no registry word.",
+      "reason": "An alarm that sends someone, and a chase that ends, had to be written by hand in each program (watched_pasture's Alarm rule, and nowhere at all for standing down). With Rally, rallied_pasture has no rule of its own: the dog sees, Tom answers, fights, and stands down when the wolf falls."
     }
   ],
   "gates": {
@@ -1121,6 +1160,7 @@
     "2026-12-07T0035Z": "check/run: bash vss/check-all.sh ALL PASS (97 checks, 73 runs: 24 candidate bundle files, 53 tests, 20 compositions). Ending tests: ends.vein without the Won copy 3 FAIL; tunes.vein without its tunes 2 FAIL; leaves.vein with leave = false trips its FAIL line; exitCode = 3 exits 3. ended_slime: without Won.words 1 FAIL, without Won.after 1 FAIL, without Gauges.purse 1 FAIL, without vein.marks 4 FAIL. veinc emit ended_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-07T0637Z": "vss/check-all.sh: ALL PASS (102 checks, 77 runs: 25 candidate bundle files, 56 tests, 21 compositions). Flight negatives: flees with odds 0.0 → 5 FAIL; cornered with odds 1.0 → 4 FAIL; stays with ends = true → 2 FAIL. fled_slime: without Run.words 1 FAIL, without Choices.unknown 1 FAIL, without vein.marks 1 FAIL (Moves answers a line after the end). veinc emit fled_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-07T1237Z": "check/run/integration: all pass (vss/check-all.sh: 106 checks, 80 runs; 26 candidate bundle files, 58 tests, 22 compositions). Leave negatives: leaves without #Exit on the door FAILs (watchdog); leaves with pause = false FAILs (Play counted 7); tunes with words = \"Bye.\" FAILs; tunes without its own quit exits 7 (code reaches @Quit). farewell_menu negatives: without Door.words, without Choices.unknown, without vein.marks: 1 FAIL each. veinc emit farewell_menu: no notes.",
-    "2026-12-07T1833Z": "check/run/integration: all pass (vss/check-all.sh, 110 checks, 83 runs). Watch: 5 shard mutations each FAIL a test. watched_pasture negatives: Lookout.range, Chase.stop and the alarm rule each removed in turn give a FAIL. veinc emit: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name. New limit L3 (qualified mark in a template, VS0218 in a mark-declaring copier)."
+    "2026-12-07T1833Z": "check/run/integration: all pass (vss/check-all.sh, 110 checks, 83 runs). Watch: 5 shard mutations each FAIL a test. watched_pasture negatives: Lookout.range, Chase.stop and the alarm rule each removed in turn give a FAIL. veinc emit: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name. New limit L3 (qualified mark in a template, VS0218 in a mark-declaring copier).",
+    "2026-12-08T0035Z": "check/run/integration: see vss/reports/2026-12-08T0035Z.md (vss/check-all.sh and dotnet test src/Vein.Tests)."
   }
 }

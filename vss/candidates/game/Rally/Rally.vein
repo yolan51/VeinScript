@@ -1,0 +1,107 @@
+// vss/candidates/game/Rally/Rally.vein — CANDIDATE (VSS shard factory, 2026-12-08).
+//
+//   shard Call from *vss.Rally.Call.!Rally { tune call = 10.0 }
+//   shard Lookout from *vss.Watch.Lookout.!Watch          (who gives the alarm: @Spotted)
+//   shard Chase from *vss.Pursue.Hunt.!Pursue              (what a rallied body does: pursue)
+//   shard Walk from *vss.Seek.Travel.!Seek                 (how it gets there)
+//   mark guard #Responder      (with $Position $Motion $Speed $Team, like any #Pursuer)
+//
+// vss/compositions/watched_pasture hand-rolls an alarm: `hear @Spotted` from the dog → the shepherd is a #Pursuer. That
+// is half of it, and the other half cannot be written there without more glue: when the wolf is gone (out of sight,
+// or dead) the shepherd is still a #Pursuer for ever, and with Pursue's `sight` at 0.0 he walks after any foe anywhere.
+// samples/near.vein's guard hears its own @Spotted and only prints. Nothing in stdlib/, the registry or vss/ answers an
+// alarm: Watch SAYS a foe came near and never moves anyone; Pursue CHASES whoever wears #Pursuer and never gives it.
+//
+// The ideas: answering alarms is a ROLE, so it is a mark (#Responder); "out because of an alarm" is a STATE, so it is a
+// mark too (#Rallied), given with Pursue's #Pursuer and taken with it, so a pursuer the program made itself is never
+// stood down by this shard. Who answers is the registry's $Team: the spotting watcher's side, within `call` of it (D35's
+// grid). They stand down when no body of another side is #Seen any more (Watch takes #Seen when a foe leaves, hides
+// or dies), and halt where they stand.
+
+bundle Rally by vss {
+    need "vss.Watch"
+    need "vss.Pursue"
+    // A copy reads as the bundle that copies it (D27, COMPILER-LIMITS L1/L3): the template names Watch's and Pursue's
+    // words in full, and a copier needs both bundles anyway to copy their templates.
+
+    publicator Call {
+        shared("Answers a watcher's alarm: a copied Rally makes it a #Pursuer while a foe of its side is #Seen.")
+        mark #Responder
+
+        shared("Out because of an alarm: given with #Pursuer by a copied Rally, taken with it when no foe is #Seen.")
+        mark #Rallied
+
+        shared("A responder answered an alarm: `caller` is the watcher that spotted, `what` the foe it spotted.")
+        event @Rallied { who: Entity, caller: Entity, what: Entity }
+
+        shared("A rallied responder stood down: no body of another side is #Seen any more, or it fell.")
+        event @StoodDown { who: Entity }
+
+        // A body that is already a #Pursuer is left alone: it pursues for its own reasons, and it is not this shard's
+        // to stand down. #Rallied and #Pursuer land at the commit, so a second @Spotted in the same drain does not
+        // call the same responder twice: it is not a #Pursuer yet, but each handled event is its own commit point.
+        shared("Copy it: on @Spotted, living #Responders of the watcher's side within `call` pursue; they stand down when no foe is #Seen.")
+        shard Rally {
+            tune("How near a responder must stand to the watcher that spotted to answer (world units); 0.0 answers from anywhere.")
+            var call: float = 0.0
+            tune("Whether a responder that stands down halts where it is (true) or walks on to its last goal (false).")
+            var halt: bool = true
+
+            hear *vss.Watch.Lookout.@Spotted as s {
+                target $Team not #Dead on s.who as w {
+                    if not (w.Team.side == 0) {
+                        // The watcher itself answers too when it is a responder (`near` never yields the one asking).
+                        if w carries #Responder not *vss.Pursue.Hunt.#Pursuer {
+                            mark w #Rallied
+                            mark w *vss.Pursue.Hunt.#Pursuer
+                            emit @Rallied { who: w, caller: w, what: s.what }
+                        }
+                        if call > 0.0 {
+                            target $Team #Responder not #Dead not *vss.Pursue.Hunt.#Pursuer on near(w, call) as r {
+                                if r.Team.side == w.Team.side {
+                                    mark r #Rallied
+                                    mark r *vss.Pursue.Hunt.#Pursuer
+                                    emit @Rallied { who: r, caller: w, what: s.what }
+                                }
+                            }
+                        } else {
+                            target $Team #Responder not #Dead not *vss.Pursue.Hunt.#Pursuer as r {
+                                // The watcher was answered above: marks land at the commit, so it is still here.
+                                if r.Team.side == w.Team.side and not (Entity == s.who) {
+                                    mark r #Rallied
+                                    mark r *vss.Pursue.Hunt.#Pursuer
+                                    emit @Rallied { who: r, caller: w, what: s.what }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Read in `settled`, after Watch has given and taken #Seen for the frame before: a foe that left is let go
+            // by Watch, and its responders stand down the frame after.
+            settled {
+                target $Team #Rallied as r {
+                    var foe = false
+                    target $Team *vss.Watch.Lookout.#Seen not #Dead as f {
+                        if not foe and not (f.Team.side == 0) and not (f.Team.side == r.Team.side) { foe = true }
+                    }
+                    if r carries #Dead { foe = false }
+                    if not foe {
+                        unmark r #Rallied
+                        unmark r *vss.Pursue.Hunt.#Pursuer
+                        if halt {
+                            target $Position $Motion on r as h {
+                                h.Motion.x = h.Position.x
+                                h.Motion.y = h.Position.y
+                                h.Motion.z = h.Position.z
+                            }
+                            unmark r #Moving
+                        }
+                        emit @StoodDown { who: r }
+                    }
+                }
+            }
+        }
+    }
+}

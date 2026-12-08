@@ -1,0 +1,107 @@
+// Rally with `call = 5.0` and `halt = false` set at the copy: a wolf comes into the dog's sight. The dog is a
+// #Responder itself and answers its own alarm (caller = itself); the near guard (3 from the dog) answers; the far guard
+// (10 from the dog) does not. The wolf then falls (#Dead): Watch lets it go, both responders stand down, and with
+// `halt` off they walk on to the last place Pursue gave them instead of halting.
+//   veinc run vss/candidates/game/Rally/tests/call_range.vein --ticks 70
+bundle CallRange by vsstest {
+    need "vss.Rally"
+    need "vss.Watch"
+    need "vss.Pursue"
+    need "vss.Seek"
+    need "Vein.Console"
+    need "Vein.Graphics"   // COMPILER-LIMITS L3
+
+    mark #Walker
+    mark #Near
+    mark #Far
+    mark #Dog
+
+    shard Call from *vss.Rally.Call.!Rally { tune call = 5.0  tune halt = false }
+    shard Lookout from *vss.Watch.Lookout.!Watch
+    shard Chase from *vss.Pursue.Hunt.!Pursue
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    shard Seed {
+        run once {
+            let dog = spawn()
+            attach $Name to dog { text: "dog" }
+            attach $Position to dog { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Motion to dog { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Speed to dog { value: 6.0 }
+            attach $Team to dog { side: 1 }
+            mark dog #Watcher #Responder #Dog
+            let near = spawn()
+            attach $Name to near { text: "near" }
+            attach $Position to near { x: -3.0, y: 0.0, z: 0.0 }
+            attach $Motion to near { x: -3.0, y: 0.0, z: 0.0 }
+            attach $Speed to near { value: 6.0 }
+            attach $Team to near { side: 1 }
+            mark near #Responder #Near
+            let far = spawn()
+            attach $Name to far { text: "far" }
+            attach $Position to far { x: -10.0, y: 0.0, z: 0.0 }
+            attach $Motion to far { x: -10.0, y: 0.0, z: 0.0 }
+            attach $Speed to far { value: 6.0 }
+            attach $Team to far { side: 1 }
+            mark far #Responder #Far
+            let wolf = spawn()
+            attach $Name to wolf { text: "wolf" }
+            attach $Position to wolf { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Health to wolf { hp: 10.0, max: 10.0 }
+            attach $Team to wolf { side: 2 }
+            mark wolf #Walker
+        }
+    }
+
+    // The wolf: x = 20 - frame up to frame 14 (x = 6, seen from frame 12), then stands; it falls at frame 20.
+    shard Wolf {
+        each tick as t {
+            target $Position #Walker not #Dead as w {
+                if t.frame <= 14 { w.Position.x = 20.0 - t.frame }
+                if t.frame == 20 { mark w #Dead }
+            }
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var dogCalled = 0
+        var nearCalled = 0
+        var farCalled = 0
+        var stood = 0
+        var stoodAt = 0
+        var nearAtStand = 0.0
+        var bad = 0
+        each tick as t { frame = t.frame }
+        hear @Rallied as r {
+            target $Name on r.caller as c {
+                if not (c.Name.text == "dog") { do print("FAIL called by " + c.Name.text) bad += 1 }
+            }
+            target $Name on r.who as g {
+                if g.Name.text == "dog" { dogCalled += 1 }
+                if g.Name.text == "near" { nearCalled += 1 }
+                if g.Name.text == "far" { farCalled += 1 }
+            }
+        }
+        hear @StoodDown as s {
+            stood += 1
+            stoodAt = frame
+            target $Position #Near on s.who as n { nearAtStand = n.Position.x }
+        }
+        each tick as t {
+            if t.frame == 60 {
+                if dogCalled == 1 { do print("ok   the watcher, a responder too, answered its own alarm once") } else { do print("FAIL the dog answered \(dogCalled) times") bad += 1 }
+                if nearCalled == 1 { do print("ok   call = 5.0 at the copy: the guard 3 from the dog answered") } else { do print("FAIL the near guard answered \(nearCalled) times") bad += 1 }
+                if farCalled == 0 { do print("ok   call = 5.0 at the copy: the guard 10 from the dog did not") } else { do print("FAIL the far guard answered \(farCalled) times: call was not taken") bad += 1 }
+                if stood == 2 and stoodAt == 20 { do print("ok   both stood down the frame the wolf fell (frame \(stoodAt)): a #Dead foe is no foe") } else { do print("FAIL stood down \(stood) times, last at frame \(stoodAt)") bad += 1 }
+                target $Position #Near as n {
+                    if n.Position.x > nearAtStand + 1.0 and not (n carries #Pursuer) { do print("ok   halt = false at the copy: the near guard walked on (x \(*Vein.Math.Round.roundTo(nearAtStand, 2)) → \(*Vein.Math.Round.roundTo(n.Position.x, 2)))") } else { do print("FAIL the near guard halted at x \(n.Position.x) (stood down at \(nearAtStand)): halt = false was not taken") bad += 1 }
+                }
+                target $Position #Far as f {
+                    if f.Position.x == -10.0 { do print("ok   the far guard never moved") } else { do print("FAIL the far guard moved to \(f.Position.x)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
