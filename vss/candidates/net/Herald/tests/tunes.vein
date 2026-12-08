@@ -1,0 +1,39 @@
+// Herald with its settings moved at the copy: `prefix = "[arena] "`, `story = false`, `echo = true`. Two peers made by
+// hand. An @Announce goes to both as "[arena] the gate opens"; a Chronicle @Told goes to nobody. (`echo` prints
+// "[arena] the gate opens" once on this console, and not the @Told: a program cannot hear @Print (VS0362), so that
+// line is seen in the run's output, not asserted here.)
+//   veinc run vss/candidates/net/Herald/tests/tunes.vein --ticks 20
+bundle HeraldTunes by vsstest {
+    need "vss.Herald"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+
+    shard Crier from *vss.Herald.Crier.!Herald { tune prefix = "[arena] "  tune story = false  tune echo = true }
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Peer to a { addr: #Ann }
+            let b = spawn()
+            attach $Peer to b { addr: #Bob }
+        }
+    }
+
+    shard Check {
+        var sent = ""
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u { sent += "\(u.to)<\(u.text);" }
+        each tick as t {
+            if t.frame == 1 {
+                emit @Announce { text: "the gate opens" }
+                emit *vss.Chronicle.Story.@Told { line: "Ann slew Bob", who: 0, what: 0 }
+            }
+            if t.frame == 4 {
+                if sent == "Ann<[arena] the gate opens;Bob<[arena] the gate opens;" { do print("ok   each peer gets \"[arena] the gate opens\"; the @Told goes to nobody (story off)") } else { do print("FAIL sent: \(sent)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

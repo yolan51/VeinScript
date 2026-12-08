@@ -1,0 +1,82 @@
+// vss/compositions/told_duel — two players join a server, each gets a fighter, and both are told the duel.
+//
+//   veinc run vss/compositions/told_duel/told_duel.vein --ticks 400
+//
+// tag_arena and peer_walk tell their peers by hand (`target $Peer as p { emit @Send … }` inside a game rule), and no
+// composition so far could send a player Chronicle's story of a fight: it was printed on the server's console only.
+// Here the game's code is one rule — a peer that joins gets a fighter it OWNS, on a side of its own, and the arena
+// says so — and every line the players read is sent by copies:
+//   - the NEW candidate Herald: each @Announce (the arena's "Ann enters the arena") and each Chronicle @Told ("Ann
+//     bested Bob") goes to every $Peer, after the project's prefix;
+//   - the earlier candidates: Roster (who joined: Ann first, then Bob), Melee, Wounds and Mortality (the duel, the
+//     blows, the death), Chronicle (the death, in words).
+// Headless, every line sent comes back as @Undelivered, which is how the program sees what each player was told;
+// Roster's `strikes` is set high so those echoes do not send the players away.
+//
+// The script, as peers would type it: frame 1 Ann "hi", frame 2 Bob "hi"; nothing after. Ann's fighter (5 a blow)
+// kills Bob's (10 hp) with its second blow; Bob's (1 a blow) never gets far.
+
+bundle ToldDuel by vsscomp {
+    need "Vein.Console"
+    need "vss.Herald"
+    need "vss.Roster"
+    need "vss.Chronicle"
+    need "vss.Melee"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Ann
+    mark #Bob
+    mark #Avatar
+
+    shard Crier from *vss.Herald.Crier.!Herald
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 50 }
+    shard Tale from *vss.Chronicle.Story.!Chronicle { tune echo = false }
+    shard Fight from *vss.Melee.Fight.!Melee
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    // The game's one rule.
+    shard Arena {
+        hear *vss.Roster.Peers.@Joined as j {
+            let a = spawn()
+            attach $Name to a { text: "\(j.addr)" }
+            attach $Health to a { hp: 10.0, max: 10.0 }
+            attach $Team to a { side: j.seat + 1 }
+            if j.seat == 0 {
+                attach $Fighter to a { power: 5.0, every: 1.0 }
+            } else {
+                attach $Fighter to a { power: 1.0, every: 1.0, wait: 0.5 }
+            }
+            attach $Owner to a { ownerId: j.who }
+            mark a #Avatar
+            emit @Announce { text: "\(j.addr) enters the arena" }
+        }
+    }
+
+    // The players' hands, and the checks.
+    shard Script {
+        var toAnn = ""
+        var toBob = ""
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u {
+            if u.to == #Ann { toAnn += "\(u.text);" }
+            if u.to == #Bob { toBob += "\(u.text);" }
+        }
+        each tick as t {
+            if t.frame == 1 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" } }
+            if t.frame == 2 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "hi" } }
+            if t.frame == 300 {
+                // vein.settings: Crier.prefix = "[arena] " (the copy leaves "") and Tale.slew = "bested" (Chronicle's
+                // default is "slew"). Ann joined alone, so she hears her own entrance; Bob joined after it.
+                let want = "[arena] Bob enters the arena;[arena] Ann bested Bob;"
+                if toAnn == "[arena] Ann enters the arena;" + want { do print("ok   Ann is told both entrances and the end, each after \"[arena] \"") } else { do print("FAIL Ann was told: \(toAnn)") bad += 1 }
+                if toBob == want { do print("ok   Bob is told his entrance and the end, \"Ann bested Bob\" (vein.settings' word), not Ann's earlier entrance") } else { do print("FAIL Bob was told: \(toBob)") bad += 1 }
+                var fallen = ""
+                target $Name #Avatar #Dead as d { fallen += "\(d.Name.text);" }
+                if fallen == "Bob;" { do print("ok   Bob's fighter is the one that fell, and only it") } else { do print("FAIL fallen: \(fallen)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

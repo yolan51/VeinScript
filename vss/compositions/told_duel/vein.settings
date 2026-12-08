@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.ToldDuel]
+# The NEW candidate Herald: every line a player is told starts "[arena] " (the copy leaves it "").
+Crier.prefix = "[arena] "
+# An earlier candidate, Chronicle: the duel's end reads "Ann bested Bob" (its default word is "slew").
+Tale.slew = "bested"

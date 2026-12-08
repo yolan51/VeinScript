@@ -1,0 +1,4 @@
+{
+  "Principal": "told_duel.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/net" ]
+}

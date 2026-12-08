@@ -1,0 +1,51 @@
+// vss/candidates/net/Herald/Herald.vein — CANDIDATE (VSS shard factory, 2026-12-08).
+//
+//   shard Crier from *vss.Herald.Crier.!Herald { tune prefix = "[arena] " }
+//   emit @Announce { text: "Bob is it" }            // from any rule of the game: every peer is told
+//
+// A program that answers peers says its OWN lines to all of them by hand, every time: vss/compositions/tag_arena
+// ("<name> is it") and vss/compositions/peer_walk ("<name> is at <x>") each nest `target $Peer as p { emit @Send … }`
+// inside a game rule, and samples/arena/server.vein does the same for its board (now vss.Board). vss.Roster's Relay
+// passes on what a PEER said; nothing passes on what the GAME says, so Chronicle's story of a fight ("Ann slew Bob")
+// is told on the server's console and never reaches a player.
+//
+// The ideas: a line for everyone is an event, @Announce, so a rule says it without knowing who is listening; the
+// listeners are vss.Roster's `$Peer`s, whoever joined; Chronicle's @Told (a line of the fight's story) goes the same
+// way unless `story` is off; how a line looks (a prefix) and whether the console keeps a copy are the project's
+// choice. An empty line is no line: nothing is sent.
+bundle Herald by vss {
+    // The copier needs "vss.Roster" too, for the bare `$Peer` below (a copy reads as its new bundle, D27).
+    // Chronicle's @Told is heard by its full name, so a copier that tells no story need not `need` Chronicle.
+    need "vss.Roster"
+    need "vss.Chronicle"
+
+    publicator Crier {
+        shared("A line this program says to every peer: the game's own words (a tag, an arrival, a winner).")
+        event @Announce { text: string }
+
+        shared("Copy it: each @Announce (and, with `story`, each Chronicle @Told) is sent as a line to every $Peer.")
+        shard Herald {
+            tune("Put in front of every line sent: \"* \", \"[arena] \". \"\" = the line as it was said.")
+            var prefix: string = ""
+            tune("Also send Chronicle's @Told lines, the fight's story (\"Ann slew Bob\").")
+            var story: bool = true
+            tune("Also print each line on this program's own console (a server log).")
+            var echo: bool = false
+
+            SF tell(text: string) {
+                if not (text == "") {
+                    let line = prefix + text
+                    target $Peer as p {
+                        emit *Vein.Net.Peer.@Send { to: p.Peer.addr, text: line }
+                    }
+                    if echo { emit *Vein.Console.Io.@Print { text: line } }
+                }
+            }
+
+            hear *vss.Herald.Crier.@Announce as a { do tell(a.text) }
+            hear *vss.Chronicle.Story.@Told as t {
+                if story { do tell(t.line) }
+            }
+        }
+    }
+}

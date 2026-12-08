@@ -1139,6 +1139,42 @@
       ],
       "differsFrom": "vss.Watch SAYS a foe came into sight (@Spotted/@Unseen, #Seen) and moves nobody; vss.Pursue CHASES whoever wears #Pursuer and never gives or takes it. Rally is the link between them: it gives #Pursuer to the watcher's side's #Responders on the alarm and takes it back (only from those it rallied, marked #Rallied) when no foe is #Seen. `veinc vocab rally alarm responder guard call`: no registry word.",
       "reason": "An alarm that sends someone, and a chase that ends, had to be written by hand in each program (watched_pasture's Alarm rule, and nowhere at all for standing down). With Rally, rallied_pasture has no rule of its own: the dog sees, Tom answers, fights, and stands down when the wolf falls."
+    },
+    {
+      "bundle": "vss.Herald",
+      "shard": "*vss.Herald.Crier.!Herald",
+      "path": "vss/candidates/net/Herald/Herald.vein",
+      "status": "candidate",
+      "run": "2026-12-08T0636Z",
+      "uses": [
+        "vss.Roster ($Peer: every peer that joined is a listener; @Joined is where a game says who arrived)",
+        "vss.Chronicle (@Told: the fight's story now reaches players, not only the server console)",
+        "vss.Melee, vss.Wounds, vss.Mortality (in told_duel: the duel whose end is told)",
+        "*Vein.Net.Peer.@Send",
+        "$Name, $Health, $Team, $Owner (registry, in told_duel)"
+      ],
+      "declares": [
+        "@Announce { text: string } (shared)"
+      ],
+      "settings": [
+        "prefix: string = \"\" — put in front of every line sent",
+        "story: bool = true — also send Chronicle's @Told lines",
+        "echo: bool = false — also print each line on this program's console"
+      ],
+      "compositions": [
+        "vss/compositions/told_duel"
+      ],
+      "tests": [
+        "vss/candidates/net/Herald/tests/announces.vein",
+        "vss/candidates/net/Herald/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/tag_arena (Board's @Tagged: target $Peer → @Send \"<name> is it\")",
+        "vss/compositions/peer_walk (Board's @Arrived: target $Peer → @Send \"<name> is at <x>\")",
+        "samples/arena/server.vein (Broadcast: target $Player → @Send the board; the board itself is vss.Board)"
+      ],
+      "differsFrom": "vss.Roster's Relay passes on what a PEER said (an @Message, to the others); vss.Board sends the $Cell board when it changes; stdlib Vein.Net's send(dest, text) reaches one peer. Herald sends what THIS program says (@Announce, Chronicle's @Told) to every $Peer.",
+      "reason": "Two compositions nest target $Peer → @Send inside a game rule to tell every player a line, and Chronicle's story of a fight could not reach a player at all. With Herald a rule says emit @Announce { text }, and told_duel's players are told the whole duel by copies."
     }
   ],
   "gates": {
@@ -1161,6 +1197,7 @@
     "2026-12-07T0637Z": "vss/check-all.sh: ALL PASS (102 checks, 77 runs: 25 candidate bundle files, 56 tests, 21 compositions). Flight negatives: flees with odds 0.0 → 5 FAIL; cornered with odds 1.0 → 4 FAIL; stays with ends = true → 2 FAIL. fled_slime: without Run.words 1 FAIL, without Choices.unknown 1 FAIL, without vein.marks 1 FAIL (Moves answers a line after the end). veinc emit fled_slime: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-07T1237Z": "check/run/integration: all pass (vss/check-all.sh: 106 checks, 80 runs; 26 candidate bundle files, 58 tests, 22 compositions). Leave negatives: leaves without #Exit on the door FAILs (watchdog); leaves with pause = false FAILs (Play counted 7); tunes with words = \"Bye.\" FAILs; tunes without its own quit exits 7 (code reaches @Quit). farewell_menu negatives: without Door.words, without Choices.unknown, without vein.marks: 1 FAIL each. veinc emit farewell_menu: no notes.",
     "2026-12-07T1833Z": "check/run/integration: all pass (vss/check-all.sh, 110 checks, 83 runs). Watch: 5 shard mutations each FAIL a test. watched_pasture negatives: Lookout.range, Chase.stop and the alarm rule each removed in turn give a FAIL. veinc emit: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name. New limit L3 (qualified mark in a template, VS0218 in a mark-declaring copier).",
-    "2026-12-08T0035Z": "check/run/integration: see vss/reports/2026-12-08T0035Z.md (vss/check-all.sh and dotnet test src/Vein.Tests)."
+    "2026-12-08T0035Z": "check/run/integration: see vss/reports/2026-12-08T0035Z.md (vss/check-all.sh and dotnet test src/Vein.Tests).",
+    "2026-12-08T0636Z": "check/run/integration: all pass (vss/check-all.sh: 118 checks, 89 runs — 29 candidate bundle files, 64 tests, 25 compositions). told_duel negatives: each of its two vein.settings lines removed gives 2 FAIL. Herald mutations (empty line sent, prefix ignored, story ignored, echo always) each caught by a test. veinc emit told_duel: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
   }
 }

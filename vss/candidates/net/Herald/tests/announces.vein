@@ -1,0 +1,60 @@
+// Herald with its defaults: three peers (made by hand, no Roster). An @Announce reaches all three, as it was said; an
+// empty one sends nothing; a Chronicle @Told (said by hand, no Chronicle copy) goes too, since `story` is on by default;
+// a peer that arrives later hears the lines said after it, not before. Headless, every @Send comes back as
+// @Undelivered, which is how the test sees where a line went. Tripwire: one line reads "FAIL echo", so a copy that
+// printed its lines by default (`echo`) would print a FAIL line.
+//   veinc run vss/candidates/net/Herald/tests/announces.vein --ticks 20
+bundle HeraldAnnounces by vsstest {
+    need "vss.Herald"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Cy
+    mark #Dee
+
+    shard Crier from *vss.Herald.Crier.!Herald
+
+    shard Seed {
+        run once {
+            let a = spawn()
+            attach $Peer to a { addr: #Ann }
+            let b = spawn()
+            attach $Peer to b { addr: #Bob }
+            let c = spawn()
+            attach $Peer to c { addr: #Cy }
+        }
+    }
+
+    shard Check {
+        var sent = ""
+        var all = ""
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u {
+            sent += "\(u.to)<\(u.text);"
+            all += "\(u.to)<\(u.text);"
+        }
+        each tick as t {
+            if t.frame == 1 {
+                emit @Announce { text: "Bob is it" }
+                emit @Announce { text: "" }
+            }
+            if t.frame == 3 {
+                if sent == "Ann<Bob is it;Bob<Bob is it;Cy<Bob is it;" { do print("ok   an @Announce reaches every peer as it was said; an empty one sends nothing") } else { do print("FAIL announce: \(sent)") bad += 1 }
+                sent = ""
+                emit *vss.Chronicle.Story.@Told { line: "FAIL echo", who: 0, what: 0 }
+            }
+            if t.frame == 5 {
+                if sent == "Ann<FAIL echo;Bob<FAIL echo;Cy<FAIL echo;" { do print("ok   a Chronicle @Told goes to every peer too (story on by default)") } else { do print("FAIL story: \(sent)") bad += 1 }
+                sent = ""
+                let d = spawn()
+                attach $Peer to d { addr: #Dee }
+            }
+            if t.frame == 7 { emit @Announce { text: "Dee is here" } }
+            if t.frame == 9 {
+                if sent == "Ann<Dee is here;Bob<Dee is here;Cy<Dee is here;Dee<Dee is here;" and indexOf(all, "Dee<") == indexOf(all, "Dee<Dee is here;") { do print("ok   a peer that arrived later hears the lines said after it, and none before") } else { do print("FAIL late peer: \(sent)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
