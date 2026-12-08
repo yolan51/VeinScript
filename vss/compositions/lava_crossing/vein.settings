@@ -1,0 +1,5 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.LavaCrossing]
+# The NEW candidate Hazard, at its copy: the lava bites once a second (`tune every = 1.0`); the project makes it bite
+# every half second, so the hero, 2.6 s on the lava, is struck 6 times (30 → 18 hp) instead of 3 (→ 24).
+Lava.every = 0.5

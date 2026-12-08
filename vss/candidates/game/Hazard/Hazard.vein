@@ -1,0 +1,83 @@
+// vss/candidates/game/Hazard/Hazard.vein — CANDIDATE (VSS shard factory, 2026-12-08T1836Z).
+//
+//   shard Lava from *vss.Hazard.Ground.!Hazard { tune harm = 2.0  tune every = 0.5 }
+//   mark t #Hazard        (on anything with a $Position and a $Collider)
+//
+// Two compositions hand-roll ground that hurts. vss/compositions/spike_road's Spikes hears @Collided, tests both
+// orders of the pair for its own #Trap and says @Strike for `spike`. vss/compositions/pit_walkers' Pit hears @Arrived
+// and writes `hp -= 100` and `$Struck` itself. Neither can hurt a body that STAYS on it (lava, fire, a poison pool):
+// @Collided is said once per touch, so a standing body is safe after the first step.
+//
+// The ideas: a hazard is a MARK (#Hazard) on any box; a touch is the collision contract (`@Collided`/`@Separated`,
+// from a host or vss.Contact); a hurt is a @Strike, so vss.Wounds lands it (shields, armor, scale) and vss.Mortality
+// names the hazard as the killer; who stands on it is kept ON the hazard ($Underfoot: seconds until each body is
+// struck again), so nothing scans.
+bundle Hazard by vss {
+    // The copier needs both too: a copy resolves bare names in its own bundle (L1) — `$Collider` and `@Strike`.
+    need "Vein.Game"
+    need "vss.Wounds"
+
+    publicator Ground {
+        shared("Ground that hurts: a living body touching it is struck by a copied Hazard.")
+        mark #Hazard
+
+        shared("The bodies on this hazard now, each with the seconds until a copied Hazard strikes it again.")
+        shape $Underfoot { ~<map> left: Entity | float }
+
+        shared("Copy it: a #Hazard strikes each living body that touches it, and again every `every` seconds it stays.")
+        shard Hazard {
+            tune("What one strike of a hazard takes, before Wounds' scale, shields and armor.")
+            var harm: float = 8.0
+            tune("Seconds between strikes on a body that stays on a hazard; 0.0 strikes once per touch.")
+            var every: float = 0.0
+
+            // A hazard keeps who stands on it. Attached in the tick, so it is there before Contact's `settled`.
+            each tick {
+                target $Collider #Hazard as z {
+                    if not (z carries $Underfoot) { attach $Underfoot to z { } }
+                }
+            }
+
+            // A touch: the pair comes in either order (`a` is the lower id), and a hazard never hurts a hazard.
+            hear *Vein.Game.Collision.@Collided as c {
+                if c.a carries #Hazard and c.b carries $Health not #Dead {
+                    if not (c.b carries #Hazard) {
+                        emit @Strike { victim: c.b, attacker: c.a, amount: harm }
+                        target $Underfoot on c.a as z { z.Underfoot.~left.put(c.b, every) }
+                    }
+                }
+                if c.b carries #Hazard and c.a carries $Health not #Dead {
+                    if not (c.a carries #Hazard) {
+                        emit @Strike { victim: c.a, attacker: c.b, amount: harm }
+                        target $Underfoot on c.b as z { z.Underfoot.~left.put(c.a, every) }
+                    }
+                }
+            }
+
+            hear *Vein.Game.Collision.@Separated as s {
+                target $Underfoot on s.a as z { z.Underfoot.~left.remove(s.b) }
+                target $Underfoot on s.b as z { z.Underfoot.~left.remove(s.a) }
+            }
+
+            // The beat: each body's own countdown, so one that just stepped on waits a whole `every`.
+            each tick as t {
+                if every > 0.0 {
+                    target $Underfoot.~left as z, e {
+                        if e.key carries $Health not #Dead {
+                            let left = e.value - t.delta
+                            if left <= 0.0 {
+                                emit @Strike { victim: e.key, attacker: z, amount: harm }
+                                z.Underfoot.~left.put(e.key, left + every)
+                            } else {
+                                z.Underfoot.~left.put(e.key, left)
+                            }
+                        } else {
+                            // Dead or gone: it is no longer standing anywhere.
+                            z.Underfoot.~left.remove(e.key)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

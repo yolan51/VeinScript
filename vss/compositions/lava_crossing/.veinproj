@@ -1,0 +1,4 @@
+{
+  "Principal": "lava_crossing.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

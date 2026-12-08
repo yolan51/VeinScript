@@ -1250,6 +1250,41 @@
       ],
       "differsFrom": "vss.Steps moves a $Cell at once, one square per letter (`move wwd`), on a grid; Orders sets a destination on the registry's $Motion (`go 6 2`) and marks #Moving, and vss.Seek walks it over time. vss.Pursue sets $Motion toward a foe for a bot; Orders for a peer's own body only.",
       "reason": "peer_walk points a peer's avatar by three nested targets (RULES-OF-THUMB 2); nothing lets a player send its body to a place, so Seek's walking could only be driven by game code or by Pursue/Rally."
+    },
+    {
+      "bundle": "vss.Hazard",
+      "shard": "*vss.Hazard.Ground.!Hazard",
+      "path": "vss/candidates/game/Hazard/Hazard.vein",
+      "status": "candidate",
+      "run": "2026-12-08T1836Z",
+      "uses": [
+        "Vein.Game.Collision @Collided / @Separated (from a host, or vss.Contact)",
+        "vss.Wounds @Strike (shields, armor, scale apply; $Struck names the hazard)",
+        "vss.Mortality (@Died's killer is the hazard)",
+        "$Health, #Dead (registry)",
+        "vss.Seek (in lava_crossing: the walk across)"
+      ],
+      "declares": [
+        "#Hazard (shared mark)",
+        "$Underfoot { ~<map> left: Entity | float } (shared: who stands on a hazard, seconds to their next strike)"
+      ],
+      "settings": [
+        "harm: float = 8.0 — what one strike takes",
+        "every: float = 0.0 — seconds between strikes on a body that stays; 0.0 = once per touch"
+      ],
+      "compositions": [
+        "vss/compositions/lava_crossing"
+      ],
+      "tests": [
+        "vss/candidates/game/Hazard/tests/once.vein",
+        "vss/candidates/game/Hazard/tests/beat.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/spike_road (Spikes: @Collided, both orders of the pair, #Trap + $Health → @Strike for a tuned `spike`)",
+        "vss/compositions/pit_walkers (Pit: on @Arrived, `hp -= 100` and `attach $Struck` written by hand)"
+      ],
+      "differsFrom": "vss.Contact only SAYS two boxes touch (@Collided/@Separated) and hurts nobody; vss.Wounds lands a @Strike someone else said; vss.Melee strikes a foe of another $Team on a timer. Hazard is the ground that says the @Strike: on touching a #Hazard, and again on each body's own beat while it stays — which no hand-rolled rule (spike_road, pit_walkers) does.",
+      "reason": "Two compositions hand-roll a hazard, each its own way (spike_road's Spikes, pit_walkers' Pit), and neither can burn a body that stays on it, since @Collided is said once per touch."
     }
   ],
   "gates": {
@@ -1274,6 +1309,7 @@
     "2026-12-07T1833Z": "check/run/integration: all pass (vss/check-all.sh, 110 checks, 83 runs). Watch: 5 shard mutations each FAIL a test. watched_pasture negatives: Lookout.range, Chase.stop and the alarm rule each removed in turn give a FAIL. veinc emit: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name. New limit L3 (qualified mark in a template, VS0218 in a mark-declaring copier).",
     "2026-12-08T0035Z": "check/run/integration: see vss/reports/2026-12-08T0035Z.md (vss/check-all.sh and dotnet test src/Vein.Tests).",
     "2026-12-08T0636Z": "check/run/integration: all pass (vss/check-all.sh: 118 checks, 89 runs — 29 candidate bundle files, 64 tests, 25 compositions). told_duel negatives: each of its two vein.settings lines removed gives 2 FAIL. Herald mutations (empty line sent, prefix ignored, story ignored, echo always) each caught by a test. veinc emit told_duel: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
-    "2026-12-08T1236Z": "check/run/integration: all pass (vss/check-all.sh: 125 checks, 95 runs — 30 candidate bundle files, 69 tests, 26 compositions). walked_lobby negatives: without Body.spacing 1 FAIL, without Go.width 2 FAIL. Avatar mutations (any owner, dead too, cell always, no edge, y reset, no #Moving, seat ignored, verb ignored, motion without speed) each caught by a test; a no-op control 0. veinc emit walked_lobby: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures."
+    "2026-12-08T1236Z": "check/run/integration: all pass (vss/check-all.sh: 125 checks, 95 runs — 30 candidate bundle files, 69 tests, 26 compositions). walked_lobby negatives: without Body.spacing 1 FAIL, without Go.width 2 FAIL. Avatar mutations (any owner, dead too, cell always, no edge, y reset, no #Moving, seat ignored, verb ignored, motion without speed) each caught by a test; a no-op control 0. veinc emit walked_lobby: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures.",
+    "2026-12-08T1836Z": "vss/check-all.sh: ALL PASS (129 checks, 98 runs: 31 candidate bundle files, 71 tests, 27 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection)."
   }
 }

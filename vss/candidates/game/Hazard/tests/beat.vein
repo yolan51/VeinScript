@@ -1,0 +1,86 @@
+// Hazard with a beat (`tune harm = 1.0  tune every = 0.5` at the copy): a body that stays on a hazard is struck on
+// entry and again every half second, each body on its OWN countdown (Cy, who steps on between two of Bob's beats,
+// waits a whole beat of his own); parting stops it; a body that dies on the beat is struck no more and leaves the hazard's $Underfoot.
+//   veinc run vss/candidates/game/Hazard/tests/beat.vein --ticks 260
+bundle Beat by vsstest {
+    need "vss.Hazard"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    mark #Bob
+    mark #Cy
+    mark #Dee
+
+    shard Lava from *vss.Hazard.Ground.!Hazard { tune harm = 1.0  tune every = 0.5 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard Seed {
+        var lava: Entity
+        var bob: Entity
+        var cy: Entity
+        var dee: Entity
+        run once {
+            lava = spawn()
+            attach $Name to lava { text: "the lava" }
+            attach $Position to lava { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to lava { width: 3.0, height: 3.0 }
+            mark lava #Hazard
+            bob = spawn()
+            attach $Health to bob { hp: 100.0, max: 100.0 }
+            mark bob #Bob
+            cy = spawn()
+            attach $Health to cy { hp: 100.0, max: 100.0 }
+            mark cy #Cy
+            dee = spawn()
+            attach $Health to dee { hp: 1.5, max: 1.5 }
+            mark dee #Dee
+        }
+        each tick as t {
+            // 60 frames a second headless: Bob stands on it 2 seconds less a few frames, Cy from frame 85, off Bob's beat.
+            if t.frame == 10 {
+                emit *Vein.Game.Collision.@Collided { a: lava, b: bob }
+                emit *Vein.Game.Collision.@Collided { a: lava, b: dee }
+            }
+            if t.frame == 85 { emit *Vein.Game.Collision.@Collided { a: lava, b: cy } }
+            if t.frame == 125 { emit *Vein.Game.Collision.@Separated { a: lava, b: bob } }
+        }
+    }
+
+    shard Check {
+        var bob = 0
+        var cy = 0
+        var dee = 0
+        var cyEarly = 0
+        var bad = 0
+
+        hear @Strike as s {
+            if s.victim carries #Bob { bob += 1 }
+            if s.victim carries #Cy { cy += 1 }
+            if s.victim carries #Dee { dee += 1 }
+        }
+
+        each tick as t {
+            // Cy stepped on at frame 85, between Bob's beats: one shared beat would strike him near frame 100; his own
+            // countdown waits until about frame 115.
+            if t.frame == 110 { cyEarly = cy }
+            if t.frame == 245 {
+                // Bob: entry (10) + beats near 40, 70, 100 — parted at 125, before the next.
+                if bob == 4 { do print("ok   entry plus one strike each half second while he stood there, none after parting: 4") } else { do print("FAIL Bob was struck \(bob) times, not 4") bad += 1 }
+                target $Health #Bob as b { if not (b.Health.hp == 96.0) { do print("FAIL Bob on \(b.Health.hp), not 96") bad += 1 } }
+                if cyEarly == 1 { do print("ok   Cy waits a whole beat of his own after stepping on") } else { do print("FAIL Cy struck \(cyEarly) times by frame 110, not 1") bad += 1 }
+                // Cy never parts: entry (85) + beats near 115, 145, 175, 205, 235.
+                if cy == 6 { do print("ok   Cy, who stays, is struck on every beat: 6 by frame 245") } else { do print("FAIL Cy struck \(cy) times, not 6") bad += 1 }
+                // Dee: 1.5 − 1 (entry) − 1 (first beat) = dead; struck no more, and gone from the lava's $Underfoot.
+                target $Health #Dee #Dead as d { if dee == 2 { do print("ok   Dee died on the first beat and was struck no more") } else { do print("FAIL Dee struck \(dee) times") bad += 1 } }
+                target $Health #Dee not #Dead as d { do print("FAIL Dee lives") bad += 1 }
+                target $Underfoot #Hazard as z {
+                    if len(z.Underfoot.~left) == 1 { do print("ok   the lava keeps only Cy: Bob parted, Dee died") } else { do print("FAIL the lava keeps \(len(z.Underfoot.~left)) bodies") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

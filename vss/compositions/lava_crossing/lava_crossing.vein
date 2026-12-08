@@ -1,0 +1,93 @@
+// vss/compositions/lava_crossing — a lava field crossed on foot, assembled: no touch, burn, wound or death written.
+//
+//   veinc run vss/compositions/lava_crossing/lava_crossing.vein --ticks 480
+//
+// spike_road writes its traps' one rule by hand (a #Trap touched by a living body says @Strike), and pit_walkers its
+// pit's (`hp -= 100` and `$Struck` on @Arrived). Neither can burn a body that STAYS on it. Here:
+//   - the NEW candidate Hazard strikes each living body that touches a #Hazard, then again every `every` seconds it
+//     stays, each body on its own beat;
+//   - the earlier candidates Contact (@Collided/@Separated from the boxes), Seek (the walk, @Arrived), Wounds (lands a
+//     @Strike) and Mortality (#Dead at 0 hp, @Died naming the lava) do the rest.
+// The game has no rule of its own: it lays the road and marks the lava. Story only checks.
+
+bundle LavaCrossing by vsscomp {
+    need "Vein.Game"
+    need "Vein.Console"
+    need "vss.Hazard"
+    need "vss.Contact"
+    need "vss.Seek"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Hero
+    mark #Squire
+
+    shard Lava from *vss.Hazard.Ground.!Hazard { tune harm = 2.0  tune every = 1.0 }
+    shard Touch from *vss.Contact.Touch.!Contact
+    shard Walk from *vss.Seek.Travel.!Seek
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    SF walker(name: string, x: float, hp: float, role: Mark) {
+        let w = spawn()
+        attach $Name to w { text: name }
+        attach $Position to w { x: x, y: 0.0, z: 0.0 }
+        attach $Collider to w { width: 0.5, height: 0.5 }
+        attach $Motion to w { x: 14.0, y: 0.0, z: 0.0 }
+        attach $Speed to w { value: 2.0 }
+        attach $Health to w { hp: hp, max: hp }
+        mark w #Moving
+        if role == #Hero { mark w #Hero } else { mark w #Squire }
+    }
+
+    shard Road {
+        run once {
+            // Lava from x 7.9 to 12.1; a walker's box touches it from 7.4 to 12.6: 2.6 s at speed 2.
+            let lava = spawn()
+            attach $Name to lava { text: "the lava" }
+            attach $Position to lava { x: 10.0, y: 0.0, z: 0.0 }
+            attach $Collider to lava { width: 2.1, height: 2.0 }
+            mark lava #Hazard
+            do walker("Hero", 0.0, 30.0, #Hero)
+            do walker("Squire", -2.0, 7.0, #Squire)
+        }
+    }
+
+    shard Story {
+        var heroArrived = false
+        var squireArrived = false
+        var squireKiller = ""
+        var bad = 0
+
+        hear @Arrived as a {
+            if a.who carries #Hero { heroArrived = true }
+            if a.who carries #Squire { squireArrived = true }
+        }
+        hear @Died as d {
+            if d.who carries #Squire {
+                target $Name on d.killer as k { squireKiller = k.Name.text }
+                do print("The squire falls in \(squireKiller).")
+            }
+        }
+
+        each tick as t {
+            if t.frame == 450 {
+                // Entry + a beat each half second for 2.6 s = 6 strikes of 2 (Lava.every = 0.5 from vein.settings);
+                // at the copy's 1.0 it is entry + 2 beats: 24 hp.
+                target $Health #Hero as h {
+                    if heroArrived and h.Health.hp == 18.0 { do print("ok   Lava.every from vein.settings: the hero crossed on 18 hp, burnt every half second") } else { do print("FAIL hero hp \(h.Health.hp), arrived \(heroArrived): Lava.every = 0.5 was not taken") bad += 1 }
+                }
+                // 7 − 2 (entry) − 2 − 2 − 2: dead on the third beat, in the lava, which Mortality names; Seek leaves him.
+                target $Name #Squire #Dead as s {
+                    if squireKiller == "the lava" and not squireArrived { do print("ok   Hazard + Wounds + Mortality: the squire burnt to death in the lava, named as killer; Seek left him there") } else { do print("FAIL squire killer '\(squireKiller)', arrived \(squireArrived)") bad += 1 }
+                }
+                target $Name #Squire not #Dead as s { do print("FAIL the squire lives") bad += 1 }
+                // Contact parted the dead squire from the lava, and the hero walked off it: nobody stands there now.
+                target $Underfoot #Hazard as z {
+                    if len(z.Underfoot.~left) == 0 { do print("ok   Contact + Hazard: nobody is left on the lava") } else { do print("FAIL \(len(z.Underfoot.~left)) still on the lava") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

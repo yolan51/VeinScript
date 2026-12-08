@@ -1,0 +1,116 @@
+// Hazard, defaults (harm 8, every 0): collisions said by hand, as a host with physics says them. A living body that
+// touches a #Hazard is struck once per touch, in either order of the pair; standing on it costs nothing more; a body
+// with no $Health, a #Dead body and another hazard are never struck; parting and stepping back on strikes again, and
+// Mortality names the hazard as the killer.
+//   veinc run vss/candidates/game/Hazard/tests/once.vein --ticks 100
+bundle Once by vsstest {
+    need "vss.Hazard"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "Vein.Game"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Ghost
+    mark #Fire
+
+    shard Spikes from *vss.Hazard.Ground.!Hazard
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    SF thing(name: string, x: float) {
+        let e = spawn()
+        attach $Name to e { text: name }
+        attach $Position to e { x: x, y: 0.0, z: 0.0 }
+        attach $Collider to e { width: 0.5, height: 0.5 }
+    }
+
+    // Spawn order sets the ids: spike < ann < rock < ghost < fire.
+    shard Seed {
+        var spike: Entity
+        var ann: Entity
+        var rock: Entity
+        var ghost: Entity
+        var fire: Entity
+        run once {
+            spike = spawn()
+            attach $Name to spike { text: "the spikes" }
+            attach $Position to spike { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to spike { width: 0.5, height: 0.5 }
+            mark spike #Hazard
+            ann = spawn()
+            attach $Name to ann { text: "Ann" }
+            attach $Position to ann { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to ann { width: 0.5, height: 0.5 }
+            attach $Health to ann { hp: 20.0, max: 20.0 }
+            mark ann #Ann
+            rock = spawn()
+            attach $Name to rock { text: "a rock" }
+            attach $Position to rock { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to rock { width: 0.5, height: 0.5 }
+            ghost = spawn()
+            attach $Name to ghost { text: "a ghost" }
+            attach $Position to ghost { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to ghost { width: 0.5, height: 0.5 }
+            attach $Health to ghost { hp: 20.0, max: 20.0 }
+            mark ghost #Ghost #Dead
+            fire = spawn()
+            attach $Name to fire { text: "the fire" }
+            attach $Position to fire { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collider to fire { width: 0.5, height: 0.5 }
+            // A fire that can be put out: it has $Health, and the spikes still never strike it.
+            attach $Health to fire { hp: 50.0, max: 50.0 }
+            mark fire #Hazard #Fire
+        }
+        each tick as t {
+            if t.frame == 5 { emit *Vein.Game.Collision.@Collided { a: spike, b: ann } }
+            // The hazard second: fire has the higher id, so a host says it as b.
+            if t.frame == 6 { emit *Vein.Game.Collision.@Collided { a: ann, b: fire } }
+            if t.frame == 7 {
+                emit *Vein.Game.Collision.@Collided { a: spike, b: rock }
+                emit *Vein.Game.Collision.@Collided { a: spike, b: ghost }
+                emit *Vein.Game.Collision.@Collided { a: spike, b: fire }
+            }
+            if t.frame == 40 { emit *Vein.Game.Collision.@Separated { a: spike, b: ann } }
+            if t.frame == 50 { emit *Vein.Game.Collision.@Collided { a: spike, b: ann } }
+        }
+    }
+
+    shard Check {
+        var strikes = 0
+        var killer = ""
+        var bad = 0
+
+        hear @Strike as s { strikes += 1 }
+        hear @Died as d {
+            if d.who carries #Ann { target $Name on d.killer as k { killer = k.Name.text } }
+        }
+
+        each tick as t {
+            if t.frame == 30 {
+                // 20 − 8 (spikes) − 8 (fire, said as b), and nothing since: no beat at every 0.
+                target $Health #Ann as a {
+                    if a.Health.hp == 4.0 { do print("ok   struck once per touch, in either order of the pair: Ann on 4 hp") } else { do print("FAIL Ann on \(a.Health.hp), not 4") bad += 1 }
+                }
+                if strikes == 2 { do print("ok   no strike on a rock (no $Health), a #Dead ghost, or a hazard (with $Health) touching a hazard") } else { do print("FAIL \(strikes) strikes, not 2") bad += 1 }
+                target $Health #Ghost as g { if not (g.Health.hp == 20.0) { do print("FAIL the dead ghost was hurt") bad += 1 } }
+                target $Health #Fire as f { if not (f.Health.hp == 50.0) { do print("FAIL the spikes struck the fire, a hazard with $Health") bad += 1 } }
+                target $Name $Underfoot #Hazard as z {
+                    if not (len(z.Underfoot.~left) == 1) { do print("FAIL \(z.Name.text) keeps \(len(z.Underfoot.~left)) bodies, not 1 (Ann)") bad += 1 }
+                }
+            }
+            if t.frame == 45 {
+                target $Name $Underfoot #Hazard as z {
+                    if z.Name.text == "the spikes" and not (len(z.Underfoot.~left) == 0) { do print("FAIL the spikes still keep Ann after @Separated") bad += 1 }
+                }
+            }
+            if t.frame == 70 {
+                target $Name #Ann #Dead as a {
+                    if killer == "the spikes" and strikes == 3 { do print("ok   stepping back on strikes again; Ann died there and @Died names the spikes") } else { do print("FAIL killer '\(killer)', \(strikes) strikes") bad += 1 }
+                }
+                target $Name #Ann not #Dead as a { do print("FAIL Ann lives after stepping back on") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
