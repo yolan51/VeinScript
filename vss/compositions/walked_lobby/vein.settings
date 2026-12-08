@@ -1,0 +1,6 @@
+# The project's values (D21). Every line is asserted by the program: delete one and its check FAILs.
+[vsscomp.WalkedLobby]
+# The NEW candidate Embody: seats stand 3 apart on x (the copy leaves 2.0), so Bob's body starts at 3.
+Body.spacing = 3.0
+# The NEW candidate Orders: the lobby is 10 wide (the copy leaves 0.0, no edge), so Ann's `go 99` stops at 10.
+Go.width = 10.0

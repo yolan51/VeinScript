@@ -1,0 +1,39 @@
+// Embody with `place` on and its `speed` left at 0: two peers' bodies get a $Position (2 apart, the default spacing)
+// and nothing to walk with — no $Motion, no $Speed — so a Seek copy never moves them.
+//   veinc run vss/candidates/net/Avatar/tests/still.vein --ticks 20
+bundle AvatarStill by vsstest {
+    need "vss.Avatar"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 50 }
+    shard Body from *vss.Avatar.Bodies.!Embody { tune place = true }
+
+    shard Check {
+        var bad = 0
+        fn places() return string {
+            var s = ""
+            target $Name $Position #Avatar as a { s += "\(a.Name.text)@\(a.Position.x);" }
+            return s
+        }
+        fn walkers() return int {
+            var n = 0
+            target $Motion #Avatar as a { n += 1 }
+            target $Speed #Avatar as a { n += 1 }
+            return n
+        }
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "hi" }
+            }
+            if t.frame == 4 {
+                if places() == "Ann@0;Bob@2;" { do print("ok   $Position x = seat * 2 (the default spacing)") } else { do print("FAIL places: \(places())") bad += 1 }
+                if walkers() == 0 { do print("ok   speed 0: no $Motion and no $Speed") } else { do print("FAIL \(walkers()) walking shapes with speed 0") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

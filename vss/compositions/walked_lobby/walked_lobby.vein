@@ -1,0 +1,81 @@
+// vss/compositions/walked_lobby — peer_walk again, with no spawn and no lookup in the game's code.
+//
+//   veinc run vss/compositions/walked_lobby/walked_lobby.vein --ticks 260
+//
+// vss/compositions/peer_walk hand-writes two rules: a peer that joins gets an avatar (spawn, $Name, $Position, $Motion,
+// $Speed, $Owner, a mark), and `go X` finds the sender's peer, then scans every avatar for the one it owns (three
+// nested targets), and sets its $Motion. Then, on @Arrived, it tells every peer by a third loop. Here all three are
+// copies, and the game's code is one rule — when a body arrives, say where:
+//   - the NEW candidate vss.Avatar: Embody (each peer gets a body it owns, placed by seat, walkable at speed 6) and
+//     Orders (`go X [Y]` points the sender's own body, kept on the lobby's width);
+//   - the earlier candidates: Roster (who joined), Seek (the walk, @Arrived), Herald (the line to every peer).
+// Headless, every line sent comes back as @Undelivered, which is how the program sees what each player was told;
+// Roster's `strikes` is set high so those echoes do not send the players away.
+//
+// The script, as peers would type it:
+//   frame 1   Ann "hi", Bob "hi"   both join: Ann's body at 0, Bob's at 3 (vein.settings' spacing)
+//   frame 2   Ann "go 99"          her body heads for 10, the lobby's edge (vein.settings' width), not 99
+//   frame 3   Bob "go 1"           Bob's body heads for 1
+//   ~frame 35 Bob's body arrives   "Bob is at 1" to both
+//   ~frame 102 Ann's body arrives  "Ann is at 10" to both
+bundle WalkedLobby by vsscomp {
+    need "Vein.Console"
+    need "vss.Avatar"
+    need "vss.Roster"
+    need "vss.Seek"
+    need "vss.Herald"
+    need "vss.Chronicle"
+
+    mark #Ann
+    mark #Bob
+
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 50 }
+    shard Body from *vss.Avatar.Bodies.!Embody { tune place = true  tune speed = 6.0 }
+    shard Go from *vss.Avatar.Bodies.!Orders
+    shard Walk from *vss.Seek.Travel.!Seek
+    shard Crier from *vss.Herald.Crier.!Herald
+
+    // The game's one rule.
+    shard Lobby {
+        hear @Arrived as r {
+            target $Name $Position #Avatar on r.who as a {
+                emit @Announce { text: "\(a.Name.text) is at \(a.Position.x)" }
+            }
+        }
+    }
+
+    // The players' hands, and the checks.
+    shard Script {
+        var toAnn = ""
+        var toBob = ""
+        var first = ""
+        var bad = 0
+        hear *Vein.Net.Peer.@Undelivered as u {
+            if u.to == #Ann { toAnn += "\(u.text);" }
+            if u.to == #Bob { toBob += "\(u.text);" }
+        }
+        fn places() return string {
+            var s = ""
+            target $Name $Position #Avatar as a { s += "\(a.Name.text)@\(a.Position.x);" }
+            return s
+        }
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "hi" }
+            }
+            if t.frame == 2 {
+                first = places()
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "go 99" }
+            }
+            if t.frame == 3 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "go 1" } }
+            if t.frame == 200 {
+                if first == "Ann@0;Bob@3;" { do print("ok   each peer got a body, 3 apart (vein.settings' spacing): \(first)") } else { do print("FAIL bodies at the start: \(first)") bad += 1 }
+                if places() == "Ann@10;Bob@1;" { do print("ok   Ann's `go 99` stopped at the lobby's edge, 10 (vein.settings' width); Bob's body at 1") } else { do print("FAIL bodies at the end: \(places())") bad += 1 }
+                let want = "Bob is at 1;Ann is at 10;"
+                if toAnn == want and toBob == want { do print("ok   both peers were told each arrival, in order") } else { do print("FAIL told Ann: \(toAnn)  Bob: \(toBob)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

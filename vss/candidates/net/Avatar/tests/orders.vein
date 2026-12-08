@@ -1,0 +1,93 @@
+// Orders with its defaults (verb go; no edges), beside a Seek copy that walks. Two peers made by hand (no Roster): Ann
+// owns A (at 0,0, speed 10) and a dead D; Bob owns B. Lines arrive as @Message, as a peer's would.
+//   veinc run vss/candidates/net/Avatar/tests/orders.vein --ticks 120
+//   frame 1   Ann "go 6"                 A heads for (6,0,0): #Moving; D (dead) and B stay
+//   frame 3   Ann "go 2 3"               A heads for (2,3,0) instead
+//   frame 5   Ann "walk 9", "go east", "go", "go 1 2 3 4"   none is an order: nothing changes
+//   frame 7   Bob "GO 1 1 1"             B heads for (1,1,1): case does not matter, z is the third number
+//   frame 100 A has walked there (Seek) and @Arrived
+bundle AvatarOrders by vsstest {
+    need "vss.Avatar"
+    need "vss.Roster"
+    need "vss.Seek"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+
+    shard Go from *vss.Avatar.Bodies.!Orders
+    shard Walk from *vss.Seek.Travel.!Seek
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Peer to ann { addr: #Ann }
+            let bob = spawn()
+            attach $Peer to bob { addr: #Bob }
+            let a = spawn()
+            attach $Name to a { text: "A" }
+            attach $Owner to a { ownerId: ann }
+            attach $Position to a { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Motion to a { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Speed to a { value: 10.0 }
+            let d = spawn()
+            attach $Name to d { text: "D" }
+            attach $Owner to d { ownerId: ann }
+            attach $Motion to d { x: 0.0, y: 0.0, z: 0.0 }
+            mark d #Dead
+            let b = spawn()
+            attach $Name to b { text: "B" }
+            attach $Owner to b { ownerId: bob }
+            attach $Motion to b { x: 0.0, y: 0.0, z: 0.0 }
+        }
+    }
+
+    shard Check {
+        var headed = ""
+        var arrived = ""
+        var bad = 0
+        hear *vss.Avatar.Bodies.@Headed as h {
+            target $Name on h.who as n { headed += "\(n.Name.text)>\(h.x),\(h.y),\(h.z);" }
+        }
+        hear @Arrived as r {
+            target $Name on r.who as n { arrived += "\(n.Name.text);" }
+        }
+        fn heading(name: string) return string {
+            var s = ""
+            target $Name $Motion as a {
+                if a.Name.text == name { s = "\(a.Motion.x),\(a.Motion.y),\(a.Motion.z)" }
+            }
+            return s
+        }
+        fn moving() return string {
+            var s = ""
+            target $Name #Moving as a { s += a.Name.text }
+            return s
+        }
+        each tick as t {
+            if t.frame == 1 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "go 6" } }
+            if t.frame == 2 {
+                if heading("A") == "6,0,0" and moving() == "A" { do print("ok   Ann's `go 6` sent A to 6,0,0 and marked it #Moving") } else { do print("FAIL go 6: A \(heading("A")) moving \(moving())") bad += 1 }
+                if heading("D") == "0,0,0" and heading("B") == "0,0,0" { do print("ok   her dead D and Bob's B were not sent") } else { do print("FAIL D \(heading("D")) B \(heading("B"))") bad += 1 }
+            }
+            if t.frame == 3 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "go 2 3" } }
+            if t.frame == 5 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "walk 9" }
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "go east" }
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "go" }
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "go 1 2 3 4" }
+            }
+            if t.frame == 6 {
+                if heading("A") == "2,3,0" { do print("ok   `go 2 3` sent A to 2,3,0; `walk 9`, `go east`, `go`, `go 1 2 3 4` are no orders") } else { do print("FAIL A heads for \(heading("A"))") bad += 1 }
+            }
+            if t.frame == 7 { emit *Vein.Net.Peer.@Message { from: #Bob, text: "GO 1 1 1" } }
+            if t.frame == 8 {
+                if heading("B") == "1,1,1" { do print("ok   Bob's `GO 1 1 1` sent his B to 1,1,1") } else { do print("FAIL B heads for \(heading("B"))") bad += 1 }
+            }
+            if t.frame == 100 {
+                if headed == "A>6,0,0;A>2,3,0;B>1,1,1;" { do print("ok   @Headed said each order once") } else { do print("FAIL headed: \(headed)") bad += 1 }
+                if arrived == "A;" { do print("ok   Seek walked A to its order and said @Arrived") } else { do print("FAIL arrived: \(arrived)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

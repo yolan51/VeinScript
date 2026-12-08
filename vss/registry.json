@@ -1175,6 +1175,81 @@
       ],
       "differsFrom": "vss.Roster's Relay passes on what a PEER said (an @Message, to the others); vss.Board sends the $Cell board when it changes; stdlib Vein.Net's send(dest, text) reaches one peer. Herald sends what THIS program says (@Announce, Chronicle's @Told) to every $Peer.",
       "reason": "Two compositions nest target $Peer → @Send inside a game rule to tell every player a line, and Chronicle's story of a fight could not reach a player at all. With Herald a rule says emit @Announce { text }, and told_duel's players are told the whole duel by copies."
+    },
+    {
+      "bundle": "vss.Avatar",
+      "shard": "*vss.Avatar.Bodies.!Embody",
+      "path": "vss/candidates/net/Avatar/Avatar.vein",
+      "status": "candidate",
+      "run": "2026-12-08T1236Z",
+      "uses": [
+        "vss.Roster (@Joined, $Peer; its takeOwned now takes the body along with no game code)",
+        "$Owner, $Name, $Cell, $Position, $Motion, $Speed (registry)",
+        "vss.Seek (a body made with place + speed is walkable as made)",
+        "vss.Steps, vss.Board (a body made with cell is on their grid)"
+      ],
+      "declares": [
+        "#Avatar (shared mark)",
+        "@Embodied { who, peer, addr: Mark, seat: int = 0 } (shared)"
+      ],
+      "settings": [
+        "named: bool = true — a $Name with the peer's address",
+        "cell: bool = false — a $Cell at (seat * gap, row)",
+        "gap: int = 5",
+        "row: int = 0",
+        "place: bool = false — a $Position at x = seat * spacing",
+        "spacing: float = 2.0",
+        "speed: float = 0.0 — with place, above 0: a $Speed and a $Motion where it stands"
+      ],
+      "compositions": [
+        "vss/compositions/walked_lobby"
+      ],
+      "tests": [
+        "vss/candidates/net/Avatar/tests/embody.vein",
+        "vss/candidates/net/Avatar/tests/places.vein",
+        "vss/candidates/net/Avatar/tests/still.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/arena_assembled (Seats: @Joined → spawn, $Name, $Cell at seat * 5, $Owner)",
+        "vss/compositions/tag_arena (Board: @Joined → spawn, $Name, $Cell and $Position at seat * 5, $Collider, $Owner, #Piece; #It on seat 0)",
+        "vss/compositions/peer_walk (Board: @Joined → spawn, $Name, $Position/$Motion at seat * 2, $Speed 6, $Owner, #Avatar)",
+        "vss/compositions/told_duel (Arena: @Joined → spawn, $Name, $Health, $Team, $Fighter, $Owner, #Avatar)"
+      ],
+      "differsFrom": "vss.Roster only keeps peers ($Peer rows) and says @Joined; it makes no body. Nothing in stdlib/, the registry or vss/ spawns an identity for a peer. Embody makes the body every networked composition hand-spawns, and leaves the game-specific extras to a hear of @Embodied.",
+      "reason": "Four compositions (arena_assembled, tag_arena, peer_walk, told_duel) write the same @Joined → spawn → $Name → $Owner → place-by-seat rule by hand; with Embody a game writes no spawn, and adds only what it alone knows on @Embodied."
+    },
+    {
+      "bundle": "vss.Avatar",
+      "shard": "*vss.Avatar.Bodies.!Orders",
+      "path": "vss/candidates/net/Avatar/Avatar.vein",
+      "status": "candidate",
+      "run": "2026-12-08T1236Z",
+      "uses": [
+        "vss.Roster ($Peer: the sender is proven by @Message.from)",
+        "$Owner, $Motion, #Moving, #Dead (registry)",
+        "vss.Seek (carries out the $Motion, says @Arrived)",
+        "vss.Herald (in walked_lobby: the arrival told to every peer)"
+      ],
+      "declares": [
+        "@Headed { who, x, y, z = 0.0 } (shared)"
+      ],
+      "settings": [
+        "verb: string = \"go\"",
+        "width: float = 0.0 — x kept in 0 .. width, 0 = no edge",
+        "height: float = 0.0 — y kept in 0 .. height, 0 = no edge"
+      ],
+      "compositions": [
+        "vss/compositions/walked_lobby"
+      ],
+      "tests": [
+        "vss/candidates/net/Avatar/tests/orders.vein",
+        "vss/candidates/net/Avatar/tests/edges.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/peer_walk (Board's @Message: `go X` → find the peer by address → scan every owned #Avatar → $Motion.x, #Moving; three nested targets)"
+      ],
+      "differsFrom": "vss.Steps moves a $Cell at once, one square per letter (`move wwd`), on a grid; Orders sets a destination on the registry's $Motion (`go 6 2`) and marks #Moving, and vss.Seek walks it over time. vss.Pursue sets $Motion toward a foe for a bot; Orders for a peer's own body only.",
+      "reason": "peer_walk points a peer's avatar by three nested targets (RULES-OF-THUMB 2); nothing lets a player send its body to a place, so Seek's walking could only be driven by game code or by Pursue/Rally."
     }
   ],
   "gates": {
@@ -1198,6 +1273,7 @@
     "2026-12-07T1237Z": "check/run/integration: all pass (vss/check-all.sh: 106 checks, 80 runs; 26 candidate bundle files, 58 tests, 22 compositions). Leave negatives: leaves without #Exit on the door FAILs (watchdog); leaves with pause = false FAILs (Play counted 7); tunes with words = \"Bye.\" FAILs; tunes without its own quit exits 7 (code reaches @Quit). farewell_menu negatives: without Door.words, without Choices.unknown, without vein.marks: 1 FAIL each. veinc emit farewell_menu: no notes.",
     "2026-12-07T1833Z": "check/run/integration: all pass (vss/check-all.sh, 110 checks, 83 runs). Watch: 5 shard mutations each FAIL a test. watched_pasture negatives: Lookout.range, Chase.stop and the alarm rule each removed in turn give a FAIL. veinc emit: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name. New limit L3 (qualified mark in a template, VS0218 in a mark-declaring copier).",
     "2026-12-08T0035Z": "check/run/integration: see vss/reports/2026-12-08T0035Z.md (vss/check-all.sh and dotnet test src/Vein.Tests).",
-    "2026-12-08T0636Z": "check/run/integration: all pass (vss/check-all.sh: 118 checks, 89 runs — 29 candidate bundle files, 64 tests, 25 compositions). told_duel negatives: each of its two vein.settings lines removed gives 2 FAIL. Herald mutations (empty line sent, prefix ignored, story ignored, echo always) each caught by a test. veinc emit told_duel: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name."
+    "2026-12-08T0636Z": "check/run/integration: all pass (vss/check-all.sh: 118 checks, 89 runs — 29 candidate bundle files, 64 tests, 25 compositions). told_duel negatives: each of its two vein.settings lines removed gives 2 FAIL. Herald mutations (empty line sent, prefix ignored, story ignored, echo always) each caught by a test. veinc emit told_duel: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
+    "2026-12-08T1236Z": "check/run/integration: all pass (vss/check-all.sh: 125 checks, 95 runs — 30 candidate bundle files, 69 tests, 26 compositions). walked_lobby negatives: without Body.spacing 1 FAIL, without Go.width 2 FAIL. Avatar mutations (any owner, dead too, cell always, no edge, y reset, no #Moving, seat ignored, verb ignored, motion without speed) each caught by a test; a no-op control 0. veinc emit walked_lobby: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures."
   }
 }

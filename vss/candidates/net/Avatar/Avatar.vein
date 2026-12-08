@@ -1,0 +1,118 @@
+// vss/candidates/net/Avatar/Avatar.vein — CANDIDATE (VSS shard factory, 2026-12-08).
+//
+//   shard Body from *vss.Avatar.Bodies.!Embody { tune place = true  tune speed = 6.0 }
+//   shard Go from *vss.Avatar.Bodies.!Orders { tune width = 20.0 }
+//   hear *vss.Avatar.Bodies.@Embodied as e { … e.who … e.peer … e.seat … }
+//
+// Every networked composition writes the same rule by hand: vss/compositions/arena_assembled, tag_arena, peer_walk and
+// told_duel each hear Roster's @Joined, spawn a body, name it after the peer's address, hang it on the peer with
+// $Owner, and place it by seat (`j.seat * 5`). Only the extras differ (a $Collider, a $Fighter, a side). And
+// peer_walk points that body with a `go X` line by three nested targets — find the peer by address, then scan every
+// owned body for its own — which RULES-OF-THUMB 2 calls a missing link. vss.Steps does this for a grid ($Cell, one
+// square per letter); nothing does it for a place a body WALKS to (the registry's $Motion, carried out by vss.Seek).
+//
+// The ideas: a peer's body is an identity it owns (the registry's $Owner), so it leaves with the peer (vss.Roster's
+// takeOwned) and only its peer can point it; a body says so by wearing the shared #Avatar; the game adds what only it
+// knows on @Embodied (a side, a weapon, a first-player mark) and writes no spawn; a `go` line sets a destination and
+// marks #Moving — the walking is Seek's, the arrival Seek's @Arrived.
+bundle Avatar by vss {
+    // The copier needs "vss.Roster" too, for the bare `$Peer` below (a copy reads as its new bundle, D27).
+    need "vss.Roster"
+
+    publicator Bodies {
+        shared("A peer's body in the game: its peer owns it ($Owner), points it, and takes it along when it leaves.")
+        mark #Avatar
+
+        shared("A copied Embody made a body for a peer that joined. `seat`: Roster's seat (0 = the first peer).")
+        event @Embodied { who: Entity, peer: Entity, addr: Mark, seat: int = 0 }
+
+        shared("A copied Orders pointed a peer's body at a place: its new $Motion, marked #Moving.")
+        event @Headed { who: Entity, x: float, y: float, z: float = 0.0 }
+
+        shared("Copy it: each peer that joins (Roster's @Joined) gets a body it owns, named after it, placed by seat.")
+        shard Embody {
+            tune("Give the body a $Name whose text is the peer's address (\"Ann\").")
+            var named: bool = true
+            tune("Give the body a $Cell on a row: x = seat * gap, y = row (a grid game: vss.Steps, vss.Board).")
+            var cell: bool = false
+            tune("Squares between two seats along the $Cell row.")
+            var gap: int = 5
+            tune("The $Cell row every body starts on (y).")
+            var row: int = 0
+            tune("Give the body a $Position: x = seat * spacing, y and z 0 (a host draws it; vss.Contact, vss.Seek read it).")
+            var place: bool = false
+            tune("World units between two seats along x on $Position.")
+            var spacing: float = 2.0
+            tune("With `place`: above 0 the body also gets a $Speed of this and a $Motion where it stands, so Seek can walk it.")
+            var speed: float = 0.0
+
+            hear *vss.Roster.Peers.@Joined as j {
+                let a = spawn()
+                attach $Owner to a { ownerId: j.who }
+                if named { attach $Name to a { text: "\(j.addr)" } }
+                if cell { attach $Cell to a { x: j.seat * gap, y: row, z: 0 } }
+                if place {
+                    let x = j.seat * spacing
+                    attach $Position to a { x: x, y: 0.0, z: 0.0 }
+                    if speed > 0.0 {
+                        attach $Motion to a { x: x, y: 0.0, z: 0.0 }
+                        attach $Speed to a { value: speed }
+                    }
+                }
+                mark a #Avatar
+                emit *vss.Avatar.Bodies.@Embodied { who: a, peer: j.who, addr: j.addr, seat: j.seat }
+            }
+        }
+
+        shared("Copy it: a peer's `go X [Y [Z]]` line sends the bodies it owns there ($Motion, #Moving), kept on the map.")
+        shard Orders {
+            tune("The first word of an order line (\"go 6 2\"). Lines starting with any other word are left to others.")
+            var verb: string = "go"
+            tune("The map's width: an order's x is kept in 0 .. width. 0 = no edge.")
+            var width: float = 0.0
+            tune("The map's height: an order's y is kept in 0 .. height. 0 = no edge.")
+            var height: float = 0.0
+
+            fn keep(v: float, size: float) return float {
+                if size > 0.0 {
+                    if v < 0.0 { return 0.0 }
+                    if v > size { return size }
+                }
+                return v
+            }
+
+            hear *Vein.Net.Peer.@Message as m {
+                let ws = words(lower(m.text))
+                var fit = len(ws) >= 2 and len(ws) <= 4
+                // Every word after the verb is a number, or the line is not an order (it is left to others).
+                target ws as w {
+                    if Index > 0 and not isNumber(w) { fit = false }
+                }
+                if fit {
+                    if ws[0] == lower(verb) {
+                        target $Peer as p {
+                            if p.Peer.addr == m.from {
+                                target $Owner $Motion not #Dead as a {
+                                    if a.Owner.ownerId == p {
+                                        // An omitted coordinate keeps the one the body was headed to. One write per
+                                        // field, from locals (3-DECISIONS §4).
+                                        let x = keep(float(ws[1]), width)
+                                        var y = a.Motion.y
+                                        if len(ws) > 2 { y = keep(float(ws[2]), height) }
+                                        var z = a.Motion.z
+                                        if len(ws) > 3 { z = float(ws[3]) }
+                                        a.Motion.x = x
+                                        a.Motion.y = y
+                                        a.Motion.z = z
+                                        mark a #Moving
+                                        emit *vss.Avatar.Bodies.@Headed { who: a, x: x, y: y, z: z }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

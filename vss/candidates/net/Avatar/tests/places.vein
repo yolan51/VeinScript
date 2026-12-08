@@ -1,0 +1,46 @@
+// Embody with every placing tune changed at the copy: no $Name, a $Cell row (gap 3, row 2), a $Position (spacing 2.5),
+// and a walking speed of 4 (so a $Motion where it stands, and a $Speed). Three peers join through Roster.
+//   veinc run vss/candidates/net/Avatar/tests/places.vein --ticks 20
+bundle AvatarPlaces by vsstest {
+    need "vss.Avatar"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #Cy
+
+    shard Door from *vss.Roster.Peers.!Roster { tune strikes = 50 }
+    shard Body from *vss.Avatar.Bodies.!Embody { tune named = false  tune cell = true  tune gap = 3  tune row = 2  tune place = true  tune spacing = 2.5  tune speed = 4.0 }
+
+    shard Check {
+        var bad = 0
+        fn cells() return string {
+            var s = ""
+            target $Cell #Avatar as a { s += "\(a.Cell.x),\(a.Cell.y);" }
+            return s
+        }
+        fn places() return string {
+            var s = ""
+            target $Position $Motion $Speed #Avatar as a { s += "\(a.Position.x)>\(a.Motion.x)@\(a.Speed.value);" }
+            return s
+        }
+        fn names() return int {
+            var n = 0
+            target $Name #Avatar as a { n += 1 }
+            return n
+        }
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Cy, text: "hi" }
+            }
+            if t.frame == 4 {
+                if cells() == "0,2;3,2;6,2;" { do print("ok   $Cell x = seat * 3 on row 2: 0,2  3,2  6,2") } else { do print("FAIL cells: \(cells())") bad += 1 }
+                if places() == "0>0@4;2.5>2.5@4;5>5@4;" { do print("ok   $Position x = seat * 2.5, a $Motion where it stands, $Speed 4") } else { do print("FAIL places: \(places())") bad += 1 }
+                if names() == 0 { do print("ok   no $Name with named = false") } else { do print("FAIL \(names()) names") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

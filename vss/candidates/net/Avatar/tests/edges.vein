@@ -1,0 +1,52 @@
+// Orders with its tunes changed at the copy: the verb `walk`, a 5 × 4 map. One peer, Ann, made by hand, owning A.
+//   veinc run vss/candidates/net/Avatar/tests/edges.vein --ticks 20
+//   frame 1   Ann "go 1"          nothing: `go` is not this copy's verb
+//   frame 3   Ann "walk 3"        A heads for (3,1): y keeps the 1 it was headed to
+//   frame 5   Ann "walk 9 -2"     A heads for (5,0): x kept to the width, y to 0
+//   frame 7   Ann "walk 2 7 -9"   A heads for (2,4,-9): y kept to the height; z has no edge
+bundle AvatarEdges by vsstest {
+    need "vss.Avatar"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+
+    shard Go from *vss.Avatar.Bodies.!Orders { tune verb = "walk"  tune width = 5.0  tune height = 4.0 }
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Peer to ann { addr: #Ann }
+            let a = spawn()
+            attach $Owner to a { ownerId: ann }
+            attach $Motion to a { x: 1.0, y: 1.0, z: 0.0 }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        fn heading() return string {
+            var s = ""
+            target $Motion $Owner as a { s = "\(a.Motion.x),\(a.Motion.y),\(a.Motion.z)" }
+            return s
+        }
+        each tick as t {
+            if t.frame == 1 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "go 1" } }
+            if t.frame == 2 {
+                if heading() == "1,1,0" { do print("ok   `go 1` is not this copy's verb: A stays headed for 1,1") } else { do print("FAIL go: \(heading())") bad += 1 }
+            }
+            if t.frame == 3 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "walk 3" } }
+            if t.frame == 4 {
+                if heading() == "3,1,0" { do print("ok   `walk 3` keeps the y it was headed to: 3,1") } else { do print("FAIL walk 3: \(heading())") bad += 1 }
+            }
+            if t.frame == 5 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "walk 9 -2" } }
+            if t.frame == 6 {
+                if heading() == "5,0,0" { do print("ok   `walk 9 -2` kept on the 5 × 4 map: 5,0") } else { do print("FAIL walk 9 -2: \(heading())") bad += 1 }
+            }
+            if t.frame == 7 { emit *Vein.Net.Peer.@Message { from: #Ann, text: "walk 2 7 -9" } }
+            if t.frame == 8 {
+                if heading() == "2,4,-9" { do print("ok   `walk 2 7 -9`: y kept to the height 4, z has no edge") } else { do print("FAIL walk 2 7 -9: \(heading())") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

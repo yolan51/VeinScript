@@ -1,0 +1,70 @@
+// Embody with its defaults, beside a Roster copy: peers that join each get a body they own, named after them, wearing
+// #Avatar, with no $Cell and no $Position (nothing asked for one); @Embodied says who sat where, so the game adds what
+// only it knows (here: the first peer's body is #It). A peer that leaves takes its body along (Roster's takeOwned).
+// Headless, the leaving is a hand-said @Undelivered: Roster's `strikes` is 1 at the copy.
+//   veinc run vss/candidates/net/Avatar/tests/embody.vein --ticks 20
+//   frame 1   Ann "hi", Bob "hi"   both join (seats 0, 1): two bodies
+//   frame 4   checks; a line to Ann cannot be delivered: Ann leaves
+//   frame 7   checks: her body went with her, Bob's stays
+bundle AvatarEmbody by vsstest {
+    need "vss.Avatar"
+    need "vss.Roster"
+    need "Vein.Console"
+    mark #Ann
+    mark #Bob
+    mark #It
+
+    shard Door from *vss.Roster.Peers.!Roster
+    shard Body from *vss.Avatar.Bodies.!Embody
+
+    // What a game adds on @Embodied: its own mark on the first body.
+    shard Game {
+        hear *vss.Avatar.Bodies.@Embodied as e {
+            if e.seat == 0 { mark e.who #It }
+        }
+    }
+
+    shard Check {
+        var said = ""
+        var bad = 0
+        hear *vss.Avatar.Bodies.@Embodied as e { said += "\(e.addr)@\(e.seat);" }
+        fn bodies() return string {
+            var s = ""
+            target $Name $Owner #Avatar as a {
+                target $Peer on a.Owner.ownerId as p {
+                    if "\(p.Peer.addr)" == a.Name.text { s += a.Name.text + ";" }
+                }
+            }
+            return s
+        }
+        fn placed() return int {
+            var n = 0
+            target $Cell #Avatar as a { n += 1 }
+            target $Position #Avatar as a { n += 1 }
+            target $Motion #Avatar as a { n += 1 }
+            return n
+        }
+        fn its() return string {
+            var s = ""
+            target $Name #Avatar #It as a { s += a.Name.text }
+            return s
+        }
+        each tick as t {
+            if t.frame == 1 {
+                emit *Vein.Net.Peer.@Message { from: #Ann, text: "hi" }
+                emit *Vein.Net.Peer.@Message { from: #Bob, text: "hi" }
+            }
+            if t.frame == 4 {
+                if bodies() == "Ann;Bob;" { do print("ok   each peer got a body it owns, named after it, wearing #Avatar") } else { do print("FAIL bodies: \(bodies())") bad += 1 }
+                if said == "Ann@0;Bob@1;" { do print("ok   @Embodied said who sat where: Ann 0, Bob 1") } else { do print("FAIL embodied: \(said)") bad += 1 }
+                if placed() == 0 { do print("ok   no $Cell, $Position or $Motion by default") } else { do print("FAIL placed \(placed()) by default") bad += 1 }
+                if its() == "Ann" { do print("ok   the game marked the first body on @Embodied (Ann is It)") } else { do print("FAIL It: \(its())") bad += 1 }
+                emit *Vein.Net.Peer.@Undelivered { to: #Ann, text: "anyone?" }
+            }
+            if t.frame == 7 {
+                if bodies() == "Bob;" { do print("ok   Ann left and her body went with her; Bob's stays") } else { do print("FAIL after leaving: \(bodies())") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+{
+  "Principal": "walked_lobby.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/net" ]
+}
