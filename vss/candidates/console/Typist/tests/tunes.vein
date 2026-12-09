@@ -1,0 +1,42 @@
+// Typist.Typist with every tune changed at the copy: sep, first, gap below 1, echo, prompt.
+//   veinc run vss/candidates/console/Typist/tests/tunes.vein --ticks 40
+// Shell types " go 99 |  | look|  x " split on "|" from frame 5 with gap 0 (counted as 1): the lines are trimmed and the
+// blank one skipped, so "go 99", "look" and "x" arrive at frames 5, 6 and 7, and @Typed { lines: 3 } at 8. Its echo
+// prints each line after the prompt "ok   echo> " (a program cannot hear @Print, so the echo shows as ok lines in
+// the output). Mute has echo off and the prompt "FAIL echoed ": a tripwire, as vss/check-all.sh fails any FAIL line.
+bundle TypistTunes by vsstest {
+    need "vss.Typist"
+    need "Vein.Console"
+
+    shard Shell from *vss.Typist.Keys.!Typist {
+        tune lines = " go 99 |  | look|  x "
+        tune sep = "|"
+        tune first = 5
+        tune gap = 0
+        tune echo = true
+        tune prompt = "ok   echo> "
+    }
+    shard Mute from *vss.Typist.Keys.!Typist {
+        tune lines = "q"
+        tune first = 3
+        tune gap = 2
+        tune prompt = "FAIL echoed "
+    }
+
+    shard Check {
+        var frame = 0
+        var typed = ""
+        var done = ""
+        var bad = 0
+        hear *Vein.Console.Io.@Input as i { typed += "[\(i.text)]@\(frame);" }
+        hear @Typed as d { done += "\(d.lines)@\(d.frame);" }
+        each tick as t {
+            frame = t.frame
+            if t.frame == 20 {
+                if typed == "[q]@3;[go 99]@5;[look]@6;[x]@7;" { do print("ok   trimmed lines, the blank skipped, split on |, one a frame from 5 (gap 0 is 1); q at 3") } else { do print("FAIL typed: \(typed)") bad += 1 }
+                if done == "1@5;3@8;" { do print("ok   @Typed: Mute's 1 line at frame 5 (gap 2), Shell's 3 at frame 8") } else { do print("FAIL @Typed: \(done)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

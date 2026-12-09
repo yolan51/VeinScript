@@ -1,0 +1,4 @@
+{
+  "Principal": "scripted_tavern.vein",
+  "Bundles": [ "../../candidates/console", "../../candidates/economy" ]
+}

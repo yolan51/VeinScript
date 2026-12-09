@@ -1,0 +1,62 @@
+// vss/candidates/console/Typist/Typist.vein — CANDIDATE (VSS shard factory, 2026-12-09T1836Z).
+//
+//   shard Keys from *vss.Typist.Keys.!Typist { tune lines = "3;9;4"  tune first = 20  tune gap = 20 }
+//   (or, with no code at all: `Keys.lines = "1;run;2"` in vein.settings)
+//
+// Six compositions write the same shard by hand: vss/compositions/typed_slime, fled_slime, glanced_slime,
+// turned_slime, ended_slime and farewell_menu each have a `shard Keyboard` that is a column of
+// `if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "1" } }` lines, one per keystroke, 30 or 20 frames apart;
+// vss/candidates/console/Menu/tests and game/Ending/tests do it again. Changing a playthrough means editing frame
+// numbers in code, and nothing says when the script is over, so each check waits for a frame picked by hand.
+//
+// The ideas: the script is a SETTING (one text of lines), so a project replays a different session, or a demo plays
+// itself, from vein.settings without touching code; lines are typed as the console's own @Input, so every shard that
+// reads a person (vss.Menu, a game's own `hear @Input`) reads the script the same way; the end of the script is an
+// event, @Typed, said where a next line would have been typed, so the last line's effects have landed by then.
+
+bundle Typist by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27, COMPILER-LIMITS L1), so Vein.Console's names below are
+    // written in full and a copier needs nothing for the template's own sake.
+
+    publicator Keys {
+        shared("The script is over: how many lines were typed, and the frame. Said `gap` frames after the last line.")
+        event @Typed { lines: int = 0, frame: int = 0 }
+
+        shared("Copy it: types the lines of a setting as console @Input, one every `gap` frames — a demo, a replay, a scripted run.")
+        shard Typist {
+            tune("The lines to type, in order, between `sep`s; each is trimmed, and an empty one is skipped.")
+            var lines: string = ""
+            tune("What separates two lines in `lines`.")
+            var sep: string = ";"
+            tune("The frame the first line is typed on.")
+            var first: int = 1
+            tune("Frames from one typed line to the next (below 1 counts as 1).")
+            var gap: int = 30
+            tune("Whether each typed line is printed after `prompt`, so the run reads as a transcript.")
+            var echo: bool = false
+            tune("What an echoed line starts with.")
+            var prompt: string = "> "
+
+            each tick as t {
+                var step = gap
+                if step < 1 { step = 1 }
+                let since = t.frame - first
+                if since >= 0 and since % step == 0 {
+                    let want = since / step
+                    var n = 0
+                    target split(lines, sep) as piece {
+                        let line = trim(piece)
+                        if not (line == "") {
+                            if n == want {
+                                if echo { emit *Vein.Console.Io.@Print { text: prompt + line } }
+                                emit *Vein.Console.Io.@Input { text: line }
+                            }
+                            n += 1
+                        }
+                    }
+                    if want == n { emit @Typed { lines: n, frame: t.frame } }
+                }
+            }
+        }
+    }
+}

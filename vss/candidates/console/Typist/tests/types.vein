@@ -1,0 +1,33 @@
+// Typist.Typist at its defaults, and with only `lines` set at the copy.
+//   veinc run vss/candidates/console/Typist/tests/types.vein --ticks 120
+// Script types "a;b;c" from frame 1, 30 frames apart (the defaults): @Input a, b, c at frames 1, 31 and 61, then
+// @Typed { lines: 3 } at 91, where a fourth line would have been. Quiet is a copy left at its defaults (lines ""): it
+// types nothing and says @Typed { lines: 0 } at frame 1. Frame 100 checks; the watchdog is --ticks.
+bundle TypistTypes by vsstest {
+    need "vss.Typist"
+    need "Vein.Console"
+
+    shard Script from *vss.Typist.Keys.!Typist { tune lines = "a;b;c" }
+    shard Quiet from *vss.Typist.Keys.!Typist
+
+    shard Check {
+        var frame = 0
+        var typed = ""
+        var full = ""
+        var empty = ""
+        var bad = 0
+        hear *Vein.Console.Io.@Input as i { typed += "\(i.text)@\(frame);" }
+        hear @Typed as d {
+            if d.lines == 0 { empty += "\(d.frame)@\(frame);" } else { full += "\(d.lines)@\(d.frame)@\(frame);" }
+        }
+        each tick as t {
+            frame = t.frame
+            if t.frame == 100 {
+                if typed == "a@1;b@31;c@61;" { do print("ok   a, b and c typed as @Input at frames 1, 31 and 61 (first 1, gap 30)") } else { do print("FAIL typed: \(typed)") bad += 1 }
+                if full == "3@91@91;" { do print("ok   @Typed { lines: 3 } at frame 91, a gap after the last line") } else { do print("FAIL @Typed: \(full)") bad += 1 }
+                if empty == "1@1;" { do print("ok   a copy at its defaults types nothing and says @Typed { lines: 0 } at frame 1") } else { do print("FAIL empty script: \(empty)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

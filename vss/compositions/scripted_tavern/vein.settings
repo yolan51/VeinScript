@@ -1,0 +1,10 @@
+# The project's values (D21). Keys.lines, Keys.gap and Potions.heal are asserted by the program: delete one and its
+# checks FAIL. Keys.echo is seen, not asserted (a program cannot hear @Print): without it the `> 1` lines go.
+[vsscomp.ScriptedTavern]
+# The NEW candidate Typist, at its Keys copy: the session to play (the copy types only "1"), a line every 15 frames
+# (the copy says 10), and a transcript of what was typed (the copy echoes nothing).
+Keys.lines = "1; 2 ;2;7;2;1"
+Keys.gap = 15
+Keys.echo = true
+# The earlier candidate Remedy, at its Potions copy: a drink restores 12 (the copy says 8).
+Potions.heal = 12.0

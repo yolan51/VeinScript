@@ -1361,6 +1361,44 @@
       ],
       "differsFrom": "samples/web_app's navBar is an SF every route must call, first, by hand. VeinScriptBundle's web.Site navBar (an external package, not in this repo) is the same SF with a fixed clock and theme button: not a template, nothing a .vss names or vein.settings tunes, and drawn on any path that calls it. vss.Page assembles a page and draws no nav. Nav is a copied shard: no route calls it, its order comes from a group, its links can come from vein.settings, and a path that is no link gets no bar.",
       "reason": "web_app hand-rolls the nav (shape, seed, SF and four call sites) and web_site hand-links every page; the site-bundles workload generates the same two calls for an external kit. Tests: 5 ok; 7 mutations of the template each caught (1-5 FAILs), a no-op control 0; linked_site FAILs without each of its three vein.settings lines (3, 3 and 1 FAILs)."
+    },
+    {
+      "bundle": "vss.Typist",
+      "shard": "*vss.Typist.Keys.!Typist",
+      "path": "vss/candidates/console/Typist/Typist.vein",
+      "status": "candidate",
+      "run": "2026-12-09T1836Z",
+      "uses": [
+        "Vein.Console.Io @Input (what it types: every shard that reads a person reads the script the same way)",
+        "Vein.Console.Io @Print (the echo, when on)",
+        "vss.Menu !Menu (reads each typed line; scripted_tavern)",
+        "vss.Status !Status and #Glance (a typed Stats choice; scripted_tavern)",
+        "vss.Remedy !Remedy (a typed Potion choice; scripted_tavern)"
+      ],
+      "declares": [
+        "@Typed { lines, frame } (shared: the script is over, said gap frames after its last line, where a next line would have been)"
+      ],
+      "settings": [
+        "lines: string = \"\" — the lines to type, between seps; each trimmed, empty ones skipped",
+        "sep: string = \";\" — what separates two lines",
+        "first: int = 1 — the frame the first line is typed on",
+        "gap: int = 30 — frames from one line to the next (below 1 counts as 1)",
+        "echo: bool = false — print each typed line after prompt, as a transcript",
+        "prompt: string = \"> \" — what an echoed line starts with"
+      ],
+      "compositions": [
+        "vss/compositions/scripted_tavern"
+      ],
+      "tests": [
+        "vss/candidates/console/Typist/tests/types.vein",
+        "vss/candidates/console/Typist/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "vss/compositions/typed_slime, fled_slime, glanced_slime, turned_slime, ended_slime, farewell_menu (each a `shard Keyboard` of `if t.frame == N { emit *Vein.Console.Io.@Input { text } }` lines)",
+        "vss/candidates/console/Menu/tests and vss/candidates/game/Ending/tests (the same, inline)"
+      ],
+      "differsFrom": "`veinc run < file` also types lines, but all at once on stdin, with no frames between them, no end event, and nothing a check-all run (stdin /dev/null) or a vein.settings can carry. vss.Menu READS typed lines; Typist SAYS them. No stdlib or candidate shard emits @Input.",
+      "reason": "Six compositions and two candidates' tests hand-roll a keyboard as a column of frame-numbered emits; the script becomes one setting, and its end the @Typed event, so a demo or a replayed session is a copy plus a vein.settings line."
     }
   ],
   "gates": {
@@ -1388,6 +1426,7 @@
     "2026-12-08T1236Z": "check/run/integration: all pass (vss/check-all.sh: 125 checks, 95 runs — 30 candidate bundle files, 69 tests, 26 compositions). walked_lobby negatives: without Body.spacing 1 FAIL, without Go.width 2 FAIL. Avatar mutations (any owner, dead too, cell always, no edge, y reset, no #Moving, seat ignored, verb ignored, motion without speed) each caught by a test; a no-op control 0. veinc emit walked_lobby: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures.",
     "2026-12-08T1836Z": "vss/check-all.sh: ALL PASS (129 checks, 98 runs: 31 candidate bundle files, 71 tests, 27 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection).",
     "2026-12-09T0040Z": "vss/check-all.sh: ALL PASS (133 checks, 101 runs: 32 candidate bundle files, 73 tests, 28 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection).",
-    "2026-12-09T0633Z": "vss/check-all.sh: ALL PASS (137 checks, 104 runs: 33 candidate bundle files, 75 tests, 29 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures."
+    "2026-12-09T0633Z": "vss/check-all.sh: ALL PASS (137 checks, 104 runs: 33 candidate bundle files, 75 tests, 29 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures.",
+    "2026-12-09T1836Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs: 34 candidate bundle files, 77 tests, 30 compositions). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures (main added 6 tests)."
   }
 }

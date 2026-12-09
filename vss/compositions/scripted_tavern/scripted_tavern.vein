@@ -1,0 +1,88 @@
+// vss/compositions/scripted_tavern — a console menu that plays a session by itself: nothing typed, no keyboard shard.
+//
+//   veinc run vss/compositions/scripted_tavern/scripted_tavern.vein --ticks 200
+//
+// vss/compositions/typed_slime, fled_slime, glanced_slime, turned_slime, ended_slime and farewell_menu each end in a
+// hand-written `shard Keyboard` of `if t.frame == N { emit @Input { … } }` lines. Here the session is one line of
+// vein.settings, played by the NEW candidate Typist (copy Keys), and the end of it is Typist's @Typed, so the checks
+// need no frame picked by hand. The rest is assembled from earlier candidates:
+//   - Menu (copy Choices) reads each typed line: "1" Stats, "2" Potion; anything else is @Refused;
+//   - Status (copy Line) shows the hero's line on the #Glance choice, with max and gold;
+//   - Remedy (copy Potions) drinks from the hero's stack of 2: heals up to max, then "none left".
+// The script in vein.settings: 1 (stats), 2 (drink: 10 → 22), 2 (drink: 22 → 30, the max), 7 (no such choice),
+// 2 (the stack is empty: none left), 1 (stats: "Hero HP 30/30 Gold 5").
+
+bundle ScriptedTavern by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Menu"
+    need "vss.Status"
+    need "vss.Remedy"
+
+    mark #Hero
+    mark #Flask
+
+    shard Keys from *vss.Typist.Keys.!Typist { tune lines = "1"  tune first = 10  tune gap = 10 }
+    shard Choices from *vss.Menu.Typed.!Menu { tune title = "--- The Tavern ---" }
+    shard Line from *vss.Status.Panel.!Status { tune outOf = true  tune players = true }
+    shard Potions from *vss.Remedy.Supplies.!Remedy { tune kind = "potion"  tune heal = 8.0 }
+
+    shard Tavern {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Hero" }
+            attach $Health to hero { hp: 10.0, max: 30.0 }
+            attach $Purse to hero { coins: 5 }
+            mark hero #Player #Hero
+            let stats = spawn()
+            attach $Option to stats { key: "1" }
+            attach $Name to stats { text: "Stats" }
+            do ownedBy(stats, hero)
+            mark stats #Usable #Glance
+            let flask = spawn()
+            attach $Option to flask { key: "2" }
+            attach $Name to flask { text: "Potion" }
+            attach $Item to flask { kind: "potion", qty: 2 }
+            do ownedBy(flask, hero)
+            mark flask #Usable #Carried #Flask
+        }
+    }
+
+    shard Story {
+        var frame = 0
+        var typed = ""
+        var glances = 0
+        var line = ""
+        var whys = ""
+
+        hear *Vein.Console.Io.@Input as i { typed += "\(i.text)@\(frame);" }
+        hear @Used as u {
+            if u.what carries #Glance { glances += 1 }
+        }
+        hear @Shown as s { line = s.line }
+        hear @Refused as r { whys += "[\(r.why)]" }
+
+        hear @Typed settled as d {
+            var bad = 0
+            if d.lines == 6 and d.frame == 100 { do print("ok   Typist: the 6 lines of Keys.lines (vein.settings) typed, @Typed at frame 100 = 10 + 6 × Keys.gap 15") } else { do print("FAIL @Typed lines \(d.lines) at frame \(d.frame)") bad += 1 }
+            if typed == "1@10;2@25;2@40;7@55;2@70;1@85;" { do print("ok   each line reached the console as @Input, trimmed, 15 frames apart") } else { do print("FAIL typed: \(typed)") bad += 1 }
+            if glances == 2 and line == "Hero HP 30/30 Gold 5" { do print("ok   Menu + Status: both 1s were the Stats choice; the last line shows the hero full") } else { do print("FAIL \(glances) glances, last line [\(line)]") bad += 1 }
+            if whys == "[no such choice][none left]" { do print("ok   Menu refused the 7; Remedy refused the third drink: none left") } else { do print("FAIL refusals \(whys)") bad += 1 }
+            var hp = 0.0
+            target $Health #Hero as h { hp = h.Health.hp }
+            var left = -1
+            target $Item #Flask as f { left = f.Item.qty }
+            if hp == 30.0 and left == 0 { do print("ok   Remedy (Potions.heal 12 from vein.settings): 10 → 22 → 30, capped at max; the stack is empty") } else { do print("FAIL hp \(hp), \(left) potions left") bad += 1 }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+
+        each tick as t {
+            frame = t.frame
+            if t.frame == 150 {
+                do print("FAIL no @Typed by frame 150: the script never ended")
+                do quit(1)
+            }
+        }
+    }
+}
