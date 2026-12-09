@@ -945,7 +945,9 @@ expects an exact output. Both are interpreter-only.
   that quits at boot (`tasks list`) never waits for stdin. `code` is the process's exit code, under
   `veinc run` and in a built exe alike.
 - `@InputEnded { lines }` is raised once when stdin closes — `tool < file` reached the end, or Ctrl+Z /
-  Ctrl+D — before the run finishes: the place to print a total or save.
+  Ctrl+D — before the run finishes: the place to print a total or save. The run then ends, unless the
+  program listens on the network or hears `@ProgramEnded` (a keeper of programs, Vein.Programs). Those two
+  run until `do quit`, so a server or a keeper under systemd, which gives no stdin, does not stop at once.
 - An ERROR nobody hears (a fault, `Report.error`) goes to **stderr** and makes the exit code **1**, so a
   script can tell a failed run from a working one. `@Quit`'s own code wins when there is one.
 - `do printError("no task 9")` (the `@PrintError { text }` event) writes a line to **stderr**, so

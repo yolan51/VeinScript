@@ -385,12 +385,15 @@ public sealed class Interp
             // alive instead, and both are "there is still someone to hear from":
             //
             //   * a spawned console, which exists to receive from the program that spawned it;
-            //   * a program LISTENING on the network, which is the whole shape of a server.
+            //   * a program LISTENING on the network, which is the whole shape of a server;
+            //   * a KEEPER: a program that hears @ProgramEnded (Vein.Programs) waits on the programs it
+            //     starts. Known from its handlers, not from what it has started so far: a keeper usually
+            //     starts them a few frames in, after reading its list, and systemd's EOF comes first.
             //
             // Without the second, a built server deployed headless dies instantly: systemd gives it no
             // stdin, EOF arrives before the first client can connect, and the port closes a moment after
-            // it opened. It looks like a crash on startup and is not.
-            if (ConsoleLauncher.CurrentName is null && _net is null)
+            // it opened. It looks like a crash on startup and is not. Both end with `do quit`.
+            if (ConsoleLauncher.CurrentName is null && _net is null && !_handlers.ContainsKey("ProgramEnded"))
             { try { inbox.CompleteAdding(); } catch { } }
         }) { IsBackground = true, Name = "vein-stdin" };
         reader.Start();

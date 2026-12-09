@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-11-16. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-11-20. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein`.
 
@@ -1164,6 +1164,13 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
   `@ProgramEnded` when the world is left; with no game window, it is refused. The Horizon's gates open games this way.
 - A scene entry's `arg` is split on spaces into the world's `args()`: `arg: "--player=aria --coop-host"` is two
   arguments (a path entry fills `{arg}` as before).
+- A path entry may also give `cwd` (its folder), `env` (variables, text only), `envFiles` (a variable read from a
+  file as it starts, so a key never sits in the list) and `log` (its output, appended). VeinChain's keeper
+  (host/node.vein) runs a node's services this way.
+- **A keeper outlives its input.** A root `veinc run` ends when stdin ends, unless it listens on the network, or
+  hears `@ProgramEnded`: then it waits on the programs it starts until `do quit`. A keeper under systemd
+  (`StandardInput=null`) needs this. It is decided by the handler, not by what has started, since a keeper starts
+  its programs a few frames in.
 - `emit *Vein.Programs.Events.@StopProgram { name, tag }` (2026-11-21) stops the program THIS run started under
   that name, with every program it started in turn (a keeper's services end with it); its `@ProgramEnded` follows.
   A name with nothing running from this run is `@ProgramRefused` — another program on the machine is never touched.

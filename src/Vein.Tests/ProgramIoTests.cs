@@ -103,6 +103,27 @@ public class ProgramIoTests
     }
 
     [Fact]
+    public void A_keeper_outlives_its_input_and_ends_with_quit()
+    {
+        // A program that hears @ProgramEnded keeps programs: systemd gives it no stdin, and it must still run.
+        // Without that handler, the same run ends at the empty input, before its timer fires.
+        string Keep(string extra)
+        {
+            var output = new StringWriter();
+            var r = new VeinCompilerService().Compile(new CompileRequest("t.vein",
+                "bundle T by me {\n  need \"Vein.Console\"\n  need \"Vein.Programs\"\n  shard S {\n" + extra +
+                "    every 0.2 { do print(\"still here\")\n      do quit(0) } } }"));
+            Assert.True(r.Success, string.Join("\n", r.Diagnostics));
+            var run = Task.Run(() => new Interp().Run(r.Modules[0], new StringReader(""), output, messaging: true));
+            Assert.True(run.Wait(TimeSpan.FromSeconds(10)), "the run did not end");
+            return output.ToString();
+        }
+
+        Assert.Contains("still here", Keep("    hear *Vein.Programs.Events.@ProgramEnded as e { do print(e.name) }\n"));
+        Assert.DoesNotContain("still here", Keep(""));
+    }
+
+    [Fact]
     public void Input_ending_is_an_event_raised_once_after_the_last_line()
     {
         var (_, output, _) = RunFull(
