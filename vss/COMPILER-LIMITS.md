@@ -125,6 +125,36 @@ also writes `need "vss.Page"`, which silences it. The warning's advice is right 
 where the event comes from); only its claim is wrong. Same family as L1 and L3 (a copy and its copier see different
 things): here the linker counts the `from` and the check does not.
 
+## L5. VS0227 says an extra `@Request` field "is dropped"; the interpreter delivers it (2026-12-09T0633Z)
+
+A test that plays a form post emits `@Request` with the form's field. `check` warns the value is dropped, but the hear
+reads it: a request's fields are open (1-LANGUAGE mistake #32: form fields and `path` share one namespace), and the
+interpreter keeps the field. An undeclared field of a program's OWN event is dropped as said (its read is VS0391).
+
+```vein
+bundle Drop by you {
+    need "Vein.Web"
+    need "Vein.Console"
+    shard S {
+        each tick as t {
+            if t.frame == 1 { emit @Request { path: "/x", who: "Ann" } }
+            if t.frame == 3 { do quit(0) }
+        }
+        hear @Request as r { if r.path == "/x" { do print("request who=[\(r.who)]") } }
+    }
+}
+```
+
+```
+drop.vein:8:45: warning VS0227: @Request has no field 'who', so this value is dropped. It takes: path, method, body, headers.
+0 error(s), 1 warning(s)
+request who=[Ann]
+```
+
+Found writing vss/compositions/linked_site (a POST to /greet with `who`, as samples/web_site reads `r.who`). Either the
+warning is wrong for `@Request` (whose reads of undeclared fields `check` already accepts), or the delivery is.
+Workaround used: the composition posts `body: "who=Ann"` and reads `r.body`, so `check` prints `ok`.
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must

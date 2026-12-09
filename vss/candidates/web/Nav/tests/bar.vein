@@ -1,0 +1,79 @@
+// Nav with its defaults, links as data (samples/web_app's way: `bring NavItem(…)` in `run once`): a request to a link
+// gets the bar FIRST, though Menu is copied BELOW the content shard; the current page is <b>, the others links, in
+// bring order; a path that is not a link gets no bar, so with no content it still answers nothing (404).
+//   veinc run vss/candidates/web/Nav/tests/bar.vein --ticks 20
+bundle Bar by vsstest {
+    need "vss.Nav"
+    need "vss.Page"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Site from *vss.Page.Document.!Page
+
+    shard Seed {
+        run once {
+            bring NavItem("/", "home")
+            bring NavItem("/docs", "docs")
+        }
+    }
+
+    shard Content {
+        hear @Request as r {
+            if r.path == "/" {
+                bring Heading("Home")
+            } else if r.path == "/docs" {
+                bring Paragraph("Docs")
+            } else if r.path == "/loose" {
+                bring Paragraph("Loose")
+            }
+        }
+    }
+
+    shard Menu from *vss.Nav.Links.!Nav
+
+    event @Check { }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/docs" } }
+            if t.frame == 4 { emit @Request { path: "/nowhere" } }
+            if t.frame == 6 { emit @Request { path: "/loose" } }
+            if t.frame == 10 { emit @Check { } }
+        }
+    }
+
+    shard Story {
+        var pages = 0
+        var home = ""
+        var docs = ""
+        var loose = ""
+        var nowhere = 0
+
+        hear @Assembled as a {
+            pages += 1
+            if a.path == "/" { home = a.document }
+            if a.path == "/docs" { docs = a.document }
+            if a.path == "/loose" { loose = a.document }
+            if a.path == "/nowhere" { nowhere += 1 }
+        }
+
+        hear @Check as c {
+            if contains(home, "<body><nav><b>home</b><a href=\"/docs\">docs</a></nav><h1>Home</h1></body>") {
+                do print("ok / starts with the bar, though Menu is copied below Content: home in <b>, docs a link")
+            } else {
+                do print("FAIL home: \(home)")
+            }
+            if contains(docs, "<body><nav><a href=\"/\">home</a><b>docs</b></nav><p>Docs</p></body>") {
+                do print("ok /docs sets docs apart and links home, in bring order")
+            } else {
+                do print("FAIL docs: \(docs)")
+            }
+            if contains(loose, "<body><p>Loose</p></body>") and nowhere == 0 and pages == 3 {
+                do print("ok a path that is not a link gets no bar: /loose is its content alone, /nowhere answers nothing")
+            } else {
+                do print("FAIL \(pages) pages, \(nowhere) at /nowhere: \(loose)")
+            }
+            do quit(0)
+        }
+    }
+}

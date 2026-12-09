@@ -1,0 +1,76 @@
+// vss/candidates/web/Nav/Nav.vein — CANDIDATE (VSS shard factory, 2026-12-09T0633Z).
+//
+//   shard Menu from *vss.Nav.Links.!Nav { tune links = "/=home;/about=about" }
+//   (or `bring NavItem("/docs", "docs")` in a `run once`, as samples/web_app does)
+//
+// Every page of a site with more than one route starts with the same bar of links, the page you are on set apart.
+// samples/web_app hand-writes it: `shape $NavItem { href, label }`, `bring NavItem(…)` per route in `run once`, and
+// `SF navBar(path)`, which brings <nav>, a <b> for the current page and a Link for the others, then </nav>. Every
+// route shard must remember to call it FIRST (`do navBar(r.path)`, in Home, CounterPage, Greet and shards/Reference),
+// and only routes call it, so a 404 gets no nav and stays a 404. The site-bundles workload
+// (src/Vein.Compiler/Project/WorkloadTemplates.cs) writes the same two calls for VeinScriptBundle's web.Site.
+//
+// The ideas: the links are DATA ($NavItem identities, or the `links` setting, so vein.settings can change a site's
+// menu without opening it); the bar is brought by a hear in group 1 (D33), so it is queued before every content
+// shard's fragments whatever order the shards are written in, and no route calls anything; a path that is not one
+// of the links gets no bar (`only`), so vss.Page's `quiet` still answers a 404 for it.
+
+bundle Nav by vss {
+    // No `need`: every Vein.Web name below is written in full, so a copier needs nothing for the template's sake
+    // beyond `need "vss.Nav"` for $NavItem (L1).
+
+    publicator Links {
+        shared("One link of a site's nav bar: where it goes and the words shown.")
+        shape $NavItem { href: string, label: string }
+
+        shared("A nav link identity: bring NavItem(\"/about\", \"about\"); a copied Nav lists them in bring order.")
+        builder NavItem { $NavItem   mark #NavItem }
+
+        shared("Carried by what the NavItem builder makes (a Nav lists every $NavItem, marked or not).")
+        mark #NavItem
+
+        shared("Copy it: each request to one of the links gets a <nav> of every link first, the current one set apart.")
+        shard Nav {
+            tune("Links the copy adds at start, as href=label pairs separated by ';' (\"/=home;/docs=docs\").")
+            var links: string = ""
+            tune("Whether only a request to one of the links gets the bar, so any other path can still answer 404.")
+            var only: bool = true
+            tune("The tag around the current page's label (\"b\" writes <b>home</b>); empty makes it a link like the rest.")
+            var current: string = "b"
+            tune("The class of the <nav>; empty writes a plain <nav>.")
+            var look: string = ""
+
+            run once {
+                target split(links, ";") as pair {
+                    let at = indexOf(pair, "=")
+                    if at > 0 {
+                        bring *vss.Nav.Links.&NavItem(trim(substring(pair, 0, at)), trim(substring(pair, at + 1, len(pair) - at - 1)))
+                    }
+                }
+            }
+
+            // First of every hear of the request: the bar's fragments are queued before any content's.
+            hear *Vein.Web.Http.@Request group 1 as r {
+                var known = false
+                target $NavItem as i {
+                    if i.NavItem.href == r.path { known = true }
+                }
+                if known or not only {
+                    if look == "" {
+                        bring *Vein.Web.Elements.&Open("nav")
+                    } else {
+                        bring *Vein.Web.Elements.&OpenAs("nav", look)
+                    }
+                    target $NavItem as i {
+                        if i.NavItem.href == r.path and not (current == "") {
+                            bring *Vein.Web.Elements.&Raw("<\(current)>\(i.NavItem.label)</\(current)>")
+                        } else {
+                            bring *Vein.Web.Elements.&Link(i.NavItem.href, i.NavItem.label)
+                        }
+                    }
+                    bring *Vein.Web.Elements.&Close("nav")
+                }
+            }
+        }
+    }
+}

@@ -1324,6 +1324,43 @@
       ],
       "differsFrom": "Nothing in stdlib/, vein-registry/, samples/ or vss/ assembles a page: Vein.Web declares the fragment events and builders only, and every program writes the view. VeinScriptBundle's web.Page (an external package, not in this repo) does it as a linked kit: needed whole, one per program, nothing a .vss names or a copy tunes. Page is a template: a copy's title, routing, 404 silence, viewport and lang are settings, its @Render comes after every content hear by group (not by where a shard is written), it empties itself after each page, and it says @Assembled.",
       "reason": "Six web programs hand-write the same assembler (three vars, one doctype string) and four the same one-line router whose position is load-bearing. Tests: 6 ok; 8 mutations of the template each caught (2-3 FAILs), a no-op control 0; level_page FAILs without its Map.title settings line."
+    },
+    {
+      "bundle": "vss.Nav",
+      "shard": "*vss.Nav.Links.!Nav",
+      "path": "vss/candidates/web/Nav/Nav.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0633Z",
+      "uses": [
+        "vss.Page !Page (the bar's fragments become the page; with only on, Page's quiet still answers 404 for a path that is no link)",
+        "Vein.Web.Http @Request (heard in group 1, D33, so the bar is queued before every content hear's fragments)",
+        "Vein.Web.Elements &Open / &OpenAs / &Close / &Link / &Raw"
+      ],
+      "declares": [
+        "$NavItem { href, label } (shared: the same fields as samples/web_app's $NavItem, so its data is one component with it)",
+        "&NavItem builder (shared; marks #NavItem so a bring builds an identity, RULES 8)",
+        "#NavItem (shared mark carried by what the builder makes; the template lists every $NavItem, marked or not)"
+      ],
+      "settings": [
+        "links: string = \"\" — links added at start, href=label pairs separated by ';' (trimmed; a pair without '=' is skipped)",
+        "only: bool = true — only a request to one of the links gets the bar, so any other path can still answer 404",
+        "current: string = \"b\" — the tag around the current page's label; empty makes it a link like the rest",
+        "look: string = \"\" — the <nav>'s class; empty writes a plain <nav>"
+      ],
+      "compositions": [
+        "vss/compositions/linked_site"
+      ],
+      "tests": [
+        "vss/candidates/web/Nav/tests/bar.vein",
+        "vss/candidates/web/Nav/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/web_app ($NavItem + bring NavItem in run once + SF navBar(path), called first by hand in Home, CounterPage, Greet and shards/Reference; only routes call it, so a 404 has no nav)",
+        "src/Vein.Compiler/Project/WorkloadTemplates.cs (the site-bundles workload writes bring NavLink(...) in run once and do navBar(r.path) for VeinScriptBundle's web.Site)",
+        "samples/web_site (each page hand-links the others: Home links /about and /greet, About and Greet link back home)"
+      ],
+      "differsFrom": "samples/web_app's navBar is an SF every route must call, first, by hand. VeinScriptBundle's web.Site navBar (an external package, not in this repo) is the same SF with a fixed clock and theme button: not a template, nothing a .vss names or vein.settings tunes, and drawn on any path that calls it. vss.Page assembles a page and draws no nav. Nav is a copied shard: no route calls it, its order comes from a group, its links can come from vein.settings, and a path that is no link gets no bar.",
+      "reason": "web_app hand-rolls the nav (shape, seed, SF and four call sites) and web_site hand-links every page; the site-bundles workload generates the same two calls for an external kit. Tests: 5 ok; 7 mutations of the template each caught (1-5 FAILs), a no-op control 0; linked_site FAILs without each of its three vein.settings lines (3, 3 and 1 FAILs)."
     }
   ],
   "gates": {
@@ -1350,6 +1387,7 @@
     "2026-12-08T0636Z": "check/run/integration: all pass (vss/check-all.sh: 118 checks, 89 runs — 29 candidate bundle files, 64 tests, 25 compositions). told_duel negatives: each of its two vein.settings lines removed gives 2 FAIL. Herald mutations (empty line sent, prefix ignored, story ignored, echo always) each caught by a test. veinc emit told_duel: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-08T1236Z": "check/run/integration: all pass (vss/check-all.sh: 125 checks, 95 runs — 30 candidate bundle files, 69 tests, 26 compositions). walked_lobby negatives: without Body.spacing 1 FAIL, without Go.width 2 FAIL. Avatar mutations (any owner, dead too, cell always, no edge, y reset, no #Moving, seat ignored, verb ignored, motion without speed) each caught by a test; a no-op control 0. veinc emit walked_lobby: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures.",
     "2026-12-08T1836Z": "vss/check-all.sh: ALL PASS (129 checks, 98 runs: 31 candidate bundle files, 71 tests, 27 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection).",
-    "2026-12-09T0040Z": "vss/check-all.sh: ALL PASS (133 checks, 101 runs: 32 candidate bundle files, 73 tests, 28 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection)."
+    "2026-12-09T0040Z": "vss/check-all.sh: ALL PASS (133 checks, 101 runs: 32 candidate bundle files, 73 tests, 28 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection).",
+    "2026-12-09T0633Z": "vss/check-all.sh: ALL PASS (137 checks, 104 runs: 33 candidate bundle files, 75 tests, 29 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures."
   }
 }

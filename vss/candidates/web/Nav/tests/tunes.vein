@@ -1,0 +1,60 @@
+// Nav's settings at the copy: links from the `links` text (spaces trimmed, a pair with no '=' skipped), then a
+// $NavItem attached by hand without the builder's mark; `only` off, so every path gets the bar and an unknown path is
+// still a page; `current` empty, so the current page is a link like the rest; `look` writes the nav's class.
+//   veinc run vss/candidates/web/Nav/tests/tunes.vein --ticks 20
+bundle Tunes by vsstest {
+    need "vss.Nav"
+    need "vss.Page"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Site from *vss.Page.Document.!Page
+    shard Menu from *vss.Nav.Links.!Nav { tune links = "/a=Alpha; /b = Beta;junk;=nolink"  tune only = false  tune current = ""  tune look = "bar" }
+
+    // samples/web_app's own items carry its #Nav, not #NavItem: a Nav lists any $NavItem.
+    shard Seed {
+        run once {
+            let e = spawn()
+            attach $NavItem to e { href: "/c", label: "Gamma" }
+        }
+    }
+
+    event @Check { }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/b" } }
+            if t.frame == 4 { emit @Request { path: "/elsewhere" } }
+            if t.frame == 8 { emit @Check { } }
+        }
+    }
+
+    shard Story {
+        var pages = 0
+        var b = ""
+        var elsewhere = ""
+        var items = 0
+
+        hear @Assembled as a {
+            pages += 1
+            if a.path == "/b" { b = a.document }
+            if a.path == "/elsewhere" { elsewhere = a.document }
+        }
+
+        hear @Check as c {
+            target $NavItem #NavItem as i { items += 1 }
+            let bar = "<nav class=\"bar\"><a href=\"/a\">Alpha</a><a href=\"/b\">Beta</a><a href=\"/c\">Gamma</a></nav>"
+            if contains(b, "<body>" + bar + "</body>") and items == 2 {
+                do print("ok links came from the setting, trimmed, in order; the junk pairs made nothing; /b is a link too; a $NavItem with no #NavItem is listed")
+            } else {
+                do print("FAIL /b (\(items) items): \(b)")
+            }
+            if contains(elsewhere, "<body>" + bar + "</body>") and pages == 3 {
+                do print("ok only off: a path that is no link still gets the bar, so it is a page (the boot / too)")
+            } else {
+                do print("FAIL \(pages) pages: \(elsewhere)")
+            }
+            do quit(0)
+        }
+    }
+}

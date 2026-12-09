@@ -1,0 +1,4 @@
+{
+  "Principal": "linked_site.vein",
+  "Bundles": [ "../../candidates/web" ]
+}

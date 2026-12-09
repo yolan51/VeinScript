@@ -1,0 +1,8 @@
+# The project's values (D21). Each line is asserted by the program: delete one and its check FAILs.
+[vsscomp.LinkedSite]
+# The CANDIDATE's setting: the copy lists two links; the site's menu has three, in this order, with capitals.
+Menu.links = "/=Home;/greet=Say hello;/about=About"
+# The CANDIDATE's setting: the copy sets the current page in <b>; this site wants <strong>.
+Menu.current = "strong"
+# The EARLIER candidate's setting: the copy says "Site".
+Site.title = "Linked"

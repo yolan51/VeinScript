@@ -1,0 +1,104 @@
+// vss/compositions/linked_site — samples/web_site with a menu on every page, and no view, router or nav written here.
+//
+//   veinc render vss/compositions/linked_site/linked_site.vein /about   (the page, HTTP 200)
+//   veinc run vss/compositions/linked_site/linked_site.vein --ticks 20  (the checks)
+//
+// samples/web_site's three routes, as it writes them, minus its last two shards and its hand-placed links:
+//   - the earlier candidate Page (Site) assembles the <!doctype html> document and answers each request, so web_site's
+//     Router and ShardView go (their order was load-bearing; Site is copied first here, and it does not matter);
+//   - the NEW candidate Nav (Menu) puts the bar first on every route, the current page set apart, so the pages stop
+//     linking each other by hand. Its links come from vein.settings, so the menu changes without opening this file;
+//   - a path that is no link gets no bar and no content, so it still answers nothing: `veinc serve` says 404.
+
+bundle LinkedSite by vsscomp {
+    need "vss.Page"
+    need "vss.Nav"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Site from *vss.Page.Document.!Page { tune title = "Site" }
+    shard Menu from *vss.Nav.Links.!Nav { tune links = "/=home;/about=about" }
+
+    // ---- pages: web_site's, as they were, without the links between them ------------------------------------------
+
+    shard Home {
+        hear @Request as r {
+            if r.path == "/" {
+                bring Heading("VeinScript")
+                bring Paragraph("A site assembled from events.")
+            }
+        }
+    }
+
+    shard About {
+        hear @Request as r {
+            if r.path == "/about" {
+                bring Heading("About")
+                bring Paragraph("Every page here is a set of fragments emitted by shards.")
+            }
+        }
+    }
+
+    shard Greet {
+        hear @Request as r {
+            if r.path == "/greet" {
+                if r.method == "GET" {
+                    bring Heading("Say hello")
+                    bring Raw("<form method=\"post\" action=\"/greet\"><input name=\"who\"><button>send</button></form>")
+                }
+                if r.method == "POST" {
+                    bring Heading("Hello")
+                    bring Paragraph(r.body)
+                }
+            }
+        }
+    }
+
+    // ---- the checks ----------------------------------------------------------------------------------------------
+
+    event @Check { }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/about" } }
+            if t.frame == 4 { emit @Request { path: "/greet", method: "POST", body: "who=Ann" } }
+            if t.frame == 6 { emit @Request { path: "/missing" } }
+            if t.frame == 10 { emit @Check { } }
+        }
+    }
+
+    shard Story {
+        var pages = 0
+        var home = ""
+        var about = ""
+        var greet = ""
+
+        hear @Assembled as a {
+            pages += 1
+            if a.path == "/" { home = a.document }
+            if a.path == "/about" { about = a.document }
+            if a.path == "/greet" { greet = a.document }
+        }
+
+        hear @Check as c {
+            let other = "<a href=\"/\">Home</a><a href=\"/greet\">Say hello</a>"
+            if contains(about, "<title>Linked</title>") and
+                contains(about, "<body><nav>" + other + "<strong>About</strong></nav><h1>About</h1>") {
+                do print("ok /about: vein.settings' three links (the copy has two) and title, About in <strong> (the copy says b)")
+            } else {
+                do print("FAIL about: \(about)")
+            }
+            if contains(home, "<body><nav><strong>Home</strong><a href=\"/greet\">Say hello</a><a href=\"/about\">About</a></nav><h1>VeinScript</h1>") {
+                do print("ok the boot request / gets the bar before Home's heading")
+            } else {
+                do print("FAIL home: \(home)")
+            }
+            if contains(greet, "<strong>Say hello</strong><a href=\"/about\">About</a></nav><h1>Hello</h1><p>who=Ann</p>") and pages == 3 {
+                do print("ok a POST to /greet keeps the bar; /missing answers nothing: 3 pages")
+            } else {
+                do print("FAIL \(pages) pages, greet: \(greet)")
+            }
+            do quit(0)
+        }
+    }
+}
