@@ -783,7 +783,7 @@ principal.
 | `check <file>` | all diagnostics; prints `ok` when clean |
 | `run <file> [--ticks N] [-- args…]` | console mode: stdin → `@Input`, `@Print` → stdout |
 | `render <file> [path] [--set k=v]` | one request → `HTTP status` + body |
-| `serve <file> [--port 8080] [--host H] [--guest]` | a real HTTP server; it reloads the program when its files change; `--guest` for a stranger's code (§17.17) |
+| `serve <file> [--port 8080] [--host H] [--guest] [--workers N]` | a real HTTP server; it reloads the program when its files change; `--guest` for a stranger's code (§17.17); `--workers`: requests answered at once (default 64, or 8 per processor; a guest one per processor) — a request waiting on @Fetch holds one, so a program that asks a database needs many (2026-11-25, Syrup Cards' API: 48 → 212 a second on 4 workers vs the default) |
 | `build <file> [-o x.exe]` | a standalone executable; it carries the `vein.settings` beside the source, and a `vein.settings` beside the exe replaces that one (each machine its own) |
 | `emit <file> [-o dir]` | the generated C# (notes on stderr) |
 | `test <folder>` | golden tests (`name.out`, `.in`, `.args`, …) |
