@@ -85,6 +85,46 @@ Same family as L1 (a copy resolves in its copier), but here the name is already 
 enough. It is a warning, and the copy runs correctly (range_slack's #Hidden-free asserts pass either way), but `check`
 no longer prints `ok`.
 
+## L4. VS0422 says a hear "never runs" when its event's bundle is reached only through a `from` copy (2026-12-09)
+
+A bundle that copies a template (`shard Mine from *vss.Lib.P.!T`) links the template's bundle, so the template's
+shared events are said and every `hear` of them runs. But `check` judges the hear by the copier's `need` lines alone,
+and warns that it "never runs". The run proves it does.
+
+```vein
+// Lib/Lib.vein  —  `veinc check` prints: ok
+bundle Lib by vss {
+    publicator P {
+        shared("Said once a frame.")
+        event @Beat { n: int = 0 }
+        shared("Copy it.")
+        shard T { each tick as t { emit @Beat { n: t.frame } } }
+    }
+}
+
+// app/app.vein  (app/.veinproj: { "Bundles": [ ".." ] })
+bundle App by vss {
+    need "Vein.Console"
+    shard Mine from *vss.Lib.P.!T
+    shard Hear {
+        hear @Beat as b { if b.n == 3 { do print("heard beat 3") } }
+        each tick as t { if t.frame == 5 { do quit(0) } }
+    }
+}
+```
+
+```
+app.vein:5:9: warning VS0422: `@Beat` is declared in vss.Lib, which this bundle does not `need`, so this `hear` never
+runs: it listens for a `@Beat` nobody sends. Add `need "vss.Lib"`.
+0 error(s), 1 warning(s)
+```
+
+`veinc run app/app.vein --ticks 8` then prints `heard beat 3`. Found by vss/compositions/level_page (`hear @Assembled`
+with only `shard Map from *vss.Page.Document.!Page`). Workaround used, as every composition already does: the copier
+also writes `need "vss.Page"`, which silences it. The warning's advice is right (the `need` is harmless and says
+where the event comes from); only its claim is wrong. Same family as L1 and L3 (a copy and its copier see different
+things): here the linker counts the `from` and the check does not.
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must

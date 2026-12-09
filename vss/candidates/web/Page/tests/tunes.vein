@@ -1,0 +1,78 @@
+// Page with every setting moved at the copy: `route = false` (a request is not answered until the program emits
+// @Render, as Demo/WebAPPTODO does with its @Draw), `quiet = false` (an empty page is still answered, as samples/site
+// and samples/mypage do), a viewport line, a lang and a title.
+//   veinc run vss/candidates/web/Page/tests/tunes.vein --ticks 20
+bundle Tunes by vsstest {
+    need "vss.Page"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Todo from *vss.Page.Document.!Page {
+        tune title = "To-do"
+        tune route = false
+        tune quiet = false
+        tune viewport = true
+        tune lang = "en"
+    }
+
+    event @Draw { }
+    event @Check { }
+
+    shard Content {
+        hear @Request as r { bring Paragraph("asked \(r.path)") }
+        hear @Draw as d { emit @Render { path: "/drawn" } }
+    }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/list" } }
+            if t.frame == 4 { emit @Draw { } }
+            if t.frame == 6 { emit @Render { path: "/empty" } }
+            if t.frame == 10 { emit @Check { } }
+        }
+    }
+
+    shard Story {
+        var pages = 0
+        var drawn = ""
+        var empty = ""
+        var emptyPath = ""
+        var drawnAt = 0
+        var frame = 0
+
+        each tick as t { frame = t.frame }
+
+        hear @Assembled as a {
+            pages += 1
+            if a.path == "/drawn" {
+                drawn = a.document
+                drawnAt = frame
+            } else {
+                empty = a.document
+                emptyPath = a.path
+            }
+        }
+
+        hear @Check as c {
+            let head = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>To-do</title></head><body>"
+            // The boot request ("/") and frame 2's ("/list") brought paragraphs, and no @Render came until @Draw: one page.
+            if drawn == head + "<p>asked /</p><p>asked /list</p></body></html>" and drawnAt >= 4 {
+                do print("ok with route off, requests are answered only by the program's own @Render, with all they brought")
+            } else {
+                do print("FAIL drawn page at frame \(drawnAt): \(drawn)")
+            }
+            if emptyPath == "/empty" and empty == head + "</body></html>" {
+                do print("ok with quiet off, a @Render with no markup still answers an empty page")
+            } else {
+                do print("FAIL empty page \(emptyPath): \(empty)")
+            }
+            if pages == 2 {
+                do print("ok two pages, one per @Render")
+            } else {
+                do print("FAIL \(pages) pages")
+            }
+            do quit(0)
+        }
+    }
+}

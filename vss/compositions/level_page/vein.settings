@@ -1,0 +1,6 @@
+# The project's values (D21). Both lines are asserted by the program: delete one and its check FAILs.
+[vsscomp.LevelPage]
+# An EXISTING template's setting: the source says "level.json", which does not exist here.
+Level.file = "pit.json"
+# The CANDIDATE's setting: the copy says "Level"; the page must be titled "The Pit".
+Map.title = "The Pit"

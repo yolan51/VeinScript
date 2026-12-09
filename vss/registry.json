@@ -1285,6 +1285,45 @@
       ],
       "differsFrom": "vss.Contact only SAYS two boxes touch (@Collided/@Separated) and hurts nobody; vss.Wounds lands a @Strike someone else said; vss.Melee strikes a foe of another $Team on a timer. Hazard is the ground that says the @Strike: on touching a #Hazard, and again on each body's own beat while it stays — which no hand-rolled rule (spike_road, pit_walkers) does.",
       "reason": "Two compositions hand-roll a hazard, each its own way (spike_road's Spikes, pit_walkers' Pit), and neither can burn a body that stays on it, since @Collided is said once per touch."
+    },
+    {
+      "bundle": "vss.Page",
+      "shard": "*vss.Page.Document.!Page",
+      "path": "vss/candidates/web/Page/Page.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0040Z",
+      "uses": [
+        "Vein.Web.Http @Html / @Style / @Script (every Vein.Web builder: Heading, Paragraph, ListItem, Rule, Css, Js, Raw...)",
+        "Vein.Web.Http @Request / @Render / @Response",
+        "Vein.Editing !LevelFile (in level_page: the level's things, woven from a file, become the page)"
+      ],
+      "declares": [
+        "@Assembled { path, status, document, fragments } (shared: the page that was answered, readable where @Response is not, VS0362)"
+      ],
+      "settings": [
+        "title: string = \"VeinScript\" — the page's <title>",
+        "route: bool = true — each @Request is answered by a @Render of its path (a hear in group 10, after every content hear); off: the program emits @Render itself",
+        "quiet: bool = true — a @Render no markup reached answers nothing, so a server says 404",
+        "viewport: bool = false — a phone-width viewport line in the head",
+        "lang: string = \"\" — the <html lang> attribute; empty writes none"
+      ],
+      "compositions": [
+        "vss/compositions/level_page"
+      ],
+      "tests": [
+        "vss/candidates/web/Page/tests/parts.vein",
+        "vss/candidates/web/Page/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/web_app (Kernel + ShardView Page; its comment: move Kernel up and the page goes blank)",
+        "samples/web_site (Router + ShardView Page, silent on no markup)",
+        "samples/site (ShardView Page + a @Request -> @Render hear)",
+        "samples/mypage (Kernel + ShardView MyPage)",
+        "samples/web_demo (ShardView Page)",
+        "Demo/WebAPPTODO.vein (ShardView Page, @Draw -> @Render, viewport line, title To-do)"
+      ],
+      "differsFrom": "Nothing in stdlib/, vein-registry/, samples/ or vss/ assembles a page: Vein.Web declares the fragment events and builders only, and every program writes the view. VeinScriptBundle's web.Page (an external package, not in this repo) does it as a linked kit: needed whole, one per program, nothing a .vss names or a copy tunes. Page is a template: a copy's title, routing, 404 silence, viewport and lang are settings, its @Render comes after every content hear by group (not by where a shard is written), it empties itself after each page, and it says @Assembled.",
+      "reason": "Six web programs hand-write the same assembler (three vars, one doctype string) and four the same one-line router whose position is load-bearing. Tests: 6 ok; 8 mutations of the template each caught (2-3 FAILs), a no-op control 0; level_page FAILs without its Map.title settings line."
     }
   ],
   "gates": {
@@ -1310,6 +1349,7 @@
     "2026-12-08T0035Z": "check/run/integration: see vss/reports/2026-12-08T0035Z.md (vss/check-all.sh and dotnet test src/Vein.Tests).",
     "2026-12-08T0636Z": "check/run/integration: all pass (vss/check-all.sh: 118 checks, 89 runs — 29 candidate bundle files, 64 tests, 25 compositions). told_duel negatives: each of its two vein.settings lines removed gives 2 FAIL. Herald mutations (empty line sent, prefix ignored, story ignored, echo always) each caught by a test. veinc emit told_duel: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures by name.",
     "2026-12-08T1236Z": "check/run/integration: all pass (vss/check-all.sh: 125 checks, 95 runs — 30 candidate bundle files, 69 tests, 26 compositions). walked_lobby negatives: without Body.spacing 1 FAIL, without Go.width 2 FAIL. Avatar mutations (any owner, dead too, cell always, no edge, y reset, no #Moving, seat ignored, verb ignored, motion without speed) each caught by a test; a no-op control 0. veinc emit walked_lobby: no notes. dotnet test src/Vein.Tests: 2610/2619, the same 9 container-only failures.",
-    "2026-12-08T1836Z": "vss/check-all.sh: ALL PASS (129 checks, 98 runs: 31 candidate bundle files, 71 tests, 27 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection)."
+    "2026-12-08T1836Z": "vss/check-all.sh: ALL PASS (129 checks, 98 runs: 31 candidate bundle files, 71 tests, 27 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection).",
+    "2026-12-09T0040Z": "vss/check-all.sh: ALL PASS (133 checks, 101 runs: 32 candidate bundle files, 73 tests, 28 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection)."
   }
 }

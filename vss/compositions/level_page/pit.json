@@ -1,0 +1,3 @@
+[{"text":"Dolly","x":6,"y":0,"z":0,"source":"sheep.tscn"},
+ {"text":"the pit","x":0,"y":0,"z":-3,"source":"pit.tscn"},
+ {"text":"Molly","x":-2,"y":0,"z":4,"source":"sheep.tscn"}]

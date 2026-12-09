@@ -1,0 +1,82 @@
+// Page with its defaults: each @Request becomes one <!doctype html> page of the fragments its content brought — the
+// markup in order in <body>, every @Style in <head>, every @Script at the end — whatever order the shards are written
+// in (Site is copied ABOVE the content shard, the place web_app's comment says leaves the page blank by hand); a path
+// that brought no markup answers nothing; the next page starts empty. (With no `start`, the run boots on @Request "/".)
+//   veinc run vss/candidates/web/Page/tests/parts.vein --ticks 20
+bundle Parts by vsstest {
+    need "vss.Page"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Site from *vss.Page.Document.!Page
+
+    shard Content {
+        hear @Request as r {
+            if r.path == "/" {
+                bring Heading("First")
+                bring Rule("h1", "color:red")
+                bring Paragraph("Second")
+                bring Js("go()")
+                bring Css("p{margin:0}")
+            } else if r.path == "/style-only" {
+                bring Rule("body", "margin:0")
+            }
+        }
+    }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/" } }
+            if t.frame == 4 { emit @Request { path: "/nowhere" } }
+            if t.frame == 6 { emit @Request { path: "/style-only" } }
+            if t.frame == 8 { emit @Request { path: "/" } }
+            if t.frame == 12 { emit @Check { } }
+        }
+    }
+
+    event @Check { }
+
+    shard Story {
+        var pages = 0
+        var first = ""
+        var firstParts = 0
+        var firstPath = ""
+        var again = ""
+        var otherPaths = 0
+
+        hear @Assembled as a {
+            pages += 1
+            if pages == 1 {
+                first = a.document
+                firstParts = a.fragments
+                firstPath = a.path
+            } else if pages == 3 {
+                again = a.document
+            }
+            if not (a.path == "/") { otherPaths += 1 }
+        }
+
+        hear @Check as c {
+            let want = "<!doctype html><html><head><meta charset=\"utf-8\"><title>VeinScript</title>" +
+                "<style>h1{color:red}p{margin:0}</style></head><body><h1>First</h1><p>Second</p>" +
+                "<script>go()</script></body></html>"
+            if first == want and firstParts == 5 and firstPath == "/" {
+                do print("ok the page is the fragments in place: markup in order, styles in head, script last")
+            } else {
+                do print("FAIL first page (\(firstParts) parts, path \(firstPath)): \(first)")
+            }
+            // The boot request (a program with no `start` boots on @Request "/"), frame 2 and frame 8: three pages.
+            if pages == 3 and otherPaths == 0 {
+                do print("ok a path with no markup (nothing, or a style alone) answers nothing")
+            } else {
+                do print("FAIL \(pages) pages, \(otherPaths) not at /")
+            }
+            if again == first {
+                do print("ok the page after the quiet ones starts empty: the same document again, not the style-only path's rule")
+            } else {
+                do print("FAIL third page: \(again)")
+            }
+            do quit(0)
+        }
+    }
+}

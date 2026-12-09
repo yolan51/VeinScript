@@ -1,0 +1,85 @@
+// vss/candidates/web/Page/Page.vein — CANDIDATE (VSS shard factory, 2026-12-09).
+//
+//   shard Site from *vss.Page.Document.!Page { tune title = "To-do" }
+//   (content shards `bring Heading(…)`, `Rule(…)`, `Js(…)` on @Request, as they always did)
+//
+// Every page written in VeinScript ends in the same hand-written view: samples/web_app (Kernel + Page),
+// samples/web_site (Router + Page), samples/site, samples/mypage (Kernel + MyPage), samples/web_demo and
+// Demo/WebAPPTODO each hear @Html, @Style and @Script into three vars, and on @Render emit one @Response with the
+// same `<!doctype html>…<style>…</style>…<script>…</script>` text; four of them add a shard whose only line is
+// `hear @Request as r { emit @Render { path: r.path } }`, and web_app's comment says that shard's POSITION is
+// load-bearing ("Move this shard up and the page goes blank").
+//
+// The ideas: the page is assembled ONCE, by a copied shard, from the fragments Vein.Web's builders already emit;
+// the request is turned into @Render by a hear in group 10 (D33), so it runs after every content hear of the
+// request whatever the order shards are written in; a path that brought no markup answers nothing (so `veinc serve`
+// says 404, as web_app and web_site do) unless `quiet` is off; what was assembled is also said as @Assembled, so
+// another shard (a cache, a file writer, a test) can read the page, which nobody can do with @Response (VS0362).
+// The parts are emptied after each page, so a host that keeps the program running serves each request its own.
+
+bundle Page by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27, COMPILER-LIMITS L1), so every Vein.Web name below is
+    // written in full and a copier needs nothing for the template's own sake.
+
+    publicator Document {
+        shared("A page was assembled and answered: its path, status, the whole document and how many fragments made it.")
+        event @Assembled { path: string, status: int = 200, document: string, fragments: int = 0 }
+
+        shared("Copy it: @Html, @Style and @Script fragments become one <!doctype html> @Response on @Render.")
+        shard Page {
+            tune("The page's <title>.")
+            var title: string = "VeinScript"
+            tune("Whether each @Request is answered by a @Render of its path (off: the program emits @Render itself).")
+            var route: bool = true
+            tune("Whether a @Render that no markup reached answers nothing, so a server says 404.")
+            var quiet: bool = true
+            tune("Whether the head carries a phone-width viewport line.")
+            var viewport: bool = false
+            tune("The <html lang> attribute; empty writes none.")
+            var lang: string = ""
+
+            var html: string = ""
+            var css: string = ""
+            var js: string = ""
+            var parts: int = 0
+
+            hear *Vein.Web.Http.@Html as f {
+                html += f.markup
+                parts += 1
+            }
+            hear *Vein.Web.Http.@Style as s {
+                css += s.css
+                parts += 1
+            }
+            hear *Vein.Web.Http.@Script as c {
+                js += c.code
+                parts += 1
+            }
+
+            // Last of every hear of the request, so its @Render is queued behind every fragment they brought.
+            hear *Vein.Web.Http.@Request group 10 as r {
+                if route { emit *Vein.Web.Http.@Render { path: r.path } }
+            }
+
+            hear *Vein.Web.Http.@Render as v {
+                if not (html == "") or not quiet {
+                    var open = "<html>"
+                    if not (lang == "") { open = "<html lang=\"\(lang)\">" }
+                    var head = "<meta charset=\"utf-8\">"
+                    if viewport { head += "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" }
+                    head += "<title>\(title)</title>"
+                    if not (css == "") { head += "<style>\(css)</style>" }
+                    var tail = ""
+                    if not (js == "") { tail = "<script>\(js)</script>" }
+                    let doc = "<!doctype html>" + open + "<head>" + head + "</head><body>" + html + tail + "</body></html>"
+                    emit *Vein.Web.Http.@Response { status: 200, body: doc }
+                    emit @Assembled { path: v.path, status: 200, document: doc, fragments: parts }
+                }
+                html = ""
+                css = ""
+                js = ""
+                parts = 0
+            }
+        }
+    }
+}

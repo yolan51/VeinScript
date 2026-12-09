@@ -1,0 +1,67 @@
+// vss/compositions/level_page — a level file as a web page: no file read, no parse and no page assembly written here.
+//
+//   veinc render vss/compositions/level_page/level_page.vein /        (the page, HTTP 200)
+//   veinc run vss/compositions/level_page/level_page.vein --ticks 20  (the checks)
+//
+// The level an editor lays out (stdlib Vein.Editing's LevelFile, an EXISTING template: it reads the file and weaves
+// its things as $Name $Position $Model #Placed) is shown to anyone with a browser:
+//   - the NEW candidate Page assembles the <!doctype html> page from Vein.Web's fragments; `route = false`, because
+//     the file arrives after the request, so the page is drawn when the level is woven (Demo/WebAPPTODO's @Draw);
+//   - the one rule here, Listing, brings a heading and one row per placed thing, in file order.
+// vein.settings names the file (Level.file) and the page's title (Map.title); the checks fail without either line.
+
+bundle LevelPage by vsscomp {
+    need "vss.Page"
+    need "Vein.Web"
+    need "Vein.Editing"
+    need "Vein.Core"
+    need "Vein.Transform"
+    need "Vein.Console"
+
+    shard Level from *Vein.Editing.Level.!LevelFile { tune file = "level.json"  tune movable = false }
+    shard Map from *vss.Page.Document.!Page { tune title = "Level"  tune route = false }
+
+    shard Listing {
+        hear @Woven as w {
+            bring Heading("\(w.count) things")
+            bring Rule("li", "font-family:monospace")
+            target $Name $Position #Placed as p {
+                bring ListItem("\(p.Name.text) at \(p.Position.x), \(p.Position.z)")
+            }
+            emit @Render { path: "/" }
+        }
+    }
+
+    shard Story {
+        var pages = 0
+        var doc = ""
+        var parts = 0
+
+        hear @Assembled as a {
+            pages += 1
+            doc = a.document
+            parts = a.fragments
+        }
+
+        each tick as t {
+            if t.frame == 10 {
+                if contains(doc, "<title>The Pit</title>") {
+                    do print("ok the page has vein.settings' title, The Pit (the copy says Level)")
+                } else {
+                    do print("FAIL title: \(doc)")
+                }
+                if contains(doc, "<h1>3 things</h1><li>Dolly at 6, 0</li><li>the pit at 0, -3</li><li>Molly at -2, 4</li>") and parts == 5 {
+                    do print("ok the level file's three things are listed in file order, from pit.json (the copy says level.json)")
+                } else {
+                    do print("FAIL listing (\(parts) parts): \(doc)")
+                }
+                if pages == 1 and contains(doc, "<style>li{font-family:monospace}</style></head>") {
+                    do print("ok one page, its rule in the head: the boot request alone draws nothing (route off)")
+                } else {
+                    do print("FAIL \(pages) pages: \(doc)")
+                }
+                do quit(0)
+            }
+        }
+    }
+}
