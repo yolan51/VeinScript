@@ -89,6 +89,8 @@
         <MenuItem Header="Toggle _Project Explorer" Click="OnToggleExplorer" />
         <MenuItem Header="Toggle _Bottom Panel" Click="OnToggleBottom" />
         <MenuItem Header="Focus _Terminal" Click="OnFocusTerminal" InputGesture="Ctrl+OemTilde" />
+        <MenuItem Header="Open Vein_Atlas" Click="OnOpenAtlasApp" InputGesture="Ctrl+Shift+A"
+                  ToolTip.Tip="The VeinAtlas app — Discover, Explore, DNA, Graph, History over every Vein project and ShardStore" />
         <Separator />
         <MenuItem Header="Compile as You _Type" Click="OnToggleAutoBuild" />
         <MenuItem Name="AllowStdlibEditItem" Header="Allow Editing the _Standard Library" Click="OnToggleStdlibEdit" ToggleType="CheckBox" />
@@ -156,6 +158,20 @@
 
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource Header}" Padding="12,4">
       <TextBlock Name="StatusBar" Text="Ready" />
+    </Border>
+
+    <!-- Atlas notice: after a save, "nothing in the Atlas has this — publish it?" or "someone already emits
+         this". Hidden until VeinAtlas has something to say; it never publishes by itself. -->
+    <Border DockPanel.Dock="Bottom" Name="AtlasNotice" IsVisible="False" Background="#2A2140" Padding="12,5">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button Name="AtlasNoticeAct" Padding="10,2" FontSize="12" />
+          <Button Name="AtlasNoticeShow" Padding="10,2" FontSize="12" Content="Show in Atlas" />
+          <Button Name="AtlasNoticeLater" Padding="10,2" FontSize="12" Content="Not now" />
+          <Button Name="AtlasNoticeNever" Padding="10,2" FontSize="12" Content="Never for this project" />
+        </StackPanel>
+        <TextBlock Name="AtlasNoticeText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#E6E9F0" />
+      </DockPanel>
     </Border>
 
     <!-- Signature strip: its own row, because the status bar is where build and run messages land and a
@@ -283,6 +299,9 @@
         </TabItem>
         <TabItem Header="DNA">
           <local:DnaPanel Name="Dna" />
+        </TabItem>
+        <TabItem Header="Atlas">
+          <local:AtlasPanel Name="Atlas" />
         </TabItem>
         <TabItem Header="Chain">
           <local:ChainPanel Name="Chain" />

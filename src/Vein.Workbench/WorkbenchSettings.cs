@@ -49,6 +49,14 @@ internal sealed class WorkbenchSettings
     /// person who folds away forty marks to see the shards wants them folded tomorrow too.
     public List<string> OutlineCollapsed { get; set; } = new();
 
+    /// After a save, ask VeinAtlas whether the file declares something nobody has yet (VA020) or something others
+    /// already emit (VA003), and say so in a bar above the status line. It never publishes: its Publish button opens
+    /// the ordinary review dialog. Needs `veinatlas` built beside this repository; without it nothing happens.
+    public bool AtlasNudge { get; set; } = true;
+
+    /// Project folders whose owner chose "Never for this project" on that bar.
+    public List<string> AtlasMuted { get; set; } = new();
+
     /// Off for everyone: the standard library and library packages open read-only (ProtectedSource). On, for
     /// working on the language itself — View ▸ Allow Editing the Standard Library.
     public bool AllowStdlibEdit { get; set; }

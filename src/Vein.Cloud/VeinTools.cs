@@ -59,6 +59,54 @@ public static class VeinTools
         return code == 0 ? (output, "") : (null, error.Trim().Split('\n').LastOrDefault() is { Length: > 0 } last ? last : $"exit {code}");
     }
 
+    // ---- VeinAtlas --------------------------------------------------------------------------------------
+
+    /// `veinatlas`: VEIN_ATLAS, else the VeinAtlas repository's build beside a seed (Release first).
+    public static string? AtlasTool(params string?[] seeds)
+    {
+        if (Env("VEIN_ATLAS") is { } env && File.Exists(env)) return env;
+        var from = seeds.Append(AppContext.BaseDirectory).ToList();
+        foreach (string config in new[] { "Release", "Debug" })
+            if (Beside("VeinAtlas", Path.Combine("src", "VeinAtlas.Cli", "bin", config, "net8.0", Exe("veinatlas")), from) is { } tool) return tool;
+        return null;
+    }
+
+    /// The VeinAtlas desktop app: VEIN_ATLAS_APP, else the VeinAtlas repository's build beside a seed (Release first).
+    public static string? AtlasApp(params string?[] seeds)
+    {
+        if (Env("VEIN_ATLAS_APP") is { } env && File.Exists(env)) return env;
+        var from = seeds.Append(AppContext.BaseDirectory).ToList();
+        foreach (string config in new[] { "Release", "Debug" })
+            if (Beside("VeinAtlas", Path.Combine("src", "VeinAtlas.App", "bin", config, "net8.0", Exe("VeinAtlas")), from) is { } app) return app;
+        return null;
+    }
+
+    /// Starts the VeinAtlas app with `args` (`--select <id>`, `--tab <name>`, `--discover <words>`) and returns at
+    /// once — it is its own window, not a child of the editor. Null when it started, else why not.
+    public static string? OpenAtlasApp(string app, IEnumerable<string> args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(app) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(app)! };
+            foreach (string a in args) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            return p is null ? "it did not start" : null;
+        }
+        catch (Exception ex) { return ex.Message; }
+    }
+
+    /// `veinatlas <args> --json`: its one JSON document, or why there is none. VeinAtlas exits 1 for "nothing found"
+    /// and for a file that does not compile and still answers JSON then, so any JSON on stdout is the answer;
+    /// `{ "error": … }` is left for the caller to show.
+    public static (string? Json, string Error) Atlas(string tool, IEnumerable<string> args, int timeoutMs = 60_000)
+    {
+        var (code, output, error) = Run(tool, args.Append("--json"), timeoutMs, Encoding.UTF8);
+        if (code == -2) return (null, $"took longer than {timeoutMs / 1000} s");
+        string trimmed = output.TrimStart();
+        if (trimmed.StartsWith('{') || trimmed.StartsWith('[')) return (output, "");
+        return (null, error.Trim().Split('\n').LastOrDefault() is { Length: > 0 } last ? last : $"exit {code}");
+    }
+
     // ---- VeinChain ---------------------------------------------------------------------------------------
 
     /// Where a chain is: the repository, the network folder (keys/ and the nodes' data), the wallet tool, and the
@@ -168,11 +216,12 @@ public static class VeinTools
 
     /// Run a tool and wait: exit code (-2 when it took longer than `timeoutMs`, -1 when it could not start),
     /// what it printed, and what it complained.
-    private static (int Code, string Output, string Error) Run(string tool, IEnumerable<string> args, int timeoutMs)
+    private static (int Code, string Output, string Error) Run(string tool, IEnumerable<string> args, int timeoutMs, Encoding? encoding = null)
     {
         try
         {
             var psi = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            if (encoding is not null) { psi.StandardOutputEncoding = encoding; psi.StandardErrorEncoding = encoding; }
             foreach (string a in args) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi)!;
             var stdout = p.StandardOutput.ReadToEndAsync();
