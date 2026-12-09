@@ -2796,6 +2796,9 @@ public sealed partial class CSharpBackend : IVeinBackend
 
         string Q(string s) => "\"" + Escape(s) + "\"";
         // object → a field's C# type, the forgiving way a host's values need (a Godot int arrives as long).
+        // (The pattern variable is numbered: an event with two list fields put two `__v` in one scope, CS0128, and
+        // the whole program then ran on the interpreter — Syrup Cards' @EffectHit { cards, seats }, 2026-11-24.)
+        int conv = 0;
         string Conv(IrTypeRef type, string value) => Cs(type) switch
         {
             "long" => $"__L({value})",
@@ -2803,7 +2806,7 @@ public sealed partial class CSharpBackend : IVeinBackend
             "string" => $"__S({value})",
             "bool" => $"__B({value})",
             "int" => $"(int)__L({value})",
-            var other => $"({value} is {other} __v ? __v : default({other}))",
+            var other => $"({value} is {other} __v{++conv} ? __v{conv} : default({other}))",
         };
         // A field read, boxed the interpreter's way: an Entity (int here) widens to long.
         string Box(IrTypeRef type, string read) => Cs(type) == "int" ? $"(object)(long){read}" : $"(object){read}";
