@@ -118,7 +118,7 @@ bundle WebKeys by Vein {
         // form carried: reloading it would throw away what it shows (a balance, "Sent."). Told the address it was
         // rendered for, the page only puts it in the URL bar. "" is walletCarry().
         shared("walletCarry for a page the server rendered for `shown` (\"\" if none): that page is kept, its URL gains ?a=.")
-        fn walletCarryFor(shown: string) return string { return "VK.carry(" + jsonText(shown) + ");" }
+        fn walletCarryFor(shown: string) return string { return "VK.carry(" + toJson(shown) + ");" }
 
         // The password is typed twice (`againId`); `noteId` shows what went wrong. The 12 words appear in `wordsId`, and
         // the hidden form `formId` (fields a, locked, when, sig) is filled and shown: its button sends the recovery copy.

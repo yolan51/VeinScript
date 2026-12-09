@@ -23,8 +23,10 @@ public class ProgramsTests : IDisposable
             need "Vein.Programs"
             need "Vein.Console"
             event @Go { name: string, arg: string = "" }
+            event @Halt { name: string }
             shard S {
                 hear @Go as g { emit *Vein.Programs.Events.@StartProgram { name: g.name, arg: g.arg, tag: "gate" } }
+                hear @Halt as h { emit *Vein.Programs.Events.@StopProgram { name: h.name, tag: "gate" } }
                 hear *Vein.Programs.Events.@ProgramStarted as s { emit *Vein.Console.Io.@Print { text: "started " + s.name + " " + s.tag } }
                 hear *Vein.Programs.Events.@ProgramEnded as e { emit *Vein.Console.Io.@Print { text: "ended " + e.name + " \(e.code)" } }
                 hear *Vein.Programs.Events.@ProgramRefused as r { emit *Vein.Console.Io.@Print { text: "refused " + r.name + ": " + r.reason } }
@@ -109,6 +111,35 @@ public class ProgramsTests : IDisposable
         // The world closed: the window's host says so, as it answers a file dialog.
         Assert.True(game.Emit("ProgramEnded", new Dictionary<string, object?> { ["name"] = "farm", ["code"] = 0L, ["tag"] = "gate" }));
         Assert.Contains("ended farm 0", printed);
+    }
+
+    [Fact]
+    public void A_program_it_started_stops_with_what_that_one_started_and_its_end_comes_back()
+    {
+        // `sleeper` is a shell that starts a long wait of its own: a keeper and its service, in small.
+        bool windows = OperatingSystem.IsWindows();
+        var entry = new Dictionary<string, object>
+        {
+            ["path"] = windows ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : "/bin/sh",
+            ["args"] = windows ? new[] { "/c", "ping -n 120 127.0.0.1 >nul" } : new[] { "-c", "sleep 120" },
+        };
+        File.WriteAllText(Path.Combine(_dir, "programs.json"), JsonSerializer.Serialize(new Dictionary<string, object> { ["sleeper"] = entry }));
+        var (game, printed) = Load();
+        game.Emit("Go", new Dictionary<string, object?> { ["name"] = "sleeper" });
+        Assert.Contains("started sleeper gate", printed);
+        var began = DateTime.UtcNow;
+
+        game.Emit("Halt", new Dictionary<string, object?> { ["name"] = "sleeper" });
+        var until = DateTime.UtcNow.AddSeconds(15);
+        while (!printed.Any(p => p.StartsWith("ended")) && DateTime.UtcNow < until) { game.Step(1.0 / 60); Thread.Sleep(10); }
+        Assert.Contains(printed, p => p.StartsWith("ended sleeper "));
+        Assert.True(DateTime.UtcNow - began < TimeSpan.FromSeconds(15), "it waited for the program instead of stopping it");
+
+        // Ended, it is no longer this program's to stop; nor is a name it never started.
+        game.Emit("Halt", new Dictionary<string, object?> { ["name"] = "sleeper" });
+        game.Emit("Halt", new Dictionary<string, object?> { ["name"] = "explorer" });
+        Assert.Contains("refused sleeper: no program called sleeper was started by this one, or it has ended", printed);
+        Assert.Contains("refused explorer: no program called explorer was started by this one, or it has ended", printed);
     }
 
     [Fact]

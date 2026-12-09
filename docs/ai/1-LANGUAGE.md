@@ -785,7 +785,7 @@ principal.
 | `check <file>` | all diagnostics; prints `ok` when clean |
 | `run <file> [--ticks N] [-- args…]` | console mode: stdin → `@Input`, `@Print` → stdout |
 | `render <file> [path] [--set k=v]` | one request → `HTTP status` + body |
-| `serve <file> [--port 8080] [--host H] [--guest]` | a real HTTP server; it reloads the program when its files change; `--guest` for a stranger's code (§17.17) |
+| `serve <file> [--port 8080] [--host H] [--guest] [--workers N]` | a real HTTP server; it reloads the program when its files change; `--guest` for a stranger's code (§17.17); `--workers`: requests answered at once (default 64, or 8 per processor; a guest one per processor) — a request waiting on @Fetch holds one, so a program that asks a database needs many (2026-11-25, Syrup Cards' API: 48 → 212 a second on 4 workers vs the default) |
 | `build <file> [-o x.exe]` | a standalone executable; it carries the `vein.settings` beside the source, and a `vein.settings` beside the exe replaces that one (each machine its own) |
 | `emit <file> [-o dir]` | the generated C# (notes on stderr) |
 | `test <folder>` | golden tests (`name.out`, `.in`, `.args`, …) |
@@ -1174,6 +1174,18 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
   `@ProgramEnded` when the world is left; with no game window, it is refused. The Horizon's gates open games this way.
 - A scene entry's `arg` is split on spaces into the world's `args()`: `arg: "--player=aria --coop-host"` is two
   arguments (a path entry fills `{arg}` as before).
+- A path entry may also give `cwd` (its folder), `env` (variables, text only), `envFiles` (a variable read from a
+  file as it starts, so a key never sits in the list) and `log` (its output, appended). VeinChain's keeper
+  (host/node.vein) runs a node's services this way.
+- **A keeper outlives its input.** A root `veinc run` ends when stdin ends, unless it listens on the network, or
+  hears `@ProgramEnded`: then it waits on the programs it starts until `do quit`. A keeper under systemd
+  (`StandardInput=null`) needs this. It is decided by the handler, not by what has started, since a keeper starts
+  its programs a few frames in.
+- `emit *Vein.Programs.Events.@StopProgram { name, tag }` (2026-11-21) stops the program THIS run started under
+  that name, with every program it started in turn (a keeper's services end with it); its `@ProgramEnded` follows.
+  A name with nothing running from this run is `@ProgramRefused` — another program on the machine is never touched.
+- A desktop window (Vein.Desktop) hears fetches, peers and program ends between frames, as a game does: since
+  2026-11-21 a request to a port nobody holds no longer freezes the window (VeinChain's host/panel/panel.vein needs this).
 
 ### 17.16 Mouse-look and typing: stdlib Vein.Input (2026-11-14)
 

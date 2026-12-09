@@ -68,6 +68,7 @@ public partial class MainWindow : Window
     private EventFlowPanel _flowPanel = null!;
     private FormatsPanel _formatsPanel = null!;
     private DnaPanel _dnaPanel = null!;
+    private AtlasPanel _atlasPanel = null!;
     private ChainPanel _chainPanel = null!;
     private ScrollViewer _execPanel = null!;
     private Grid _topCols = null!;
@@ -142,7 +143,8 @@ public partial class MainWindow : Window
     private const int TabFlow = 13;
     private const int TabFormats = 14;
     private const int TabDna = 15;
-    private const int TabChain = 16;
+    private const int TabAtlas = 16;
+    private const int TabChain = 17;
 
     private ComboBox _runConfigs = null!;
     private TextBlock _runHint = null!;
@@ -181,6 +183,9 @@ public partial class MainWindow : Window
         _formatsPanel = this.FindControl<FormatsPanel>("Formats")!;
         _formatsPanel.Navigate = (file, line) => GoTo(file, line, 1);
         _dnaPanel = this.FindControl<DnaPanel>("Dna")!;
+        _atlasPanel = this.FindControl<AtlasPanel>("Atlas")!;
+        _atlasPanel.Open = (file, line) => { if (!GoTo(file, line, 1)) SetStatus($"Cannot open {file}"); return Task.CompletedTask; };
+        WireAtlasNotice();
         _chainPanel = this.FindControl<ChainPanel>("Chain")!;
         _chainPanel.Session = _session;
         _execPanel = this.FindControl<ScrollViewer>("ExecPanel")!;
@@ -197,6 +202,7 @@ public partial class MainWindow : Window
             if (_bottomPanel.SelectedIndex == TabFlow) { _flowPanel.ProjectRoot = _rootFolder; _flowPanel.Update(RunPath); }
             if (_bottomPanel.SelectedIndex == TabFormats) _formatsPanel.Update(RunPath);
             if (_bottomPanel.SelectedIndex == TabDna) _dnaPanel.Update(_currentPath);
+            if (_bottomPanel.SelectedIndex == TabAtlas) _atlasPanel.Update(_currentPath);
             if (_bottomPanel.SelectedIndex == TabChain) { _chainPanel.Session = _session; _chainPanel.Update(_currentPath); }
         };
         _statusBar = this.FindControl<TextBlock>("StatusBar")!;
@@ -342,6 +348,7 @@ public partial class MainWindow : Window
                 case "formats": ShowBottomTab(TabFormats); break;
                 case "runtime": ShowBottomTab(TabRuntime); break;
                 case "dna": ShowBottomTab(TabDna); break;
+                case "atlas": ShowBottomTab(TabAtlas); break;
                 case "chain": ShowBottomTab(TabChain); break;
             }
         }
@@ -684,6 +691,7 @@ public partial class MainWindow : Window
             // table, and a menu entry is a promise it has to keep.
             case Key.N when shift: _ = NewProjectAsync(); e.Handled = true; break;
             case Key.N: OnNew(sender, e); e.Handled = true; break;
+            case Key.A when shift: OnOpenAtlasApp(sender, e); e.Handled = true; break;
             case Key.B when shift: OnBuildInspect(sender, e); e.Handled = true; break;
             case Key.B: Build(); e.Handled = true; break;
             case Key.S when e.KeyModifiers.HasFlag(KeyModifiers.Alt): _ = SaveAllAsync(); e.Handled = true; break;
@@ -1430,6 +1438,99 @@ public partial class MainWindow : Window
         SetStatus(outcome.Summary);
     }
 
+    // ---- Atlas notice --------------------------------------------------------------------------------------
+    //
+    // After a save, VeinAtlas checks the file against every indexed project and ShardStore (`veinatlas check`,
+    // local, nothing sent). Something nobody has yet (VA020) → "publish it so others find it?"; something others
+    // already emit (VA003) → "hear theirs?". NUDGE, NEVER PUBLISH: the Publish button is the Cloud menu's own
+    // review dialog, which is the only way anything leaves the machine. "Not now" hides it until a new name appears;
+    // "Never for this project" is remembered.
+
+    private int _atlasRequest;
+    private readonly HashSet<string> _atlasDismissed = new(StringComparer.Ordinal);
+    private List<string> _atlasShown = new();
+    private System.Text.Json.JsonElement? _atlasLast;
+    private string? _atlasFile;
+
+    private string AtlasProject(string file) => _rootFolder ?? Path.GetDirectoryName(file) ?? file;
+
+    /// View ▸ Open VeinAtlas (Ctrl+Shift+A): the full app, opened on what the Atlas tab shows.
+    private void OnOpenAtlasApp(object? sender, RoutedEventArgs e) => SetStatus(_atlasPanel.OpenApp());
+
+    private void WireAtlasNotice()
+    {
+        var bar = this.FindControl<Border>("AtlasNotice")!;
+        this.FindControl<Button>("AtlasNoticeAct")!.Click += (_, e) => { bar.IsVisible = false; OnPublishProject(this, e); };
+        this.FindControl<Button>("AtlasNoticeShow")!.Click += (_, _) =>
+        {
+            ShowBottomTab(TabAtlas);
+            _atlasPanel.Update(_atlasFile);
+            if (_atlasLast is { } last) _atlasPanel.ShowCheck(last);
+        };
+        this.FindControl<Button>("AtlasNoticeLater")!.Click += (_, _) => { foreach (var k in _atlasShown) _atlasDismissed.Add(k); bar.IsVisible = false; };
+        this.FindControl<Button>("AtlasNoticeNever")!.Click += (_, _) =>
+        {
+            if (_atlasFile is { } f && !_settings.AtlasMuted.Contains(AtlasProject(f), StringComparer.OrdinalIgnoreCase))
+            {
+                _settings.AtlasMuted.Add(AtlasProject(f));
+                _settings.Save();
+            }
+            bar.IsVisible = false;
+            SetStatus("Atlas notices are off for this project (WorkbenchSettings: AtlasMuted).");
+        };
+    }
+
+    private async Task AtlasNoticeAsync(string? path)
+    {
+        if (path is null || !_settings.AtlasNudge) return;
+        if (!path.EndsWith(".vein", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".vss", StringComparison.OrdinalIgnoreCase)) return;
+        if (_settings.AtlasMuted.Contains(AtlasProject(path), StringComparer.OrdinalIgnoreCase)) return;
+        if (Vein.Cloud.VeinTools.AtlasTool(AppContext.BaseDirectory) is not { } tool) return;   // no Atlas: say nothing
+
+        int request = ++_atlasRequest;
+        var (json, _) = await Task.Run(() => Vein.Cloud.VeinTools.Atlas(tool, new[] { "check", path }));
+        if (request != _atlasRequest || json is null) return;
+        System.Text.Json.JsonElement root;
+        try { root = System.Text.Json.JsonDocument.Parse(json).RootElement; }
+        catch (System.Text.Json.JsonException) { return; }
+        if (!root.TryGetProperty("notes", out var notesJson) || notesJson.ValueKind != System.Text.Json.JsonValueKind.Array) return;
+
+        static string Str(System.Text.Json.JsonElement e, string k) => e.TryGetProperty(k, out var v) ? v.GetString() ?? "" : "";
+        // "event acme.Farm.Crops.@Reaped" → "@Reaped"
+        static string Short(string declaration) { string p = declaration[(declaration.IndexOf(' ') + 1)..]; return p[(p.LastIndexOf('.') + 1)..]; }
+        var notes = notesJson.EnumerateArray().ToList();
+        string name = Path.GetFileName(path);
+
+        var fresh = notes.Where(n => Str(n, "code") == "VA020").Select(n => Short(Str(n, "declaration"))).Distinct()
+            .Where(s => !_atlasDismissed.Contains("new|" + path + "|" + s)).ToList();
+        var known = notes.Where(n => Str(n, "code") == "VA003")
+            .Where(n => !_atlasDismissed.Contains("old|" + path + "|" + Short(Str(n, "declaration")))).ToList();
+
+        var bar = this.FindControl<Border>("AtlasNotice")!;
+        var text = this.FindControl<TextBlock>("AtlasNoticeText")!;
+        var act = this.FindControl<Button>("AtlasNoticeAct")!;
+        _atlasFile = path;
+        _atlasLast = root;
+        if (fresh.Count > 0)
+        {
+            string list = string.Join(", ", fresh.Take(4)) + (fresh.Count > 4 ? $" and {fresh.Count - 4} more" : "");
+            text.Text = $"✦ {name} declares {list} — nothing in the Atlas (your projects or ShardStore) has {(fresh.Count == 1 ? "it" : "them")} yet. Publish so other developers find {(fresh.Count == 1 ? "it" : "them")}?";
+            act.Content = "Publish to ShardStore…";
+            act.IsVisible = true;
+            _atlasShown = fresh.Select(s => "new|" + path + "|" + s).ToList();
+            bar.IsVisible = true;
+        }
+        else if (known.Count > 0)
+        {
+            var first = known[0];
+            text.Text = $"◆ {Short(Str(first, "declaration"))} in {name}: {Str(first, "message")}" + (known.Count > 1 ? $"  (+{known.Count - 1} more)" : "");
+            act.IsVisible = false;
+            _atlasShown = known.Select(n => "old|" + path + "|" + Short(Str(n, "declaration"))).ToList();
+            bar.IsVisible = true;
+        }
+        else if (_atlasShown.Any(k => k.Contains("|" + path + "|"))) bar.IsVisible = false;   // resolved since
+    }
+
     private async void OnSignIn(object? sender, RoutedEventArgs e)
     {
         if (await LoginDialog.ShowAsync(this, _session) is not { } session) return;
@@ -1985,6 +2086,7 @@ public partial class MainWindow : Window
             // actually running, so saving an ordinary file does nothing surprising.
             int reloaded = _terminal.RestartRunning("serve");
             SetStatus(reloaded > 0 ? $"Saved {doc.Name} — reloaded {reloaded} server(s)" : $"Saved {doc.Name}");
+            _ = AtlasNoticeAsync(doc.Path);
         }
         catch (Exception ex) { SetStatus($"Save failed: {ex.Message}"); }
     }

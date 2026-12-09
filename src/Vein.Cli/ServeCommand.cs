@@ -27,8 +27,15 @@ using Vein.Hosting;
 /// download or an image comes from there.
 internal static class ServeCommand
 {
-    /// Requests answered at once. More wait for a worker, rather than starting a thread each.
-    private static readonly int Workers = Math.Max(2, Environment.ProcessorCount);
+    /// Requests answered at once; more wait for a worker, rather than starting a thread each. `--workers N` sets it.
+    ///
+    /// A served request mostly WAITS: on a database (@Fetch), a kit, another service. Its worker holds a thread while
+    /// it does, so one worker per processor (what this was until 2026-11-25) answered a program that asks a database
+    /// ~160 ms away about 25 requests a second on four processors, with the processors idle (Syrup Cards' API).
+    /// Waiting costs nothing, so a program of ours gets many workers. A guest's code is a stranger's, whose cost is
+    /// its own steps more than waiting: it keeps one per processor.
+    internal static int DefaultWorkers(bool guest) =>
+        guest ? Math.Max(2, Environment.ProcessorCount) : Math.Max(64, Environment.ProcessorCount * 8);
 
     /// `veinc serve --guest`: the program is a stranger's (VeinHarbor hosts the sites VeinChain handles publish).
     /// Each request runs as Interp.Guesting: nothing on this machine or its network, no env(), no peers or kits,
@@ -49,8 +56,9 @@ internal static class ServeCommand
         public readonly object Gate = new();
     }
 
-    public static int Serve(string path, string source, int port, string host, GuestLimits? guest = null)
+    public static int Serve(string path, string source, int port, string host, GuestLimits? guest = null, int workers = 0)
     {
+        if (workers <= 0) workers = DefaultWorkers(guest is not null);
         string projectDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
         DateTime stamp = NewestVein(projectDir);
         if (Build(path, source, projectDir) is not var (module, name)) return 1;
@@ -70,11 +78,15 @@ internal static class ServeCommand
             return 1;
         }
 
-        Console.Error.WriteLine($"serving {name} on http://{host}:{port}/{(guest is null ? "" : " as a guest")}  (Ctrl+C to stop)");
+        Console.Error.WriteLine($"serving {name} on http://{host}:{port}/{(guest is null ? "" : " as a guest")}, {workers} requests at once  (Ctrl+C to stop)");
 
         // The kits a program may ask (Vein.Rules), read on the first ask: a program that asks none never scans.
         var rules = new Lazy<VeinRules>(() => VeinRules.ForProject(projectDir));
-        using var slots = new SemaphoreSlim(Workers, Workers);
+        using var slots = new SemaphoreSlim(workers, workers);
+        // The pool adds a thread only every half second or so past its minimum: without this, a burst of requests that
+        // all wait would queue behind the pool's slow growth instead of running.
+        ThreadPool.GetMinThreads(out int minWorker, out int minIo);
+        if (minWorker < workers + 8) ThreadPool.SetMinThreads(workers + 8, minIo);
 
         // Ctrl+C should close the port, not abandon it: an HttpListener left running holds the prefix
         // until the process dies, and a half-dead listener is exactly the state that makes the next run

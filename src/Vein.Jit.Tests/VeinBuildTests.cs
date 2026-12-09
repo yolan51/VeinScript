@@ -48,6 +48,26 @@ public class VeinBuildTests
         Assert.NotNull(result.Assembly!.EntryPoint);
     }
 
+    /// An event with TWO list fields used to put two pattern variables named `__v` in one scope of the host's
+    /// way in (CS0128), so the whole program fell back to the interpreter: Syrup Cards' `@EffectHit { cards,
+    /// seats }` made the game lag (2026-11-24). Each conversion's variable is numbered now.
+    [Fact]
+    public void An_event_with_two_list_fields_compiles()
+    {
+        var result = VeinBuild.Compile(Module("""
+            bundle T by you {
+                event @Hit { src: int, cards: list<int> = [], seats: list<int> = [] }
+                shard S {
+                    run once { emit @Hit { src: 1, cards: [2, 3], seats: [0] } }
+                    hear @Hit as h { emit *Vein.Console.Io.@Print { text: "hit " + len(h.cards) + " " + len(h.seats) } }
+                }
+            }
+            """));
+
+        Assert.True(result.Success, result.Report());
+        Assert.Contains("hit 2 1", RunCaptured(result.Assembly!, 0));
+    }
+
     [Fact]
     public void The_compiled_program_runs_and_prints()
     {

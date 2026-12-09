@@ -10,9 +10,17 @@ namespace Vein.Compiler.Ir;
 //
 // An entry may instead name a SCENE of the running game (`"scene": "res://worlds/veinfarm/game/main.tscn"`): a game
 // window opens it in itself (The Horizon's gates) — a host's to do, so a run without one refuses it.
+//
+// A service an operator lists (a node's keeper, VeinChain host/node.vein) may also say where it runs and with what:
+//     "cwd": "D:/vein/door"                       its working folder
+//     "env": { "DOOR_NODE": "http://localhost:8546" }      environment variables
+//     "envFiles": { "DOOR_FAUCET_KEYS": "D:/vein/keys/faucet.key" }   a variable read from a file when it starts, so a
+//                                                 key is never written into the list itself
+//     "log": "D:/vein/logs/door.log"              its output, appended to a file instead of the starter's console
 public static class ProgramList
 {
-    public readonly record struct Entry(string? Path, IReadOnlyList<string>? Args, string? Error, string? Scene = null);
+    public readonly record struct Entry(string? Path, IReadOnlyList<string>? Args, string? Error, string? Scene = null,
+        string? Cwd = null, IReadOnlyDictionary<string, string>? Env = null, IReadOnlyDictionary<string, string>? EnvFiles = null, string? Log = null);
 
     /// The entry called `name` in the list at `listPath`, or why there is none.
     public static Entry Find(string name, string listPath)
@@ -42,7 +50,27 @@ public static class ProgramList
                     args.Add(a.GetString()!);
                 }
             }
-            return new(file, args, null);
+            string? Text(string key) => entry.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            Dictionary<string, string>? Map(string key, out string? why)
+            {
+                why = null;
+                if (!entry.TryGetProperty(key, out var m)) return null;
+                if (m.ValueKind != JsonValueKind.Object) { why = $"{name}'s \"{key}\" is not an object of names"; return null; }
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var p in m.EnumerateObject())
+                {
+                    if (p.Value.ValueKind != JsonValueKind.String) { why = $"{name}'s \"{key}\" holds something other than text"; return null; }
+                    map[p.Name] = p.Value.GetString()!;
+                }
+                return map;
+            }
+            var env = Map("env", out string? envWhy);
+            if (envWhy is not null) return new(null, null, envWhy);
+            var envFiles = Map("envFiles", out string? filesWhy);
+            if (filesWhy is not null) return new(null, null, filesWhy);
+            string? cwd = Text("cwd");
+            if (cwd is not null && !Directory.Exists(cwd)) return new(null, null, $"{name}'s \"cwd\" is not a folder: {cwd}");
+            return new(file, args, null, null, cwd, env, envFiles, Text("log"));
         }
         catch (JsonException ex) { return new(null, null, "programs.json is not valid JSON: " + ex.Message); }
     }

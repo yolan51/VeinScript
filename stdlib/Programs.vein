@@ -12,6 +12,9 @@
 // program only where its entry says `{arg}` — a game's own setting after `--`, say — and never adds a switch of its
 // own: given to a program that runs scripts, a free argument would run anything. No shell is involved.
 //
+// An operator's entry may also give "cwd" (its folder), "env" (variables), "envFiles" (a variable read from a file as
+// it starts: a key stays out of the list) and "log" (its output appended to a file): how a node's keeper runs services.
+//
 // An entry may instead be a SCENE of the running game (`{ "scene": "res://worlds/veinfarm/game/main.tscn" }`): a game
 // window (VeinGodot) opens it in itself and raises @ProgramEnded when it is left. A run with no window refuses it.
 //
@@ -24,6 +27,11 @@ bundle Programs by Vein {
     publicator Events {
         shared("Start the program listed under `name` in programs.json. `arg` fills its `{arg}` places; `tag` comes back in the answer.")
         event @StartProgram { name: string, arg: string = "", tag: string = "" }
+
+        // Only a program THIS one started, with every program that one started in turn; a name with nothing running is
+        // @ProgramRefused, and nothing else on the machine is ever touched.
+        shared("Stop the program this one started under `name`, and what it started. Its @ProgramEnded follows.")
+        event @StopProgram { name: string, tag: string = "" }
 
         shared("The program is running.")
         event @ProgramStarted { name: string, tag: string = "" }

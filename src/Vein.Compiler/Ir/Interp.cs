@@ -385,12 +385,15 @@ public sealed class Interp
             // alive instead, and both are "there is still someone to hear from":
             //
             //   * a spawned console, which exists to receive from the program that spawned it;
-            //   * a program LISTENING on the network, which is the whole shape of a server.
+            //   * a program LISTENING on the network, which is the whole shape of a server;
+            //   * a KEEPER: a program that hears @ProgramEnded (Vein.Programs) waits on the programs it
+            //     starts. Known from its handlers, not from what it has started so far: a keeper usually
+            //     starts them a few frames in, after reading its list, and systemd's EOF comes first.
             //
             // Without the second, a built server deployed headless dies instantly: systemd gives it no
             // stdin, EOF arrives before the first client can connect, and the port closes a moment after
-            // it opened. It looks like a crash on startup and is not.
-            if (ConsoleLauncher.CurrentName is null && _net is null)
+            // it opened. It looks like a crash on startup and is not. Both end with `do quit`.
+            if (ConsoleLauncher.CurrentName is null && _net is null && !_handlers.ContainsKey("ProgramEnded"))
             { try { inbox.CompleteAdding(); } catch { } }
         }) { IsBackground = true, Name = "vein-stdin" };
         reader.Start();
@@ -1191,6 +1194,29 @@ public sealed class Interp
         _out?.WriteLine("⚠ " + Str(payload.GetValueOrDefault("title")) + ": " + Str(payload.GetValueOrDefault("text")));
     }
 
+    /// The programs this run started and that have not ended, by the name they were started under: what
+    /// `@StopProgram` may stop. Never another program on the machine — only one this run started.
+    private readonly Dictionary<string, System.Diagnostics.Process> _started = new(StringComparer.Ordinal);
+
+    /// `@StopProgram` (stdlib Vein.Programs): stop the program this run started under `name`, with every program IT
+    /// started (a keeper's services end with the keeper). Its @ProgramEnded follows as for any end. A name this run
+    /// has nothing running under is refused, never looked for elsewhere.
+    private void DoStopProgram(Dictionary<string, object?> payload)
+    {
+        string name = Str(payload.GetValueOrDefault("name")), tag = Str(payload.GetValueOrDefault("tag"));
+        System.Diagnostics.Process? process;
+        lock (_started) _started.TryGetValue(name, out process);
+        string? why = process is null ? $"no program called {name} was started by this one, or it has ended" : null;
+        if (process is not null)
+        {
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { /* it ended meanwhile: its @ProgramEnded is on its way */ }
+            catch (Exception ex) { why = ex.Message; }
+        }
+        if (why is not null)
+            Emit("ProgramRefused", new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["reason"] = why, ["tag"] = tag });
+    }
+
     /// `@StartProgram` (stdlib Vein.Programs): start a program the player LISTED in programs.json — by name, never by
     /// path — and say when it ends. A run that may not touch the machine (Pure, ConfineFiles: `veinc serve`) refuses,
     /// as does a name the list does not have. An entry that is a SCENE goes to the host as `@OpenScene { name, scene,
@@ -1221,7 +1247,21 @@ public sealed class Interp
         {
             var psi = new System.Diagnostics.ProcessStartInfo(found.Path!) { UseShellExecute = false };
             foreach (string a in found.Args!) psi.ArgumentList.Add(a.Replace("{arg}", Str(payload.GetValueOrDefault("arg"))));
+            if (found.Cwd is { } cwd) psi.WorkingDirectory = cwd;
+            if (found.Env is { } env) foreach (var (k, v) in env) psi.Environment[k] = v;
+            // A key the list names by its file: read now, so it is in the program's environment and never in the list.
+            if (found.EnvFiles is { } files) foreach (var (k, f) in files) psi.Environment[k] = File.ReadAllText(f).Trim();
+            if (found.Log is not null) { psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; }
             process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("it did not start");
+            if (found.Log is { } log)
+            {
+                var gate = new object();
+                void Append(string? line) { if (line is null) return; lock (gate) { try { File.AppendAllText(log, line + Environment.NewLine); } catch { } } }
+                process.OutputDataReceived += (_, e) => Append(e.Data);
+                process.ErrorDataReceived += (_, e) => Append(e.Data);
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+            }
         }
         catch (Exception ex) { Refuse(ex.Message); return; }
 
@@ -1229,10 +1269,12 @@ public sealed class Interp
         // Its end is heard like a fetch's answer: posted to the inbox and run between frames. With no inbox (a
         // one-shot `veinc run`) nobody would hear it, so nothing waits.
         if (_inbox is not { } box) return;
+        lock (_started) _started[name] = process;
         new Thread(() =>
         {
             process.WaitForExit();
             long code = process.ExitCode;
+            lock (_started) { if (_started.TryGetValue(name, out var p) && ReferenceEquals(p, process)) _started.Remove(name); }
             process.Dispose();
             try
             {
@@ -2175,6 +2217,7 @@ public sealed class Interp
             if (name is "AskRules" or "ListKits") { DoRules(name, payload); continue; }
             if (name == "Attention") { DoAttention(payload); continue; }
             if (name == "StartProgram") { DoStartProgram(payload); continue; }
+            if (name == "StopProgram") { DoStopProgram(payload); continue; }
 
             // A DIAGNOSTIC IS NEVER DROPPED. Every other unheard event vanishing is the design — an
             // emit is not addressed to anyone. This one is different: a diagnostics library that loses
@@ -3013,7 +3056,7 @@ public sealed class Interp
         new HashSet<string>(StringComparer.Ordinal)
         { "Response", "Print", "Console", "Send", "Listen", "Link", "Fetch", "ReadFile", "WriteFile", "ListFolder",
           "PickOpenFile", "PickSaveFile", "PlaySound", "Quit", "PrintError", "PrintInline", "AskRules", "ListKits", "Attention",
-          "StartProgram" };
+          "StartProgram", "StopProgram" };
 
     /// <summary>The readable half of an event key: `me.T.Go` → `Go`.</summary>
     /// <remarks>

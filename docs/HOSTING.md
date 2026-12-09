@@ -319,6 +319,10 @@ host owns, and the program reads them like any field. Everything else — what a
 `do discard(row)` takes with it (what sits under it and what it `$Owner`s), what a window shows — is the program's. A close cannot be cancelled yet.
 `veinc run` runs a desktop program's rules with no window drawn, and says so.
 
+**Answers arrive between frames.** The host gives its interpreter an inbox (`Interp.UseInbox()` before booting) and
+pumps it each frame (`Interp.Pump()`), as a game engine's host does: a fetch, a peer's line and a started program's
+`@ProgramEnded` are answered on their own threads and heard on the window's. Without it a fetch ran on the UI thread.
+
 ## Limits, said plainly
 
 - **Compiled covers most, not all.** See "Two runtimes" above for what still falls back.

@@ -282,9 +282,13 @@ switch (command)
         string host = "localhost";
         bool guest = false;
         long guestMb = 10;
+        int workers = 0;   // 0: ServeCommand.DefaultWorkers
         for (int i = 2; i < args.Length; i++)
         {
             if (args[i] == "--port" && i + 1 < args.Length && int.TryParse(args[i + 1], out var p)) { port = p; i++; }
+            // Requests answered at once (ServeCommand.DefaultWorkers says why there are many).
+            else if (args[i] == "--workers" && i + 1 < args.Length && int.TryParse(args[i + 1], out var w)) { workers = w; i++; }
+            else if (args[i].StartsWith("--workers=") && int.TryParse(args[i]["--workers=".Length..], out var w2)) workers = w2;
             else if (args[i].StartsWith("--port=") && int.TryParse(args[i]["--port=".Length..], out var p2)) port = p2;
             else if (args[i] == "--host" && i + 1 < args.Length) host = args[++i];
             else if (args[i].StartsWith("--host=")) host = args[i]["--host=".Length..];
@@ -292,7 +296,7 @@ switch (command)
             else if (args[i] == "--guest") guest = true;
             else if (args[i] == "--guest-mb" && i + 1 < args.Length && long.TryParse(args[i + 1], out var mb)) { guestMb = mb; guest = true; i++; }
         }
-        return ServeCommand.Serve(path, source, port, host, guest ? ServeCommand.GuestLimits.Default(guestMb) : null);
+        return ServeCommand.Serve(path, source, port, host, guest ? ServeCommand.GuestLimits.Default(guestMb) : null, workers);
     }
 
     case "run":

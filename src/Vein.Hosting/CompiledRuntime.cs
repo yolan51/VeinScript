@@ -96,17 +96,26 @@ internal sealed class CompiledRuntime : IGameRuntime
         // Collecting the ids of each shape missed those, so a state hash differed between the runtimes.
         var ids = new SortedSet<int>(_world.Alive);
 
+        // Shape by shape, over the identities that carry it: asking every identity about every shape was
+        // 10,800 × 150 questions a snapshot in a card shop (400 ms; Syrup Collectathon, 2026-12-08).
+        var byId = new Dictionary<int, SortedDictionary<string, IReadOnlyDictionary<string, object?>>>(ids.Count);
+        foreach (string shape in _program.Shapes)
+        {
+            var names = _program.Fields(shape);
+            foreach (int id in _program.Ids(_world, shape))
+            {
+                if (!ids.Contains(id)) continue;
+                var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
+                foreach (string field in names) fields[field] = _program.Read(_world, id, shape, field);
+                if (!byId.TryGetValue(id, out var held)) byId[id] = held = new(StringComparer.Ordinal);
+                held[shape] = fields;
+            }
+        }
+
         var result = new List<VeinEntity>(ids.Count);
         foreach (int id in ids)
         {
-            var shapes = new SortedDictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal);
-            foreach (string shape in _program.Shapes)
-            {
-                if (!_program.Has(_world, id, shape)) continue;
-                var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (string field in _program.Fields(shape)) fields[field] = _program.Read(_world, id, shape, field);
-                shapes[shape] = fields;
-            }
+            var shapes = byId.TryGetValue(id, out var its) ? its : new SortedDictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal);
             var marks = _program.Marks(_world, id).OrderBy(m => m, StringComparer.Ordinal).ToList();
             result.Add(new VeinEntity(id, marks, shapes));
         }

@@ -575,6 +575,18 @@ public sealed partial class VeinGame
     /// should draw. Snapshotted once per change, so reading it many times in a frame is free.
     public IReadOnlyList<VeinEntity> Entities => _entities ??= _runtime?.Snapshot() ?? Array.Empty<VeinEntity>();
 
+    /// The identities carrying `shape`, without copying the world — what a host that needs a few identities
+    /// (the one music track among ten thousand cards) asks, where `Entities` would copy every one of them.
+    public IReadOnlyList<long> With(string shape) =>
+        _runtime is { } r && r.Declared(shape) ? r.Ids(shape) : Array.Empty<long>();
+
+    /// One field of one identity, straight from the committed world; null when it is not there.
+    public object? Read(long id, string shape, string field) =>
+        _runtime is { } r && r.Declared(shape) && r.Has(id, shape) ? r.Read(id, shape, field) : null;
+
+    /// Whether an identity wears a mark.
+    public bool Carries(long id, string mark) => _runtime?.Carries(id, mark) ?? false;
+
     private Dictionary<long, VeinEntity>? _byId;
 
     /// One identity of `Entities`, by id, or null when it is gone — what a node bound to one identity reads each
