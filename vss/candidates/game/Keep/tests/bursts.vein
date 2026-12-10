@@ -1,0 +1,87 @@
+// Keep: values kept in a burst are one write; a value kept again unchanged writes nothing; @KeepNow writes at once.
+//   veinc run vss/candidates/game/Keep/tests/bursts.vein --ticks 400
+// The file is forgotten first (an earlier run of this test left it). a=1, b=two words, then a=3 the frame after:
+// one write, half a second after the first, holding 2 keys. Read back: a=3 (the later value), b=two words. a=3 kept
+// again: no write in the next second. c=x then @KeepNow: written within two frames, 3 keys.
+bundle Bursts by vsstest {
+    need "vss.Keep"
+    need "Vein.Console"
+
+    shard Mem from *vss.Keep.Store.!Keep { tune file = "out/bursts.txt"  tune wait = 0.5 }
+
+    shard Check {
+        var frame = 0
+        var clock = 0.0
+        var bad = 0
+        var writes = 0
+        var step = 0
+        var keptAt = 0.0
+        var wroteAt = 0.0
+        var a = ""
+        var b = ""
+        var all = 0
+        var mark3 = 0.0
+        var nowAt = 0
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        hear @KeepWritten as w {
+            if step >= 1 {
+                writes += 1
+                let n = w.keys
+                if step == 1 {
+                    wroteAt = clock
+                    do yes(w.keys == 2, "the burst is one write holding 2 keys (\(n))")
+                    do yes(clock - keptAt >= 0.45 and clock - keptAt <= 0.6, "half a second after the first change (\(clock - keptAt))")
+                    step = 2
+                    emit @KeepRead { }
+                }
+                if step == 4 {
+                    do yes(w.keys == 3, "@KeepNow writes at once, 3 keys (\(n))")
+                    do yes(frame - nowAt <= 2, "within two frames (\(frame - nowAt))")
+                    do yes(writes == 2, "two writes in all (\(writes))")
+                    if bad == 0 { do quit(0) } else { do quit(1) }
+                }
+            }
+        }
+        hear @Kept as k {
+            if step == 2 {
+                if k.key == "a" { a = k.value }
+                if k.key == "b" { b = k.value }
+            }
+        }
+        hear @KeptAll as d {
+            if step == 2 {
+                let n = d.keys
+                do yes(d.found and d.keys == 2, "read back: found, 2 keys (\(n))")
+                do yes(a == "3", "a is the later value (" + a + ")")
+                do yes(b == "two words", "b is kept whole (" + b + ")")
+                step = 3
+                mark3 = clock
+                emit @Keep { key: "a", value: "3" }
+            }
+        }
+        each tick as t {
+            frame += 1
+            clock += t.delta
+            if frame == 2 { emit @Forget { } }
+            if frame == 6 {
+                step = 1
+                keptAt = clock
+                emit @Keep { key: "a", value: "1" }
+                emit @Keep { key: "b", value: "two words" }
+            }
+            if frame == 7 { emit @Keep { key: "a", value: "3" } }
+            if step == 3 and clock - mark3 >= 1.0 {
+                do yes(writes == 1, "a value kept unchanged writes nothing (\(writes) write)")
+                step = 4
+                nowAt = frame
+                emit @Keep { key: "c", value: "x" }
+                emit @KeepNow { }
+            }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.SippedDroplets]
+# The NEW candidate Magnet, at its Pull copy: every collector reaches twice as far (the copy says 1.0), so the
+# droplet 80 away from a reach of 50 comes. At 1.0 it would lie there and the stock would end at 40, not 55.
+Pull.range = 2.0

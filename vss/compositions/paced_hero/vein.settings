@@ -1,0 +1,6 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.PacedHero]
+# The earlier candidate Levels, at its Grow copy: the first level costs 100 and each later one 50 more, so 350 xp
+# take levels 2 and 3 (100 + 150, 100 kept) and 1,000 more take 4 to 7 (200 + 250 + 300 + 350, 0 kept). At the
+# copy's growth 0 the same xp would reach level 4, then 14.
+Grow.growth = 50

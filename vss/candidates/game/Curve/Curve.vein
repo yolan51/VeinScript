@@ -1,0 +1,171 @@
+// vss/candidates/game/Curve/Curve.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Curves from *vss.Curve.Anchors.!Curves
+//   attach $Curve to health { points: "1:0.3 25:1.21 50:5.72 100:26.7", knee: 25.0 }
+//   attach $Reading to health { at: 40.0 }            // → health.Reading.value, the frame after
+//
+// A balance number that grows with a level is written by hand as a formula in every game: vss.Levels' own
+// `first + growth * (L - 1)`, a shop's price per rank, a monster's health per difficulty. The designer does not think
+// in formulas: they know the value at a few levels ("0.3 at tier 1, 1.21 at 25, 26.7 at 100") and that it climbs in a
+// straight line at first and then multiplies. The survivors game this was written for has 24 such tables (17
+// difficulty modifiers, run XP, rank and mastery prices), all read by one function.
+//
+// The ideas: a curve is DATA, its anchors written as text ("x:y x:y …", x rising), so one line of a level file or a
+// setting holds it. Between two anchors the value goes in a straight line while the span ends at or before `knee`,
+// and multiplies by the same factor each step after it (exponential), unless an end is 0 or less (then straight).
+// Past either end it keeps the end's value. Who wants a value attaches $Reading; the copied shard fills it, and
+// again whenever `at` changes. `valueAt` is the same rule as a function, for a number wanted inside a calculation.
+
+bundle Curve by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every outside name is written in full.
+
+    publicator Anchors {
+        shared("Anchors `x:y x:y …`, x rising. A span ending at or before `knee` is a straight line, a later one multiplies.")
+        shape $Curve { points: string = "", knee: float = 0.0 }
+
+        shared("Asks a curve its value at `at`: of `curve`, or of its own $Curve when 0. A copied Curves fills `value`.")
+        shape $Reading { at: float = 0.0, value: float = 0.0, curve: Entity = 0, last: float = 0.0, read: bool = false }
+
+        shared("A $Reading got its value (the first time, or because `at` changed).")
+        event @Read { who: Entity, at: float, value: float }
+
+        shared("Natural logarithm, for v above 0 (0 or less answers 0).")
+        fn ln(v: float) return float {
+            if v <= 0.0 { return 0.0 }
+            // v = m * 2^k with m between 0.75 and 1.5, then ln(m) = 2 * (z + z^3/3 + z^5/5 + …), z = (m - 1) / (m + 1).
+            var m = v
+            var k = 0.0
+            while m > 1.5 {
+                m = m / 2.0
+                k += 1.0
+            }
+            while m < 0.75 {
+                m = m * 2.0
+                k -= 1.0
+            }
+            let z = (m - 1.0) / (m + 1.0)
+            let zz = z * z
+            var term = z
+            var sum = 0.0
+            var n = 1.0
+            repeat 16 {
+                sum += term / n
+                term = term * zz
+                n += 2.0
+            }
+            return 2.0 * sum + k * 0.6931471805599453
+        }
+
+        shared("e to the power v.")
+        fn exp(v: float) return float {
+            // v = k * ln 2 + r with r small, then the series of e^r, then doubled or halved k times.
+            var k = 0.0
+            var r = v
+            while r > 0.34657359027997264 {
+                r -= 0.6931471805599453
+                k += 1.0
+            }
+            while r < -0.34657359027997264 {
+                r += 0.6931471805599453
+                k -= 1.0
+            }
+            var term = 1.0
+            var sum = 1.0
+            var n = 1.0
+            repeat 14 {
+                term = term * r / n
+                sum += term
+                n += 1.0
+            }
+            while k > 0.5 {
+                sum = sum * 2.0
+                k -= 1.0
+            }
+            while k < -0.5 {
+                sum = sum / 2.0
+                k += 1.0
+            }
+            return sum
+        }
+
+        shared("`of` to the power `e`, for a number above 0 (0 or less answers 0).")
+        fn raise(of: float, e: float) return float {
+            if of <= 0.0 { return 0.0 }
+            return *vss.Curve.Anchors.exp(e * *vss.Curve.Anchors.ln(of))
+        }
+
+        shared("The value at `x` of the anchors `points` (`x:y x:y …`), straight up to `knee`, multiplying after it.")
+        fn valueAt(points: string, knee: float, x: float) return float {
+            let parts = split(trim(points), " ")
+            var have = false
+            var px = 0.0
+            var py = 0.0
+            var answer = 0.0
+            var done = false
+            target parts as part {
+                if not done and contains(part, ":") {
+                    let pair = split(part, ":")
+                    let ax = float(pair[0])
+                    let ay = float(pair[1])
+                    if not have {
+                        // Before the first anchor: its value.
+                        if x <= ax {
+                            answer = ay
+                            done = true
+                        }
+                    } else if x <= ax {
+                        let wide = ax - px
+                        var t = 1.0
+                        if wide > 0.0 { t = (x - px) / wide }
+                        if ax <= knee or py <= 0.0 or ay <= 0.0 {
+                            answer = py + (ay - py) * t
+                        } else {
+                            answer = py * *vss.Curve.Anchors.raise(ay / py, t)
+                        }
+                        done = true
+                    }
+                    have = true
+                    px = ax
+                    py = ay
+                }
+            }
+            // Past the last anchor: its value.
+            if not done { answer = py }
+            return answer
+        }
+
+        shared("Copy it: every $Reading gets its `value` from its curve, the first time and whenever `at` changes; says @Read.")
+        shard Curves {
+            each tick {
+                target $Reading as r {
+                    if not r.Reading.read or not (r.Reading.at == r.Reading.last) {
+                        let at = r.Reading.at
+                        var points = ""
+                        var knee = 0.0
+                        var found = false
+                        if r.Reading.curve == 0 {
+                            target $Curve on r as c {
+                                points = c.Curve.points
+                                knee = c.Curve.knee
+                                found = true
+                            }
+                        } else {
+                            target $Curve on r.Reading.curve as c {
+                                points = c.Curve.points
+                                knee = c.Curve.knee
+                                found = true
+                            }
+                        }
+                        if found {
+                            let v = *vss.Curve.Anchors.valueAt(points, knee, at)
+                            r.Reading.value = v
+                            r.Reading.last = at
+                            r.Reading.read = true
+                            emit @Read { who: r, at: at, value: v }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

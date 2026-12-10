@@ -1,0 +1,77 @@
+// vss/compositions/worn_wall — a wall's bar that shrinks as it is struck and hides when it falls: no rule written.
+//
+//   veinc run vss/compositions/worn_wall/worn_wall.vein --ticks 200
+//
+// Every rule is a copied shard:
+//   - the candidate Wounds lands each @Strike on the wall's $Health;
+//   - the candidate Mortality marks it #Dead at 0;
+//   - the NEW candidate Gauge shows its $Health as a bar (80 by 8, its picture 8 wide by vein.settings).
+// The game's own lines are the strikes. The wall has 100 of 100: its fill is a scale of 10. Struck for 25 it is
+// 7.5, and its left edge has not moved. Struck for 100 more it is dead: the fill and the backing are hidden.
+
+bundle WornWall by vsscomp {
+    need "Vein.Core"
+    need "Vein.Graphics"
+    need "Vein.Console"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "vss.Gauge"
+
+    mark #Wall
+    mark #Fill
+
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+    shard Bars from *vss.Gauge.Bars.!Gauge
+
+    shard World {
+        SF bar(of: Entity, back: bool) {
+            let b = spawn()
+            attach $Position to b { x: 0.0, y: 0.0, z: 1.0 }
+            attach $Scale to b { x: 1.0, y: 1.0, z: 1.0 }
+            attach $Gauge to b { of: of, wide: 80.0, high: 8.0, dx: -40.0, dy: -30.0 }
+            if back { mark b #Backing } else { mark b #Fill }
+        }
+        run once {
+            let w = spawn()
+            attach $Position to w { x: 200.0, y: 100.0, z: 0.0 }
+            attach $Health to w { hp: 100.0, max: 100.0 }
+            mark w #Wall
+            do bar(w, true)
+            do bar(w, false)
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 0.2 {
+                stage = 1
+                target $Position $Scale #Fill as g { do yes(g.Scale.x == 10.0 and g.Position.x == 200.0, "Gauge (unit from vein.settings): a whole wall, a whole bar: scale \(g.Scale.x), middle at \(g.Position.x)") }
+                target $Health #Wall as w { emit @Strike { victim: w, amount: 25.0 } }
+            }
+            if stage == 1 and clock >= 0.4 {
+                stage = 2
+                target $Position $Scale #Fill as g { do yes(g.Scale.x == 7.5 and g.Position.x == 190.0, "Wounds → Gauge: struck for 25 the fill is three quarters, its left edge still at 160: scale \(g.Scale.x), middle at \(g.Position.x)") }
+                target $Health #Wall as w { emit @Strike { victim: w, amount: 100.0 } }
+            }
+            if stage == 2 and clock >= 0.6 {
+                var hidden = 0
+                target $Gauge #Hidden as g { hidden += 1 }
+                var dead = false
+                target $Health #Wall #Dead as w { dead = true }
+                do yes(dead and hidden == 2, "Wounds → Mortality → Gauge: the fallen wall's fill and backing are hidden (\(hidden))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,78 @@
+// vss/compositions/paced_hero — a hero whose speed follows a curve of her level: no formula written.
+//
+//   veinc run vss/compositions/paced_hero/paced_hero.vein --ticks 40
+//
+// Every rule is a copied shard:
+//   - the earlier candidate Levels turns the registry's @Earned into $Level and says @LevelledUp;
+//   - the NEW candidate Curve holds her speed table as anchors ("1:2 5:4 20:16", straight up to level 5, multiplying
+//     after it) and fills her $Reading whenever its `at` changes.
+// The game's own lines are two links: a level taken moves the reading's `at`, and a value read becomes her registry
+// $Speed. Level 3 is half way from 1 to 5: 2 + (4 - 2) * 2 / 4 = 3. Level 7 is 2 of the 15 levels from 5 to 20:
+// 4 * (16 / 4) ^ (2 / 15) = 4.8121.
+
+bundle PacedHero by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Levels"
+    need "vss.Curve"
+
+    mark #Hero
+
+    shard Grow from *vss.Levels.Growth.!Levels { tune first = 100  tune growth = 0 }
+    shard Curves from *vss.Curve.Anchors.!Curves
+
+    shard World {
+        run once {
+            let hero = spawn()
+            attach $Name to hero { text: "Ayla" }
+            attach $Level to hero { level: 1 }
+            attach $Speed to hero { value: 0.0 }
+            attach $Curve to hero { points: "1:2 5:4 20:16", knee: 5.0 }
+            attach $Reading to hero { at: 1.0 }
+            mark hero #Hero
+        }
+
+        hear @LevelledUp as u {
+            target $Reading on u.who as r { r.Reading.at = float(u.level) }
+        }
+        hear @Read as r {
+            target $Speed on r.who as s { s.Speed.value = r.value }
+        }
+    }
+
+    shard Checks {
+        var bad = 0
+        SF near(got: float, want: float, words: string) {
+            let off = got - want
+            if off < 0.001 and off > -0.001 { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want)")
+                bad += 1
+            }
+        }
+        SF level(want: int, words: string) {
+            target $Level #Hero as h {
+                if h.Level.level == want { do print("ok   " + words + ": level \(want)") } else {
+                    do print("FAIL " + words + ": level \(h.Level.level), wanted \(want)")
+                    bad += 1
+                }
+            }
+        }
+
+        each tick as t {
+            if t.frame == 4 {
+                target $Speed #Hero as h { do near(h.Speed.value, 2.0, "Curve: her speed at level 1, before any xp") }
+                target $Level #Hero as h { emit @Earned { who: h, xp: 350 } }
+            }
+            if t.frame == 12 {
+                do level(3, "Levels (growth from vein.settings): 350 xp")
+                target $Speed #Hero as h { do near(h.Speed.value, 3.0, "Levels + Curve: half way up the straight part") }
+                target $Level #Hero as h { emit @Earned { who: h, xp: 1000 } }
+            }
+            if t.frame == 20 {
+                do level(7, "Levels: 1,000 xp more")
+                target $Speed #Hero as h { do near(h.Speed.value, 4.8121, "Levels + Curve: on the multiplying part") }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,107 @@
+// AutoCast: each skill fires by itself at its owner's nearest living enemy, when ready, in range and paid for.
+//   veinc run vss/candidates/game/AutoCast/tests/casts.vein --ticks 400
+// The hero (side 1, 10 in her reserve) stands at 0 0. A dead enemy is 5 away, a living one 30 away whose box is
+// -2..4 around it (so the aim is x 31), another 200 away. "slash" (1 s, range 50, free) fires at once and each
+// second: 4 by 3.5 s, each at x 31 at the living one. "reach" (range 20) never: the aim is 31 away. "dear" costs 8:
+// once, leaving 2. "next" costs 3 and is ready in the same frame, after "dear": 2 is not enough, never. "late" is
+// #Locked until 2 s: its clock ran, so it fires the moment it is unlocked, once (its cooldown is 100 s).
+bundle CastsTest by vsstest {
+    need "vss.AutoCast"
+    need "vss.Blocked"
+    need "vss.Reserve"
+    need "Vein.Console"
+
+    mark #Hero
+    mark #Near
+    mark #Late
+
+    shard Casting from *vss.AutoCast.Arts.!AutoCast
+
+    shard Seed {
+        SF skill(owner: Entity, key: string, cooldown: float, range: float, cost: float, locked: bool) {
+            let s = spawn()
+            attach $Skill to s { owner: owner, key: key, cooldown: cooldown, range: range, cost: cost }
+            if locked { mark s #Locked #Late }
+        }
+        SF enemy(x: float, dead: bool, tag: int) {
+            let e = spawn()
+            attach $Position to e { x: x, y: 0.0, z: 300.0 }
+            attach $Box to e { left: -2.0, top: -1.0, right: 4.0, bottom: 1.0 }
+            attach $Health to e { hp: 10.0, max: 10.0 }
+            attach $Team to e { side: 2 }
+            if dead { mark e #Dead }
+            if tag == 1 { mark e #Near }
+        }
+        run once {
+            let hero = spawn()
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to hero { hp: 10.0, max: 10.0 }
+            attach $Team to hero { side: 1 }
+            attach $Reserve to hero { have: 10.0, most: 10.0 }
+            mark hero #Hero
+            do enemy(5.0, true, 0)
+            do enemy(30.0, false, 1)
+            do enemy(200.0, false, 0)
+            do skill(hero, "slash", 1.0, 50.0, 0.0, false)
+            do skill(hero, "reach", 1.0, 20.0, 0.0, false)
+            do skill(hero, "dear", 0.5, 50.0, 8.0, false)
+            do skill(hero, "next", 0.5, 50.0, 3.0, false)
+            do skill(hero, "late", 100.0, 50.0, 0.0, true)
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var bad = 0
+        var stage = 0
+        var slash = 0
+        var reach = 0
+        var dear = 0
+        var next = 0
+        var late = 0
+        var lateAt = 0.0
+        var aimOff = 0
+        var wrongTarget = 0
+        hear @Cast as c {
+            if c.key == "slash" { slash += 1 }
+            if c.key == "reach" { reach += 1 }
+            if c.key == "dear" { dear += 1 }
+            if c.key == "next" { next += 1 }
+            if c.key == "late" {
+                late += 1
+                lateAt = clock
+            }
+            if not (c.x == 31.0 and c.y == 0.0) { aimOff += 1 }
+            var right = false
+            target $Health #Near on c.target as n { right = true }
+            if not right { wrongTarget += 1 }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 2.0 {
+                stage = 1
+                do yes(late == 0, "#Locked: it does not fire")
+                target $Skill #Late as s { unmark s #Locked }
+            }
+            if stage == 1 and clock >= 3.5 {
+                do yes(slash == 4, "ready, in range, free: at once and each cooldown: \(slash) casts by 3.5 s")
+                do yes(aimOff == 0 and wrongTarget == 0, "at the nearest LIVING enemy, aimed at the middle of its box, whatever its z")
+                do yes(reach == 0, "the aim is out of its range: never")
+                do yes(dear == 1, "its cost is paid once; then the reserve is too low")
+                target $Reserve #Hero as r { do yes(r.Reserve.have == 2.0, "8 of 10 was taken: \(r.Reserve.have) left") }
+                do yes(next == 0, "two ready in one frame are paid one after the other: the second could not be")
+                do yes(late == 1 and lateAt < 2.1, "its clock ran while locked: it fires the moment it is unlocked (\(lateAt) s)")
+                target $Skill as s {
+                    if s.Skill.key == "slash" { do yes(s.Skill.casts == 4, "a skill counts its casts") }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

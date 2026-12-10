@@ -1,0 +1,131 @@
+// vss/compositions/frozen_wolf — a wolf that runs at her until her bolts set it on fire and freeze it.
+//
+//   veinc run vss/compositions/frozen_wolf/frozen_wolf.vein --ticks 400
+//
+// Every rule is a copied shard:
+//   - the candidate Chase walks the wolf at her, 100 a second;
+//   - the candidate Shot flies her bolts and Wounds lands them;
+//   - the NEW candidate Afflict burns the wolf and freezes it after two chills (vein.settings; the default is three).
+// The game's own lines are the world, her three bolts (fire at 0.1 s, frost at 0.25 s and 0.5 s), and TWO links:
+// a struck bolt afflicts its victim by its tag (fire: burn 10 a second; frost: a chill), and the wolf walks at its
+// $Ailing pace. The second frost bolt freezes it for 1 s: it stands from about 0.8 s to 1.8 s, then walks on. The
+// burn takes 10 a second for 3 s. Without the settings the wolf is never frozen and the stand checks FAIL.
+
+bundle FrozenWolf by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "Vein.Math"
+    need "vss.Chase"
+    need "vss.Shot"
+    need "vss.Blocked"
+    need "vss.Wounds"
+    need "vss.Afflict"
+
+    mark #Hero
+    mark #Wolf
+
+    shard Hunt from *vss.Chase.Hunt.!Chase { tune plane = "xy" }
+    shard Shots from *vss.Shot.Flight.!Shot
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Ails from *vss.Afflict.Ails.!Afflict
+
+    shard World {
+        var clock = 0.0
+        var fired = 0
+
+        run once {
+            let hero = spawn()
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to hero { hp: 20.0, max: 20.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Hero #Quarry
+
+            let wolf = spawn()
+            attach $Position to wolf { x: 300.0, y: 0.0, z: 0.0 }
+            attach $Box to wolf { left: -10.0, top: -10.0, right: 10.0, bottom: 10.0 }
+            attach $Health to wolf { hp: 100.0, max: 100.0 }
+            attach $Team to wolf { side: 2 }
+            attach $Chaser to wolf { speed: 100.0, keep: 20.0 }
+            mark wolf #Wolf
+        }
+
+        SF bolt(tag: string) {
+            target $Position #Hero as h {
+                let b = spawn()
+                attach $Position to b { x: h.Position.x, y: 0.0, z: 0.0 }
+                attach $Box to b { left: -2.0, top: -2.0, right: 2.0, bottom: 2.0 }
+                attach $Shot to b { vx: 1000.0, power: 1.0, side: 1, owner: h, range: 400.0, tag: tag }
+            }
+        }
+
+        // Link 1: a bolt that strikes afflicts by its tag (the event carries it: the bolt is gone by now).
+        hear @ShotStruck as s {
+            if s.tag == "fire" { emit @Afflict { who: s.victim, by: s.owner, burn: 10.0 } }
+            if s.tag == "frost" { emit @Afflict { who: s.victim, by: s.owner, chill: true } }
+        }
+
+        each tick as t {
+            clock += t.delta
+            if fired == 0 and clock >= 0.1 {
+                do bolt("fire")
+                fired = 1
+            } else if fired == 1 and clock >= 0.25 {
+                do bolt("frost")
+                fired = 2
+            } else if fired == 2 and clock >= 0.5 {
+                do bolt("frost")
+                fired = 3
+            }
+            // Link 2: it walks as fast as its conditions let it.
+            target $Chaser $Ailing as w {
+                if not (w.Chaser.pace == w.Ailing.pace) { w.Chaser.pace = w.Ailing.pace }
+            }
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        var at1 = 0.0
+        fn wolfX() return float {
+            var x = 0.0
+            target $Position #Wolf as w { x = w.Position.x }
+            return x
+        }
+        fn wolfHp() return float {
+            var v = 0.0
+            target $Health #Wolf as w { v = w.Health.hp }
+            return v
+        }
+        SF ok(good: bool, line: string) {
+            if good { do print("ok   " + line) } else {
+                do print("FAIL " + line)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 1.0 {
+                at1 = wolfX()
+                var frozen = false
+                target $Position #Wolf #Frozen as w { frozen = true }
+                do ok(frozen, "Shot + Afflict (chills from vein.settings): two frost bolts froze the wolf (#Frozen) at x \(at1)")
+                stage = 1
+            } else if stage == 1 and clock >= 1.5 {
+                let x = wolfX()
+                do ok(x == at1, "Chase at its $Ailing pace: frozen, it stands (\(x))")
+                stage = 2
+            } else if stage == 2 and clock >= 2.5 {
+                let x = wolfX()
+                do ok(x < at1 - 50.0, "the freeze is over: it walks on (\(x))")
+                stage = 3
+            } else if stage == 3 and clock >= 4.0 {
+                let hp = wolfHp()
+                // 3 bolts of 1, and 10 a second for 3 s.
+                do ok(hp > 66.0 and hp < 68.0, "Wounds + Afflict: the burn took 30 over 3 s (hp \(hp), 67)")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,64 @@
+// vss/candidates/game/Gauge/Gauge.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Bars from *vss.Gauge.Bars.!Gauge { tune unit = 64.0 }
+//   let fill = spawn()                                        // a picture of one plain colour, `unit` wide and high
+//   attach $Position to fill { x: 0.0, y: 0.0, z: 900.0 }     // z: the game's own draw order
+//   attach $Scale to fill { x: 1.0, y: 1.0, z: 1.0 }
+//   attach $Image to fill { source: "green" }
+//   attach $Gauge to fill { of: wolf, wide: 300.0, high: 25.0, dx: -150.0, dy: -200.0 }
+//   // and the same again with a red picture, marked #Backing: the whole width, under the fill
+//
+// A health bar over a head is written by hand in every 2D game: follow the owner, measure hp / max, stretch a
+// plain picture from the left, remove it with its owner. Each copy forgets one of them (the bar that stays when
+// the wolf is gone, the bar that grows from its middle).
+//
+// The ideas: a gauge is an identity of its own with a picture, so the host draws it like any other; $Gauge names
+// whose $Health it shows and its rectangle from the owner's place (`dx dy` its left top corner, `wide high` its
+// size at full). Each frame it is placed and stretched: a fill is `wide * hp / max` wide and stays on the left; a
+// #Backing is always whole. An owner that is #Dead, or whose `max` is not above 0, has its gauges
+// #Hidden; an owner that is gone has them destroyed. It never jumps ahead: it shows what $Health says this frame.
+// The plane is the screen's (x right, y down): a 3D game's bar is its host's.
+
+bundle Gauge by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27). The copier needs the registry ($Position, $Scale,
+    // $Health, #Dead) and Vein.Graphics (#Hidden).
+
+    publicator Bars {
+        shared("A bar showing `of`'s $Health: its left top corner `dx dy` from the owner's place, `wide` by `high` at full.")
+        shape $Gauge { of: Entity = 0, wide: float = 100.0, high: float = 10.0, dx: float = -50.0, dy: float = -60.0 }
+
+        shared("On a $Gauge: always whole, whatever the health. The colour under the fill.")
+        mark #Backing
+
+        shared("Copy it: every $Gauge follows its owner and is as wide as the owner's hp / max; hidden with a dead owner, gone with a gone one.")
+        shard Gauge {
+            tune("The width and height of the gauge's picture, in the picture's own pixels.")
+            var unit: float = 1.0
+
+            each tick as t {
+                target $Position $Scale $Gauge as g {
+                    var there = false
+                    target $Position $Health on g.Gauge.of as o {
+                        there = true
+                        var part = 0.0
+                        if o.Health.max > 0.0 { part = o.Health.hp / o.Health.max }
+                        if part < 0.0 { part = 0.0 }
+                        if part > 1.0 { part = 1.0 }
+                        if g carries #Backing { part = 1.0 }
+                        let width = g.Gauge.wide * part
+                        g.Position.x = o.Position.x + g.Gauge.dx + width / 2.0
+                        g.Position.y = o.Position.y + g.Gauge.dy + g.Gauge.high / 2.0
+                        g.Scale.x = width / unit
+                        g.Scale.y = g.Gauge.high / unit
+                        if o carries #Dead or o.Health.max <= 0.0 {
+                            mark g *Vein.Graphics.Looks.#Hidden
+                        } else {
+                            unmark g *Vein.Graphics.Looks.#Hidden
+                        }
+                    }
+                    if not there { destroy g }
+                }
+            }
+        }
+    }
+}

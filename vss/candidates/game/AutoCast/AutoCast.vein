@@ -1,0 +1,114 @@
+// vss/candidates/game/AutoCast/AutoCast.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Casting from *vss.AutoCast.Arts.!AutoCast { tune plane = "xy" }
+//   attach $Skill to slash { owner: hero, key: "green_slash", cooldown: 1.5, range: 1000.0 }
+//   attach $Skill to aura  { owner: hero, key: "chakra_aura", cooldown: 12.0, range: 500.0, cost: 8.0 }
+//   hear *vss.AutoCast.Arts.@Cast as c { … c.key … c.x c.y … c.target … }
+//
+// In a survivors game, a tower defence or an idle game nobody presses an attack button: each ability fires by itself
+// when it is ready, there is something to fire at, and it can be paid for. vss.Melee does that for one blow per
+// fighter, on whoever stands in reach. Here a body has many abilities, each with its own clock, range and price, and
+// what a cast DOES is as different as a slash, a volley and an aura.
+//
+// The ideas: an ability is an identity ($Skill) that names its owner, so a body has as many as it likes and the
+// game adds, removes and re-times them as data. Each frame every owner's nearest living enemy is found once (another
+// $Team side, measured on the plane from place to place); the aim is the middle of that enemy's $Box. A skill whose
+// clock has run out, with the aim in range, not #Locked, and whose cost its owner's $Reserve holds, is paid for and
+// said: @Cast. This shard never knows what a cast does: the game hears @Cast by `key`. A clock runs whether or not
+// the skill may fire, so a skill unlocked late fires at once.
+
+bundle AutoCast by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27). The copier needs "vss.Blocked" ($Box), "vss.Reserve"
+    // ($Reserve) and the registry ($Position, $Health, $Team, #Dead).
+
+    publicator Arts {
+        shared("An ability of `owner`: fires when `left` is spent, its owner's nearest enemy is within `range`, and `cost` can be paid.")
+        shape $Skill {
+            owner: Entity = 0
+            key: string = ""
+            cooldown: float = 1.0
+            range: float = 10.0
+            cost: float = 0.0
+            // The shard's own: seconds until it is ready, and how often it has fired.
+            left: float = 0.0
+            casts: int = 0
+        }
+
+        shared("May not fire (not learned yet, already in effect): its clock still runs.")
+        mark #Locked
+
+        shared("A skill fired at `x y` (the middle of `target`'s $Box, on the copy's plane). `cost` was taken from the caster's $Reserve.")
+        event @Cast { caster: Entity, skill: Entity, key: string, target: Entity, x: float, y: float, cost: float }
+
+        shared("Copy it: each $Skill whose clock is spent fires at its owner's nearest living enemy in range, if its cost can be paid.")
+        shard AutoCast {
+            tune("The plane distances are measured on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Multiplies every cooldown: 0.5 fires twice as often.")
+            var haste: float = 1.0
+
+            each tick as t {
+                // The clocks, for every skill.
+                target $Skill as s {
+                    if s.Skill.left > 0.0 { s.Skill.left = s.Skill.left - t.delta }
+                }
+                // Each living owner: its nearest living enemy, once, then its ready skills in spawn order.
+                target $Position $Team not #Dead as c {
+                    var any = false
+                    target $Skill not #Locked as s {
+                        if s.Skill.owner == c and s.Skill.left <= 0.0 { any = true }
+                    }
+                    if any {
+                        var cy = c.Position.y
+                        if plane == "xz" { cy = c.Position.z }
+                        var found = false
+                        var best = 0.0
+                        var who: Entity = 0
+                        var ax = 0.0
+                        var ay = 0.0
+                        target $Position $Box $Health $Team not #Dead as v {
+                            if not (v.Team.side == c.Team.side) and not (v.Team.side == 0) {
+                                var vy = v.Position.y
+                                if plane == "xz" { vy = v.Position.z }
+                                let ex = v.Position.x - c.Position.x
+                                let ey = vy - cy
+                                let d = ex * ex + ey * ey
+                                if not found or d < best {
+                                    found = true
+                                    best = d
+                                    who = v
+                                    ax = v.Position.x + (v.Box.left + v.Box.right) / 2.0
+                                    ay = vy + (v.Box.top + v.Box.bottom) / 2.0
+                                }
+                            }
+                        }
+                        if found {
+                            let fx = ax - c.Position.x
+                            let fy = ay - cy
+                            let far = *Vein.Math.Roots.sqrt(fx * fx + fy * fy)
+                            // What its reserve still holds as this frame's skills are paid, one after another.
+                            var purse = 1000000000.0
+                            var pays = false
+                            target $Reserve on c as r {
+                                purse = r.Reserve.have
+                                pays = true
+                            }
+                            var spent = 0.0
+                            target $Skill not #Locked as s {
+                                if s.Skill.owner == c and s.Skill.left <= 0.0 and far <= s.Skill.range and s.Skill.cost <= purse - spent {
+                                    spent += s.Skill.cost
+                                    s.Skill.left = s.Skill.cooldown * haste
+                                    s.Skill.casts = s.Skill.casts + 1
+                                    emit *vss.AutoCast.Arts.@Cast { caster: c, skill: s, key: s.Skill.key, target: who, x: ax, y: ay, cost: s.Skill.cost }
+                                }
+                            }
+                            if pays and spent > 0.0 {
+                                target $Reserve on c as r { r.Reserve.have -= spent }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

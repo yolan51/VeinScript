@@ -1,0 +1,98 @@
+// vss/compositions/self_firing — a mage who fires by herself, pays from a stock, and stands in the spring that refills it.
+//
+//   veinc run vss/compositions/self_firing/self_firing.vein --ticks 300
+//
+// Every rule is a copied shard:
+//   - the NEW candidate AutoCast fires her "bolt" (5 a cast) at the nearest enemy whenever it is ready and paid for;
+//   - the NEW candidate Reserve gives her stock back, 5 a second, while she stands in the spring's oval;
+//   - the earlier candidates Shot, Wounds and Mortality fly the bolt, land it and say the brute died, by her.
+// The game's own lines are the world and ONE link: what a @Cast of "bolt" makes (a $Shot toward the aim). She starts
+// with 10: bolts at 0 s (5 left), 0.5 s (5 + 2.5 - 5) and 1.0 s (2.5 + 2.5 - 5 = 0): the third could only be paid
+// because of the spring. Three bolts of 10 kill the brute's 30.
+
+bundle SelfFiring by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "Vein.Math"
+    need "vss.AutoCast"
+    need "vss.Reserve"
+    need "vss.Shot"
+    need "vss.Blocked"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Mage
+    mark #Brute
+
+    shard Casting from *vss.AutoCast.Arts.!AutoCast { tune haste = 1.0 }
+    shard Flow from *vss.Reserve.Stock.!Refill
+    shard Shots from *vss.Shot.Flight.!Shot
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard World {
+        run once {
+            let mage = spawn()
+            attach $Position to mage { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to mage { hp: 20.0, max: 20.0 }
+            attach $Team to mage { side: 1 }
+            attach $Reserve to mage { have: 10.0, most: 10.0 }
+            mark mage #Mage
+            let bolt = spawn()
+            attach $Skill to bolt { owner: mage, key: "bolt", cooldown: 1.0, range: 50.0, cost: 5.0 }
+
+            let spring = spawn()
+            attach $Position to spring { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Spring to spring { rate: 5.0, wide: 3.0, high: 3.0 }
+
+            let brute = spawn()
+            attach $Position to brute { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Box to brute { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            attach $Health to brute { hp: 30.0, max: 30.0 }
+            attach $Team to brute { side: 2 }
+            mark brute #Brute
+        }
+
+        // The game's one link: a cast of "bolt" is a shot from the caster toward the aim, 100 a second.
+        hear @Cast as c {
+            if c.key == "bolt" {
+                target $Position $Team on c.caster as m {
+                    let dx = c.x - m.Position.x
+                    let dy = c.y - m.Position.y
+                    let far = sqrt(dx * dx + dy * dy)
+                    if far > 0.0 {
+                        let b = spawn()
+                        attach $Position to b { x: m.Position.x, y: m.Position.y, z: 0.0 }
+                        attach $Box to b { left: -0.5, top: -0.5, right: 0.5, bottom: 0.5 }
+                        attach $Shot to b { vx: dx / far * 100.0, vy: dy / far * 100.0, power: 10.0, side: m.Team.side, owner: m, range: 60.0 }
+                    }
+                }
+            }
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var bad = 0
+        var casts = 0
+        var died = 0.0
+        var byMage = false
+        hear @Cast as c { casts += 1 }
+        hear @Died as d {
+            died = clock
+            target $Health #Mage on d.killer as m { byMage = true }
+        }
+        each tick as t {
+            clock += t.delta
+            if clock >= 1.5 {
+                if casts == 3 { do print("ok   AutoCast (haste from vein.settings) + Reserve: three bolts paid by 1.5 s") } else { do print("FAIL \(casts) casts") bad += 1 }
+                if died > 1.1 and died < 1.4 { do print("ok   AutoCast + Shot + Wounds + Mortality: the brute died of the third, at \(died) s") } else { do print("FAIL the brute died at \(died)") bad += 1 }
+                if byMage { do print("ok   and she is named as its killer") } else { do print("FAIL no killer, or not her") bad += 1 }
+                target $Reserve #Mage as m {
+                    if m.Reserve.have < 3.0 { do print("ok   Reserve: 15 spent of 10: the spring paid the rest (\(m.Reserve.have) left)") } else { do print("FAIL \(m.Reserve.have) left") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

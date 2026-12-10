@@ -1,0 +1,82 @@
+// vss/compositions/sipped_droplets — a stock refilled by what is picked up: no rule of flight or of stock written.
+//
+//   veinc run vss/compositions/sipped_droplets/sipped_droplets.vein --ticks 300
+//
+// Every rule is a copied shard:
+//   - the NEW candidate Magnet draws the droplets inside the drinker's reach (50, doubled by vein.settings) to
+//     her and says @Gathered for each;
+//   - the candidate Reserve holds her stock (10 of 60) and never lets it pass `most`.
+// The game's own lines are one link: a droplet collected is added to her stock. Droplets of 30 at 20, of 15 at 80
+// and of 40 at 300: the first two come (10 + 30 + 15 = 55), the third is too far. A fourth of 40, dropped beside
+// her later, would make 95: the stock stops at its 60.
+
+bundle SippedDroplets by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Magnet"
+    need "vss.Reserve"
+
+    mark #Drinker
+    mark #Far
+
+    shard Pull from *vss.Magnet.Pull.!Magnet { tune gain = 400.0  tune top = 200.0 }
+    shard Flow from *vss.Reserve.Stock.!Refill
+
+    shard World {
+        SF droplet(x: float, amount: float, far: bool) {
+            let d = spawn()
+            attach $Position to d { x: x, y: 0.0, z: 0.0 }
+            attach $Pickup to d { kind: "water", amount: amount }
+            if far { mark d #Far }
+        }
+        run once {
+            let her = spawn()
+            attach $Position to her { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collector to her { reach: 50.0, take: 2.0 }
+            attach $Reserve to her { have: 10.0, most: 60.0 }
+            mark her #Drinker
+            do droplet(20.0, 30.0, false)
+            do droplet(80.0, 15.0, false)
+            do droplet(300.0, 40.0, true)
+        }
+
+        // The one link: what is collected goes into the stock.
+        hear @Gathered as c {
+            if c.kind == "water" {
+                target $Reserve on c.who as r { r.Reserve.have += c.amount }
+            }
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 1.5 {
+                stage = 1
+                target $Reserve #Drinker as h { do yes(h.Reserve.have == 55.0, "Magnet (range from vein.settings) → Reserve: the droplets at 20 and at 80 came: \(h.Reserve.have) of 60") }
+                var x = 0.0
+                target $Position #Far as d { x = d.Position.x }
+                do yes(x == 300.0, "Magnet: the one at 300 lies where it fell")
+                let d = spawn()
+                attach $Position to d { x: 10.0, y: 0.0, z: 0.0 }
+                attach $Pickup to d { kind: "water", amount: 40.0 }
+            }
+            if stage == 1 and clock >= 3.0 {
+                target $Reserve #Drinker as h { do yes(h.Reserve.have == 60.0, "Reserve: 40 more would be 95; the stock stops at its most: \(h.Reserve.have)") }
+                var left = 0
+                target $Pickup as p { left += 1 }
+                do yes(left == 1, "Magnet: collected droplets are gone (\(left) left on the ground)")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

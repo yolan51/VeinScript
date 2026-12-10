@@ -1,0 +1,136 @@
+// Blast: everyone of another side within a radius is struck at a moment, and may be pushed away.
+//   veinc run vss/candidates/game/Blast/tests/blasts.vein --ticks 200
+// A blast (side 1, power 40, radius 50) at 0 0: Ann at 30 0 (side 2, 100 hp) has 60; Bo at 60 0 is too far (his
+// middle is at 60); Cy at 60 0 with a box whose middle is at 45 is struck (60); Di is of the blast's side and
+// Eve is #Dead: nothing. Its $Blast is gone after the one strike. A blast that waits 0.5 s strikes Fay only then.
+// One with `feet` measures Gus at the bottom of his box (his middle is in reach, his feet are not: nothing). A
+// whirl (every 0.2 s, three times, push 10) takes 3 x 5 from Hal at 500 20 and leaves him 30 further along +x.
+bundle BlastsTest by vsstest {
+    need "vss.Blast"
+    need "vss.Blocked"
+    need "vss.Wounds"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Cy
+    mark #Di
+    mark #Eve
+    mark #Fay
+    mark #Gus
+    mark #Hal
+    mark #Once
+    mark #Late
+    mark #Whirl
+
+    shard Blasts from *vss.Blast.Area.!Blast
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        SF body(x: float, y: float, side: int, tag: int) {
+            let b = spawn()
+            attach $Position to b { x: x, y: y, z: 0.0 }
+            if tag == 3 { attach $Box to b { left: -25.0, top: -5.0, right: -5.0, bottom: 5.0 } }
+            if tag == 7 { attach $Box to b { left: -5.0, top: -5.0, right: 5.0, bottom: 60.0 } }
+            if not (tag == 3) and not (tag == 7) { attach $Box to b { left: -5.0, top: -5.0, right: 5.0, bottom: 5.0 } }
+            attach $Health to b { hp: 100.0, max: 100.0 }
+            attach $Team to b { side: side }
+            if tag == 1 { mark b #Ann }
+            if tag == 2 { mark b #Bo }
+            if tag == 3 { mark b #Cy }
+            if tag == 4 { mark b #Di }
+            if tag == 5 { mark b #Eve #Dead }
+            if tag == 6 { mark b #Fay }
+            if tag == 7 { mark b #Gus }
+            if tag == 8 { mark b #Hal }
+        }
+        run once {
+            do body(30.0, 0.0, 2, 1)
+            do body(60.0, 0.0, 2, 2)
+            do body(60.0, 0.0, 2, 3)
+            do body(10.0, 0.0, 1, 4)
+            do body(-10.0, 0.0, 2, 5)
+            do body(1000.0, 0.0, 2, 6)
+            do body(2000.0, 0.0, 2, 7)
+            do body(500.0, 20.0, 2, 8)
+
+            let once = spawn()
+            attach $Position to once { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Blast to once { power: 40.0, radius: 50.0, side: 1 }
+            mark once #Once
+            let late = spawn()
+            attach $Position to late { x: 1000.0, y: 0.0, z: 0.0 }
+            attach $Blast to late { power: 25.0, radius: 20.0, side: 1, wait: 0.5 }
+            mark late #Late
+            // Gus's box runs from -5 to 60 under him: its middle (27.5) is in reach of 40, its bottom (60) is not.
+            let low = spawn()
+            attach $Position to low { x: 2000.0, y: 0.0, z: 0.0 }
+            attach $Blast to low { power: 25.0, radius: 40.0, side: 1, feet: true }
+            let whirl = spawn()
+            attach $Position to whirl { x: 480.0, y: 20.0, z: 0.0 }
+            attach $Blast to whirl { power: 5.0, radius: 100.0, side: 1, every: 0.2, times: 3, push: 10.0 }
+            mark whirl #Whirl
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        var overs = 0
+        var lasts = 0
+        hear @BlastOver as o {
+            target #Whirl $Position on o.blast as w {
+                overs += 1
+                if o.last { lasts += 1 }
+            }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        fn hp(tag: int) return float {
+            var v = -1.0
+            if tag == 1 { target $Health #Ann as b { v = b.Health.hp } }
+            if tag == 2 { target $Health #Bo as b { v = b.Health.hp } }
+            if tag == 3 { target $Health #Cy as b { v = b.Health.hp } }
+            if tag == 4 { target $Health #Di as b { v = b.Health.hp } }
+            if tag == 5 { target $Health #Eve as b { v = b.Health.hp } }
+            if tag == 6 { target $Health #Fay as b { v = b.Health.hp } }
+            if tag == 7 { target $Health #Gus as b { v = b.Health.hp } }
+            if tag == 8 { target $Health #Hal as b { v = b.Health.hp } }
+            return v
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 0.15 {
+                stage = 1
+                do yes(hp(1) == 60.0, "within the radius: 40 taken (\(hp(1)) left)")
+                do yes(hp(2) == 100.0, "outside it: nothing (\(hp(2)))")
+                do yes(hp(3) == 60.0, "a body is measured at the middle of its box, not at its place (\(hp(3)))")
+                do yes(hp(4) == 100.0 and hp(5) == 100.0, "its own side and the dead are spared")
+                var still = false
+                target $Blast #Once as b { still = true }
+                do yes(not still, "one strike, then its $Blast is taken off (the identity stays)")
+                do yes(hp(6) == 100.0, "a blast that waits has not struck yet")
+                do yes(hp(7) == 100.0, "feet: measured at the bottom of the box, out of reach (\(hp(7)))")
+            }
+            if stage == 1 and clock >= 0.8 {
+                stage = 2
+                do yes(hp(6) == 75.0, "wait 0.5: struck after half a second (\(hp(6)))")
+                do yes(hp(8) == 85.0, "every 0.2, three times: 3 x 5 taken (\(hp(8)))")
+                var x = 0.0
+                var y = 0.0
+                target $Position #Hal as h {
+                    x = h.Position.x
+                    y = h.Position.y
+                }
+                do yes(x > 529.99 and x < 530.01 and y == 20.0, "push 10, three times, straight away from the centre: at \(x) \(y)")
+                do yes(overs == 3 and lasts == 1, "@BlastOver each strike, `last` on the third (\(overs), \(lasts))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

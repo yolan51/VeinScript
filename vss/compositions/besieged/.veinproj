@@ -1,0 +1,4 @@
+{
+  "Principal": "besieged.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

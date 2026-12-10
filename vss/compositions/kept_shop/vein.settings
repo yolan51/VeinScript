@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: with the copy's own 3 seconds the write would
+# come after its checks, and they FAIL.
+[vsscomp.KeptShop]
+# The NEW candidate Keep, at its Book copy: written a tenth of a second after the first change.
+Book.wait = 0.1

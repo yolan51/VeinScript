@@ -1,0 +1,4 @@
+{
+  "Principal": "bursting_shell.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

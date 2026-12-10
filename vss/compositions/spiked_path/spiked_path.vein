@@ -1,0 +1,84 @@
+// vss/compositions/spiked_path — a hunter walks at a hero through her spikes and dies of them: no damage rule written.
+//
+//   veinc run vss/compositions/spiked_path/spiked_path.vein --ticks 600
+//
+// Every rule is a copied shard:
+//   - the earlier candidate Chase walks the hunter at the hero (#Quarry), 10 a second;
+//   - the NEW candidate Shot makes the patch of spikes between them strike whoever of another side stands in it,
+//     again every half second, in the hero's name (`owner`);
+//   - the earlier candidates Wounds and Mortality land each strike and say who died and by whom.
+// The game's own lines are the world. The spikes do 5, doubled by vein.settings: the hunter (20 hp) dies of the
+// second strike, half a second after the first, still inside the patch, and the hero is named as its killer.
+
+bundle SpikedPath by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Chase"
+    need "vss.Shot"
+    need "vss.Blocked"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Hero
+    mark #Hunter
+
+    shard Hunt from *vss.Chase.Hunt.!Chase
+    shard Shots from *vss.Shot.Flight.!Shot { tune force = 1.0 }
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard World {
+        run once {
+            let hero = spawn()
+            attach $Position to hero { x: 100.0, y: 0.0, z: 0.0 }
+            attach $Box to hero { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            attach $Health to hero { hp: 50.0, max: 50.0 }
+            attach $Team to hero { side: 1 }
+            mark hero #Hero #Quarry
+
+            let hunter = spawn()
+            attach $Position to hunter { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Box to hunter { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            attach $Health to hunter { hp: 20.0, max: 20.0 }
+            attach $Team to hunter { side: 2 }
+            attach $Chaser to hunter { speed: 10.0 }
+            mark hunter #Hunter
+
+            // Her spikes: from x 40 to 60, across the hunter's way.
+            let spikes = spawn()
+            attach $Position to spikes { x: 50.0, y: 0.0, z: 0.0 }
+            attach $Box to spikes { left: -10.0, top: -10.0, right: 10.0, bottom: 10.0 }
+            attach $Shot to spikes { power: 5.0, side: 1, owner: hero, hits: 0, every: 0.5 }
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var bad = 0
+        var strikes = 0
+        var first = 0.0
+        var died = 0.0
+        var byHero = false
+        hear @ShotStruck as s {
+            strikes += 1
+            if strikes == 1 { first = clock }
+        }
+        hear @Died as d {
+            died = clock
+            target $Health #Hero on d.killer as h { byHero = true }
+        }
+        each tick as t {
+            clock += t.delta
+            if clock >= 8.0 {
+                if strikes == 2 { do print("ok   Shot (force from vein.settings): two strikes of 10 killed 20 hp") } else { do print("FAIL \(strikes) strikes") bad += 1 }
+                if first > 3.8 and first < 4.1 { do print("ok   Chase + Shot: struck as it walked into the patch, at \(first) s") } else { do print("FAIL first strike at \(first)") bad += 1 }
+                if died - first > 0.45 and died - first < 0.6 { do print("ok   Shot + Wounds + Mortality: dead of the second, half a second later") } else { do print("FAIL died \(died - first) s after the first") bad += 1 }
+                if byHero { do print("ok   the spikes' owner is named as the killer") } else { do print("FAIL no killer, or not the hero") bad += 1 }
+                target $Position #Hunter as h {
+                    if h.Position.x > 40.0 and h.Position.x < 60.0 { do print("ok   Chase: the dead walk no further: \(h.Position.x)") } else { do print("FAIL the hunter is at \(h.Position.x)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

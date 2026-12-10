@@ -1,0 +1,52 @@
+// Keep: what is kept before the file has been read wins over the file, and is written.
+//   veinc run vss/candidates/game/Keep/tests/early.vein --ticks 300
+// The file holds x=old (this test's own last write; nothing on its first run). x=new is kept in the first frame,
+// before the read answers. The read says what the FILE held; the write that follows holds x=new, and reading back
+// says x=new. Then x=old is written at once for the next run.
+bundle Early by vsstest {
+    need "vss.Keep"
+    need "Vein.Console"
+
+    shard Mem from *vss.Keep.Store.!Keep { tune file = "out/early.txt"  tune wait = 0.2 }
+
+    shard Check {
+        var bad = 0
+        var step = 0
+        var x = ""
+        var reads = 0
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        run once { emit @Keep { key: "x", value: "new" } }
+        hear @Kept as k {
+            if k.key == "x" { x = k.value }
+        }
+        hear @KeptAll as d {
+            reads += 1
+            if reads == 1 {
+                do yes(not (x == "new"), "the first read says what the file held, not what was kept since")
+                step = 1
+            }
+            if reads == 2 {
+                do yes(x == "new", "read back: the early value won (" + x + ")")
+                step = 3
+                emit @Keep { key: "x", value: "old" }
+                emit @KeepNow { }
+            }
+        }
+        hear @KeepWritten as w {
+            if step == 3 {
+                do yes(true, "left as x=old for the next run")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if step == 1 {
+                step = 2
+                do yes(true, "the early value is written without being kept again")
+                emit @KeepRead { }
+            }
+        }
+    }
+}

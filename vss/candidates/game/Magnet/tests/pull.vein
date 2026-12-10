@@ -1,0 +1,143 @@
+// Magnet: loose pickups inside a collector's reach fly to it, faster and faster, and are collected within its take.
+//   veinc run vss/candidates/game/Magnet/tests/pull.vein --ticks 400
+// Ann collects (reach 50, take 5) at 0 0. A coin at 30 0 is drawn at once and collected (gain 100, top 40: it
+// covers its 25 in about 0.76 s); a coin at 80 0 lies still. Ann is then moved to 200 0: the far coin is still
+// loose; a coin drawn before she moved would have followed. Bo collects at 0 100 with his point 20 lower
+// (fy 20): a gem at 0 165 is 45 from his point and comes; it is said with its kind and amount. Cy is #Dead at
+// 0 300: the heart beside him lies still. A coin between two collectors goes to the nearer one.
+bundle PullTest by vsstest {
+    need "vss.Magnet"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Cy
+    mark #Dee
+    mark #Near
+    mark #Far
+    mark #Gem
+    mark #Heart
+    mark #Mid
+
+    shard Pull from *vss.Magnet.Pull.!Magnet { tune gain = 100.0  tune top = 40.0 }
+
+    shard Seed {
+        SF thing(x: float, y: float, kind: string, amount: float, tag: int) {
+            let p = spawn()
+            attach $Position to p { x: x, y: y, z: 0.0 }
+            attach $Pickup to p { kind: kind, amount: amount }
+            if tag == 1 { mark p #Near }
+            if tag == 2 { mark p #Far }
+            if tag == 3 { mark p #Gem }
+            if tag == 4 { mark p #Heart }
+            if tag == 5 { mark p #Mid }
+        }
+        run once {
+            let ann = spawn()
+            attach $Position to ann { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Collector to ann { reach: 50.0, take: 5.0 }
+            mark ann #Ann
+            let bo = spawn()
+            attach $Position to bo { x: 0.0, y: 100.0, z: 0.0 }
+            attach $Collector to bo { reach: 50.0, take: 5.0, fy: 20.0 }
+            mark bo #Bo
+            let cy = spawn()
+            attach $Position to cy { x: 0.0, y: 300.0, z: 0.0 }
+            attach $Collector to cy { reach: 50.0, take: 5.0 }
+            mark cy #Cy #Dead
+            let dee = spawn()
+            attach $Position to dee { x: 1000.0, y: 0.0, z: 0.0 }
+            attach $Collector to dee { reach: 50.0, take: 5.0 }
+            mark dee #Dee
+            let eve = spawn()
+            attach $Position to eve { x: 1060.0, y: 0.0, z: 0.0 }
+            attach $Collector to eve { reach: 50.0, take: 5.0 }
+            do thing(30.0, 0.0, "coin", 7.0, 1)
+            do thing(80.0, 0.0, "coin", 1.0, 2)
+            do thing(0.0, 165.0, "gem", 3.0, 3)
+            do thing(10.0, 300.0, "heart", 1.0, 4)
+            do thing(1040.0, 0.0, "coin", 2.0, 5)
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        var coinAt = 0.0
+        var coinAmount = 0.0
+        var gemTo = false
+        var gemAmount = 0.0
+        var midToDee = false
+        var midToOther = false
+        var taken = 0
+        hear @Gathered as c {
+            taken += 1
+            target #Ann $Position on c.who as a {
+                if c.kind == "coin" {
+                    coinAt = clock
+                    coinAmount = c.amount
+                }
+            }
+            target #Bo $Position on c.who as b {
+                if c.kind == "gem" {
+                    gemTo = true
+                    gemAmount = c.amount
+                }
+            }
+            if c.amount == 2.0 {
+                midToOther = true
+                target #Dee $Position on c.who as d {
+                    midToDee = true
+                    midToOther = false
+                }
+            }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 0.3 {
+                stage = 1
+                var x = 0.0
+                var drawn = false
+                target $Position #Near as p {
+                    x = p.Position.x
+                    drawn = p carries #Drawn
+                }
+                // From rest, 100 a second gained each second: about 4 after 0.3 s.
+                do yes(drawn and x < 30.0 and x > 22.0, "inside the reach it is drawn and starts slowly: at \(x) after 0.3 s")
+            }
+            if stage == 1 and clock >= 1.5 {
+                stage = 2
+                do yes(coinAmount == 7.0 and coinAt > 0.6 and coinAt < 0.95, "it flies faster and faster and is collected within the take: 7 of coin at \(coinAt) s")
+                var gone = true
+                target $Position #Near as p { gone = false }
+                do yes(gone, "and is gone")
+                var x = 0.0
+                var loose = false
+                target $Position #Far as p {
+                    x = p.Position.x
+                    loose = not (p carries #Drawn)
+                }
+                do yes(loose and x == 80.0, "outside the reach it lies still")
+                do yes(gemTo and gemAmount == 3.0, "a collector is measured at its point (fy): the gem 45 from it came, said with kind and amount")
+                var hx = 0.0
+                target $Position #Heart as p { hx = p.Position.x }
+                do yes(hx == 10.0, "a dead collector draws nothing")
+                do yes(midToOther and not midToDee, "between two collectors it goes to the nearer")
+                target $Position #Ann as a { a.Position.x = 200.0 }
+            }
+            if stage == 2 and clock >= 2.0 {
+                var x = 0.0
+                target $Position #Far as p { x = p.Position.x }
+                do yes(x == 80.0 and taken == 3, "three collected in all; the far coin never moved (\(taken))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

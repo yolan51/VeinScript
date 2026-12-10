@@ -1,0 +1,280 @@
+// vss/candidates/game/Volley/Volley.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Volleys from *vss.Volley.Pattern.!Volley { tune plane = "xy" }
+//   attach $Volley to slash { directions: 2, fan: 1, line: 1, echoChance: 0.25, combo: 0.5 }
+//   hear *vss.AutoCast.Arts.@Cast as c { emit *vss.Volley.Pattern.@VolleyAim { caster: c.caster, skill: c.skill, key: c.key, x: c.x, y: c.y } }
+//   hear *vss.Volley.Pattern.@Shoot as s { … make one s.key at s.x s.y, its hits x s.power, its size x s.size … }
+//
+// In a survivors game an ability grows by being cast in a pattern: four ways at once, a fan of three, the same throw
+// again a moment later, a ring around the caster, an echo by chance, a stronger cast every third time. The pattern
+// is the same whatever the ability makes, so it is a faculty: the game says WHERE one aim becomes many pieces, and
+// keeps saying WHAT a piece is.
+//
+// One @VolleyAim (a caster, its skill, the point aimed at) becomes, for a skill with a $Volley:
+//   directions N   pieces at the aim turned by 0, 360/N, 2 x 360/N … degrees; `backward` adds 180, `sides` 90 and 270
+//                  when the directions do not already hold them. A turned piece is at the aim's distance from the
+//                  caster, never nearer than `minDistance`; the one not turned is exactly on the aim.
+//   fan P          each direction becomes P + 1 pieces, `fanAngle` degrees apart, centred on it. With `counts` the
+//                  skill counts its own pieces: no fan, P is said in @Shoot.pieces instead.
+//   line L         lineAs "again": the whole pattern again L times, `lineDelay` seconds apart, at the caster's nearest
+//                  enemy then (dropped if there is none); lineAs "further": at once, one more piece per direction,
+//                  L x `lineStep` farther along it; lineAs "self": nothing here, the skill reads @Shoot.line.
+//   extra E        the pattern again at the caster's 2nd … (E+1)th nearest enemy (the aim itself when there are fewer).
+//   ring R         R single pieces (no pattern) `ringDistance` from the caster, at the aim + 360 k / (R + 1) degrees.
+//   echo, echoChance  that many echoes, and one more by chance: echo k is the pattern (and its line) k x `echoDelay`
+//                  seconds later at the nearest enemy then, at power and size 1. No extra, ring or echo of its own.
+//   combo C        every `comboEvery`th aim of the skill is said with power 1 + C and size `comboSize`; its line too.
+// A skill with no $Volley shoots once, on the aim. Angles turn as on a screen whose y grows downward: +90 is up.
+// Enemies are found as vss.AutoCast finds them: another non-zero $Team side, alive, the middle of their $Box.
+
+bundle Volley by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27). The copier needs "vss.Blocked" ($Box) and the
+    // registry ($Position, $Health, $Team, #Dead).
+
+    publicator Pattern {
+        shared("How one aim of a skill spreads into pieces: directions, a fan, repeats, a ring, echoes, a combo.")
+        shape $Volley {
+            directions: int = 1
+            backward: bool = false
+            sides: bool = false
+            fan: int = 0
+            counts: bool = false
+            line: int = 0
+            lineAs: string = "again"
+            lineStep: float = 400.0
+            extra: int = 0
+            ring: int = 0
+            echo: int = 0
+            echoChance: float = 0.0
+            combo: float = 0.0
+            // The shard's own: how often the skill was aimed.
+            aims: int = 0
+        }
+
+        shared("A skill aimed by `caster` at the point `x y` (on the copy's plane): its $Volley spreads it into @Shoot.")
+        event @VolleyAim { caster: Entity, skill: Entity, key: string, x: float, y: float }
+
+        shared("One piece of a volley at `x y`. variant: 0 the aim, k the k-th extra or ring piece; copy: a line repeat.")
+        event @Shoot { caster: Entity, skill: Entity, key: string, x: float, y: float, variant: int = 0, pieces: int = 0, power: float = 1.0, size: float = 1.0, copy: bool = false, line: int = 0 }
+
+        // `copy`: a line repeat (the pattern without its own line). The shard's own; shared so that a copy sees it.
+        shared("A line repeat or an echo of a volley, waiting `left` seconds for its turn.")
+        shape $Queued { caster: Entity = 0, skill: Entity = 0, key: string = "", left: float = 0.0, variant: int = 0, power: float = 1.0, size: float = 1.0, copy: bool = false }
+
+        shared("Copy it: each @VolleyAim becomes the @Shoot pieces of its skill's $Volley.")
+        shard Volley {
+            tune("The plane distances are measured on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Degrees between two pieces of a fan (FAN_ANGLE).")
+            var fanAngle: float = 12.0
+            tune("The nearest a turned piece is put to the caster (PATTERN_MIN_DISTANCE).")
+            var minDistance: float = 300.0
+            tune("Seconds between two line repeats (LINE_DELAY 0.12 s, paid in 14 steps of 1/120 s).")
+            var lineDelay: float = 0.1166667
+            tune("Seconds between two echoes (ECHO_DELAY).")
+            var echoDelay: float = 0.25
+            tune("How far from the caster a ring piece is (RING_DISTANCE).")
+            var ringDistance: float = 600.0
+            tune("Every how many aims the combo comes (COMBO_EVERY).")
+            var comboEvery: int = 3
+            tune("The size of a combo's pieces (COMBO_SIZE).")
+            var comboSize: float = 1.3
+
+            // The k-th nearest living enemy of the caster (k = 0: the nearest) and its middle, found by the last
+            // call of `nearest`; `found` false when there are not that many.
+            var found = false
+            var foundX = 0.0
+            var foundY = 0.0
+
+            SF nearest(caster: Entity, k: int) {
+                found = false
+                target $Position $Team on caster as c {
+                    var cy = c.Position.y
+                    if plane == "xz" { cy = c.Position.z }
+                    // Rank by rank: the nearest farther than the one before.
+                    var floor = -1.0
+                    var rank = 0
+                    while rank <= k {
+                        var got = false
+                        var best = 0.0
+                        var bestX = 0.0
+                        var bestY = 0.0
+                        target $Position $Box $Health $Team not #Dead as v {
+                            if not (v.Team.side == c.Team.side) and not (v.Team.side == 0) {
+                                var vy = v.Position.y
+                                if plane == "xz" { vy = v.Position.z }
+                                let ex = v.Position.x - c.Position.x
+                                let ey = vy - cy
+                                let d = ex * ex + ey * ey
+                                if d > floor and (not got or d < best) {
+                                    got = true
+                                    best = d
+                                    bestX = v.Position.x + (v.Box.left + v.Box.right) / 2.0
+                                    bestY = vy + (v.Box.top + v.Box.bottom) / 2.0
+                                }
+                            }
+                        }
+                        if got {
+                            floor = best
+                            if rank == k {
+                                found = true
+                                foundX = bestX
+                                foundY = bestY
+                            }
+                        } else { rank = k }
+                        rank += 1
+                    }
+                }
+            }
+
+            // One piece `turn` degrees from the aim `aim` (radians), `far` from the caster at cx cy; turn 0 at the
+            // aim's own distance is the aim itself.
+            SF piece(caster: Entity, skill: Entity, key: string, cx: float, cy: float, tx: float, ty: float, aim: float, far: float, turn: float, exact: bool, variant: int, pieces: int, power: float, size: float, copy: bool, line: int) {
+                if exact and turn == 0.0 {
+                    emit *vss.Volley.Pattern.@Shoot { caster: caster, skill: skill, key: key, x: tx, y: ty, variant: variant, pieces: pieces, power: power, size: size, copy: copy, line: line }
+                } else {
+                    let a = aim + turn * *Vein.Math.Angles.pi() / 180.0
+                    emit *vss.Volley.Pattern.@Shoot { caster: caster, skill: skill, key: key, x: cx + far * *Vein.Math.Angles.cos(a), y: cy - far * *Vein.Math.Angles.sin(a), variant: variant, pieces: pieces, power: power, size: size, copy: copy, line: line }
+                }
+            }
+
+            // Every piece of one direction `angle`: its fan.
+            SF spread(caster: Entity, skill: Entity, key: string, cx: float, cy: float, tx: float, ty: float, aim: float, far: float, angle: float, fan: int, variant: int, pieces: int, power: float, size: float, copy: bool, line: int) {
+                var f = 0
+                while f <= fan {
+                    let turn = angle + (float(f) - float(fan) / 2.0) * fanAngle
+                    do piece(caster, skill, key, cx, cy, tx, ty, aim, far, turn, true, variant, pieces, power, size, copy, line)
+                    f += 1
+                }
+            }
+
+            // The pattern of one aim at tx ty: its directions and fans, then (not for a copy) its line.
+            SF pattern(caster: Entity, skill: Entity, key: string, tx: float, ty: float, variant: int, copy: bool, power: float, size: float) {
+                target $Position on caster as c {
+                    var cx = c.Position.x
+                    var cy = c.Position.y
+                    if plane == "xz" { cy = c.Position.z }
+                    target $Volley on skill as v {
+                        let aim = *Vein.Math.Angles.atan2(-(ty - cy), tx - cx)
+                        var far = *Vein.Math.Roots.sqrt((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy))
+                        if far < minDistance { far = minDistance }
+                        var fan = v.Volley.fan
+                        var pieces = 0
+                        if v.Volley.counts {
+                            pieces = fan
+                            fan = 0
+                        }
+                        var line = 0
+                        if v.Volley.lineAs == "self" { line = v.Volley.line }
+                        var dirs = v.Volley.directions
+                        if dirs < 1 { dirs = 1 }
+                        // The directions, then 180 and 90, 270 when asked and missing (360 k / dirs holds 180 when
+                        // dirs is even, 90 and 270 when it is a multiple of 4).
+                        var d = 0
+                        while d < dirs {
+                            do spread(caster, skill, key, cx, cy, tx, ty, aim, far, 360.0 * float(d) / float(dirs), fan, variant, pieces, power, size, copy, line)
+                            d += 1
+                        }
+                        let back = v.Volley.backward and not (dirs % 2 == 0)
+                        let side = v.Volley.sides and not (dirs % 4 == 0)
+                        if back { do spread(caster, skill, key, cx, cy, tx, ty, aim, far, 180.0, fan, variant, pieces, power, size, copy, line) }
+                        if side {
+                            do spread(caster, skill, key, cx, cy, tx, ty, aim, far, 90.0, fan, variant, pieces, power, size, copy, line)
+                            do spread(caster, skill, key, cx, cy, tx, ty, aim, far, 270.0, fan, variant, pieces, power, size, copy, line)
+                        }
+                        if not copy and v.Volley.line > 0 {
+                            var l = 1
+                            while l <= v.Volley.line {
+                                if v.Volley.lineAs == "again" {
+                                    let w = spawn()
+                                    attach $Queued to w { caster: caster, skill: skill, key: key, left: lineDelay * float(l), variant: variant, power: power, size: size, copy: true }
+                                }
+                                if v.Volley.lineAs == "further" {
+                                    let step = far + float(l) * v.Volley.lineStep
+                                    d = 0
+                                    while d < dirs {
+                                        do piece(caster, skill, key, cx, cy, tx, ty, aim, step, 360.0 * float(d) / float(dirs), false, variant, pieces, power, size, copy, 0)
+                                        d += 1
+                                    }
+                                    if back { do piece(caster, skill, key, cx, cy, tx, ty, aim, step, 180.0, false, variant, pieces, power, size, copy, 0) }
+                                    if side {
+                                        do piece(caster, skill, key, cx, cy, tx, ty, aim, step, 90.0, false, variant, pieces, power, size, copy, 0)
+                                        do piece(caster, skill, key, cx, cy, tx, ty, aim, step, 270.0, false, variant, pieces, power, size, copy, 0)
+                                    }
+                                }
+                                l += 1
+                            }
+                        }
+                    }
+                }
+            }
+
+            hear *vss.Volley.Pattern.@VolleyAim as a {
+                var spreads = false
+                target $Volley on a.skill as v { spreads = true }
+                if not spreads {
+                    emit *vss.Volley.Pattern.@Shoot { caster: a.caster, skill: a.skill, key: a.key, x: a.x, y: a.y }
+                }
+                target $Volley on a.skill as v {
+                    let n = v.Volley.aims + 1
+                    v.Volley.aims = n
+                    var power = 1.0
+                    var size = 1.0
+                    if v.Volley.combo > 0.0 and n % comboEvery == 0 {
+                        power = 1.0 + v.Volley.combo
+                        size = comboSize
+                    }
+                    do pattern(a.caster, a.skill, a.key, a.x, a.y, 0, false, power, size)
+                    // Extra: the pattern again at the next nearest enemies.
+                    var k = 1
+                    while k <= v.Volley.extra {
+                        do nearest(a.caster, k)
+                        if found {
+                            do pattern(a.caster, a.skill, a.key, foundX, foundY, k, false, power, size)
+                        } else {
+                            do pattern(a.caster, a.skill, a.key, a.x, a.y, k, false, power, size)
+                        }
+                        k += 1
+                    }
+                    // Ring: single pieces around the caster, from the aim's direction.
+                    if v.Volley.ring > 0 {
+                        target $Position on a.caster as c {
+                            var cy = c.Position.y
+                            if plane == "xz" { cy = c.Position.z }
+                            let aim = *Vein.Math.Angles.atan2(-(a.y - cy), a.x - c.Position.x)
+                            var r = 1
+                            while r <= v.Volley.ring {
+                                let turn = 360.0 * float(r) / float(v.Volley.ring + 1)
+                                do piece(a.caster, a.skill, a.key, c.Position.x, cy, a.x, a.y, aim, ringDistance, turn, false, r, 0, power, size, false, 0)
+                                r += 1
+                            }
+                        }
+                    }
+                    // Echoes: queued, at power and size 1.
+                    var echoes = v.Volley.echo
+                    if v.Volley.echoChance > 0.0 and random() < v.Volley.echoChance { echoes += 1 }
+                    var e = 1
+                    while e <= echoes {
+                        let w = spawn()
+                        attach $Queued to w { caster: a.caster, skill: a.skill, key: a.key, left: echoDelay * float(e), variant: 0, power: 1.0, size: 1.0, copy: false }
+                        e += 1
+                    }
+                }
+            }
+
+            // Repeats and echoes whose time has come: at the caster's nearest enemy now, or not at all.
+            each tick as t {
+                target $Queued as w {
+                    let left = w.Queued.left - t.delta
+                    if left > 0.0 { w.Queued.left = left } else {
+                        do nearest(w.Queued.caster, 0)
+                        if found {
+                            do pattern(w.Queued.caster, w.Queued.skill, w.Queued.key, foundX, foundY, w.Queued.variant, w.Queued.copy, w.Queued.power, w.Queued.size)
+                        }
+                        destroy w
+                    }
+                }
+            }
+        }
+    }
+}

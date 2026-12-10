@@ -1,0 +1,128 @@
+// vss/candidates/game/Walk/Walk.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Feet from *vss.Walk.Feet.!Walk { tune plane = "xy" }
+//   attach $Paces to hero { walk: 1200.0, run: 2400.0, roll: 2400.0, rollFor: 0.25 }
+//   attach $Steer to hero { }                       // its driver writes x, y, run every frame
+//   emit *vss.Walk.Feet.@RollAsked { who: hero }    // the roll button
+//
+// Every action game writes this by hand: read the stick, normalise it so a diagonal is no faster, pick walk or run,
+// add it to the position; and a dodge roll that takes the body over for a moment. vss.Seek walks a body to a PLACE
+// ($Motion); nothing walks one in a DIRECTION, held for as long as its driver holds it.
+//
+// The ideas: the wish is DATA on the body ($Steer), written by whoever drives it (a keyboard link, a stick, a peer's
+// line, an AI), so this shard knows no input device. The body's own numbers are data too ($Paces): two bodies with
+// different speeds share one copy. A roll is asked by an event, so it can be refused (already rolling, still
+// resting, dead) without the asker knowing why; while it lasts the body wears #Rolling, goes where it was steered
+// when it began, and cannot be steered. What a roll protects from is not decided here: whoever deals damage reads
+// #Rolling. What stops a body at a wall is not decided here either: this shard writes $Position, and a blocker that
+// runs after it (in `settled`) puts the body back outside what is solid.
+
+bundle Walk by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every outside name is written in full.
+
+    publicator Feet {
+        shared("A body's own paces, world units per second. A roll lasts `rollFor` seconds; `rest` more must pass before the next.")
+        shape $Paces {
+            walk: float = 4.0
+            run: float = 8.0
+            roll: float = 8.0
+            rollFor: float = 0.5
+            rest: float = 0.0
+            // The shard's own: seconds of roll left, seconds of rest left, the roll's direction.
+            left: float = 0.0
+            wait: float = 0.0
+            dx: float = 0.0
+            dy: float = 0.0
+        }
+
+        shared("Where its driver wants it to go now: any length counts as full pace, 0 0 stands. `run` picks the run pace.")
+        shape $Steer { x: float = 0.0, y: float = 0.0, run: bool = false }
+
+        shared("Moved on its feet this frame.")
+        mark #Walking
+        shared("Walking at its run pace.")
+        mark #Running
+        shared("In a roll: it goes its own way and cannot be steered.")
+        mark #Rolling
+
+        shared("Ask a body to roll. Nothing happens if it is rolling, resting, #Dead or has no $Paces.")
+        event @RollAsked { who: Entity }
+        shared("A roll began, heading x y (length 1, on the copy's plane).")
+        event @Rolled { who: Entity, x: float, y: float }
+        shared("A roll is over: the body can be steered again.")
+        event @RollEnded { who: Entity }
+
+        shared("Copy it: each $Paces goes where its $Steer says, at its walk or run pace; @RollAsked rolls it.")
+        shard Walk {
+            tune("The plane bodies walk on: \"xy\" (a 2D game) or \"xz\" (a 3D floor). $Steer's y is the second letter.")
+            var plane: string = "xy"
+            tune("Multiplies every pace: 0.0 freezes all walkers, 2.0 doubles them.")
+            var pace: float = 1.0
+            tune("A roll asked while standing goes this way (x). With idleY, need not be length 1; 0 0 refuses the roll.")
+            var idleX: float = 1.0
+            tune("A roll asked while standing goes this way (y).")
+            var idleY: float = 0.0
+
+            hear *vss.Walk.Feet.@RollAsked as a {
+                target $Paces $Steer not #Dead not #Rolling on a.who as w {
+                    if w.Paces.wait <= 0.0 {
+                        var x = w.Steer.x
+                        var y = w.Steer.y
+                        if x == 0.0 and y == 0.0 {
+                            x = idleX
+                            y = idleY
+                        }
+                        let long = *Vein.Math.Roots.sqrt(x * x + y * y)
+                        if long > 0.0 {
+                            w.Paces.dx = x / long
+                            w.Paces.dy = y / long
+                            w.Paces.left = w.Paces.rollFor
+                            mark w #Rolling
+                            emit *vss.Walk.Feet.@Rolled { who: w, x: x / long, y: y / long }
+                        }
+                    }
+                }
+            }
+
+            each tick as t {
+                // Rolling: its own way, until the time is spent.
+                target $Position $Paces #Rolling not #Dead as r {
+                    // The last frame moves only for the time that is left, so a roll covers roll x rollFor exactly.
+                    var time = t.delta
+                    if r.Paces.left < time { time = r.Paces.left }
+                    let step = r.Paces.roll * pace * time
+                    r.Position.x += r.Paces.dx * step
+                    if plane == "xz" { r.Position.z += r.Paces.dy * step } else { r.Position.y += r.Paces.dy * step }
+                    let left = r.Paces.left - t.delta
+                    r.Paces.left = left
+                    if left <= 0.000001 {
+                        r.Paces.wait = r.Paces.rest
+                        unmark r #Rolling
+                        emit *vss.Walk.Feet.@RollEnded { who: r }
+                    }
+                }
+                // Walking: where it is steered.
+                target $Position $Paces $Steer not #Rolling not #Dead as w {
+                    if w.Paces.wait > 0.0 { w.Paces.wait = w.Paces.wait - t.delta }
+                    let x = w.Steer.x
+                    let y = w.Steer.y
+                    let long = *Vein.Math.Roots.sqrt(x * x + y * y)
+                    if long > 0.0 {
+                        var speed = w.Paces.walk
+                        if w.Steer.run {
+                            speed = w.Paces.run
+                            if not (w carries #Running) { mark w #Running }
+                        } else if w carries #Running { unmark w #Running }
+                        let step = speed * pace * t.delta
+                        w.Position.x += x / long * step
+                        if plane == "xz" { w.Position.z += y / long * step } else { w.Position.y += y / long * step }
+                        if not (w carries #Walking) { mark w #Walking }
+                    } else {
+                        if w carries #Walking { unmark w #Walking }
+                        if w carries #Running { unmark w #Running }
+                    }
+                }
+            }
+        }
+    }
+}

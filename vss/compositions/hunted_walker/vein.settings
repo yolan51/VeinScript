@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.HuntedWalker]
+# The NEW candidate Chase, at its Hunt copy: the whole horde at double speed (the copy says 1.0), so the stalker's 3
+# a second is 6 and it catches her by 5 s. At 1.0 it would still be 13 away.
+Hunt.pace = 2.0

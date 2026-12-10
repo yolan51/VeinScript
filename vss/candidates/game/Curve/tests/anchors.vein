@@ -1,0 +1,76 @@
+// Curve: the value between anchors, straight up to the knee and multiplying after it; the ends hold.
+//   veinc run vss/candidates/game/Curve/tests/anchors.vein --ticks 12
+// The numbers are a survivors game's own tables: monster health by difficulty tier ("1:0.3 25:1.21 50:5.72 100:26.7",
+// knee 25) and xp per run level ("1:10 20:250 100:25000", knee 20). Tier 13 is half way up the straight part:
+// 0.3 + (1.21 - 0.3) / 2 = 0.755. Tier 75 is half way from 50 to 100 on the multiplying part: sqrt(5.72 * 26.7) =
+// 12.3582. Level 60 is half way from 20 to 100: 250 * sqrt(100) = 2500.
+bundle AnchorsTest by vsstest {
+    need "vss.Curve"
+    need "Vein.Console"
+
+    mark #Health
+    mark #Xp
+    mark #Flat
+
+    shard Curves from *vss.Curve.Anchors.!Curves
+
+    shard Seed {
+        run once {
+            let h = spawn()
+            attach $Curve to h { points: "1:0.3 25:1.21 50:5.72 100:26.7", knee: 25.0 }
+            attach $Reading to h { at: 13.0 }
+            mark h #Health
+            let x = spawn()
+            attach $Curve to x { points: "1:10 20:250 100:25000", knee: 20.0 }
+            mark x #Xp
+            // A reading of another identity's curve.
+            let other = spawn()
+            attach $Reading to other { at: 60.0, curve: x }
+            mark other #Flat
+        }
+    }
+
+    shard Check {
+        var reads = 0
+        var bad = 0
+        hear @Read as r { reads += 1 }
+
+        SF near(got: float, want: float, words: string) {
+            let off = got - want
+            if off < 0.001 and off > -0.001 { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want)")
+                bad += 1
+            }
+        }
+
+        each tick as t {
+            if t.frame == 3 {
+                target $Reading #Health as h { do near(h.Reading.value, 0.755, "half way up the straight part (tier 13)") }
+                target $Reading #Flat as o { do near(o.Reading.value, 2500.0, "another identity's curve, half way up the multiplying part (level 60)") }
+                if reads == 2 { do print("ok   two readings, two @Read") } else {
+                    do print("FAIL \(reads) @Read")
+                    bad += 1
+                }
+                target $Reading #Health as h { h.Reading.at = 75.0 }
+            }
+            if t.frame == 6 {
+                target $Reading #Health as h { do near(h.Reading.value, 12.3582, "`at` changed: read again (tier 75)") }
+                if reads == 3 { do print("ok   a third @Read, and none while nothing changed") } else {
+                    do print("FAIL \(reads) @Read")
+                    bad += 1
+                }
+                do near(valueAt("1:0.3 25:1.21 50:5.72 100:26.7", 25.0, 1.0), 0.3, "valueAt, at the first anchor")
+                do near(valueAt("1:0.3 25:1.21 50:5.72 100:26.7", 25.0, 50.0), 5.72, "valueAt, on an anchor")
+                do near(valueAt("1:0.3 25:1.21 50:5.72 100:26.7", 25.0, 400.0), 26.7, "valueAt, past the last anchor")
+                do near(valueAt("1:0.3 25:1.21 50:5.72 100:26.7", 25.0, -3.0), 0.3, "valueAt, before the first anchor")
+                do near(valueAt("1:0 10:1.6 25:26 50:56 100:190", 25.0, 5.0), 0.7111, "valueAt, a span that starts at 0 stays straight")
+                do near(valueAt("1:5 25:5 100:5", 25.0, 60.0), 5.0, "valueAt, a flat curve")
+                do near(valueAt("1:0 25:0 100:0", 25.0, 60.0), 0.0, "valueAt, all zero: straight, never a division")
+                do near(raise(2.0, 10.0), 1024.0, "raise(2, 10)")
+                do near(raise(9.0, 0.5), 3.0, "raise(9, 0.5)")
+                do near(ln(2.718281828459045), 1.0, "ln(e)")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

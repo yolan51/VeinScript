@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.WalledWalk]
+# The NEW candidate Blocked, at its Edge copy: bodies are kept 1 inside the field's edges (the copy says 0), so the
+# hero, whose box reaches 1 below her place, stops at y 18 and not 19.
+Edge.margin = 1.0

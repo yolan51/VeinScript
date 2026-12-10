@@ -1,0 +1,108 @@
+// Shot, `only`: a shot that names one body strikes that body and no other.
+//   veinc run vss/candidates/game/Shot/tests/only.vein --ticks 300
+// Bo stands at 50 and Ann at 100, both side 1, 100 hp. A bullet of side 2 (power 30, 100 a second) aimed only at
+// Ann flies through Bo: he keeps his 100, she has 70, and the bullet is gone by "hits" near her. A second bullet's
+// only body is Cy, of its own side: it passes Bo and Ann and ends by "range". A third names Dee, who is dead: the
+// same. A fourth names nobody (0): it strikes Bo, the first in its way.
+bundle OnlyTest by vsstest {
+    need "vss.Shot"
+    need "vss.Blocked"
+    need "vss.Wounds"
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Cy
+    mark #Dee
+
+    shard Shots from *vss.Shot.Flight.!Shot
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+
+    shard Seed {
+        SF bullet(y: float, only: Entity, tag: string) {
+            let b = spawn()
+            attach $Position to b { x: 0.0, y: y, z: 0.0 }
+            attach $Box to b { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            attach $Shot to b { vx: 100.0, power: 30.0, side: 2, range: 200.0, only: only, tag: tag }
+        }
+        SF body(x: float, y: float, side: int, tag: int) {
+            let b = spawn()
+            attach $Position to b { x: x, y: y, z: 0.0 }
+            attach $Box to b { left: -5.0, top: -500.0, right: 5.0, bottom: 500.0 }
+            attach $Health to b { hp: 100.0, max: 100.0 }
+            attach $Team to b { side: side }
+            if tag == 1 { mark b #Ann }
+            if tag == 2 { mark b #Bo }
+            if tag == 3 { mark b #Cy }
+            if tag == 4 { mark b #Dee #Dead }
+        }
+        run once {
+            // Tall boxes: every bullet, whatever its row, crosses Bo and then Ann.
+            do body(100.0, 0.0, 1, 1)
+            do body(50.0, 0.0, 1, 2)
+            do body(150.0, 0.0, 2, 3)
+            do body(160.0, 0.0, 1, 4)
+        }
+        each tick as t {
+            if t.frame == 2 {
+                target $Health #Ann as a { do bullet(0.0, a, "ann") }
+                target $Health #Cy as c { do bullet(100.0, c, "cy") }
+                target $Health #Dee as d { do bullet(200.0, d, "dee") }
+            }
+            // The last one after the others are over, so that what Bo loses is its doing alone.
+            if t.frame == 200 { do bullet(300.0, 0, "any") }
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        var annWhy = ""
+        var annAt = 0.0
+        var cyWhy = ""
+        var deeWhy = ""
+        var anyWhy = ""
+        var anyAt = 0.0
+        hear @ShotEnded as e {
+            if e.tag == "ann" {
+                annWhy = e.why
+                annAt = e.x
+            }
+            if e.tag == "cy" { cyWhy = e.why }
+            if e.tag == "dee" { deeWhy = e.why }
+            if e.tag == "any" {
+                anyWhy = e.why
+                anyAt = e.x
+            }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and t.frame == 190 {
+                stage = 1
+                var ann = 0.0
+                var bo = 0.0
+                target $Health #Ann as a { ann = a.Health.hp }
+                target $Health #Bo as b { bo = b.Health.hp }
+                do yes(bo == 100.0 and ann == 70.0, "a bullet for Ann only flies through Bo and strikes her: Bo \(bo), Ann \(ann)")
+                do yes(annWhy == "hits" and annAt > 90.0 and annAt < 100.0, "and is gone at her, by \(annWhy) at \(annAt)")
+                do yes(cyWhy == "range", "its only body is of its own side: nothing struck, gone by \(cyWhy)")
+                do yes(deeWhy == "range", "its only body is dead: nothing struck, gone by \(deeWhy)")
+            }
+            if stage == 1 and t.frame == 290 {
+                var bo = 0.0
+                target $Health #Bo as b { bo = b.Health.hp }
+                do yes(bo == 70.0 and anyWhy == "hits" and anyAt < 60.0, "a bullet for nobody in particular strikes the first in its way: Bo \(bo), gone by \(anyWhy) at \(anyAt)")
+                if bad == 0 { do print("PASS") }
+                do quit(bad)
+            }
+        }
+    }
+}

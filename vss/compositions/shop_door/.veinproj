@@ -1,0 +1,4 @@
+{
+  "Principal": "shop_door.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

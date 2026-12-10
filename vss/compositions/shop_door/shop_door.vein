@@ -1,0 +1,107 @@
+// vss/compositions/shop_door — a shop that sells only while its screen is in front, and saves when it is left.
+//
+//   veinc run vss/compositions/shop_door/shop_door.vein --ticks 200
+//
+// The rules are copied shards:
+//   - the NEW candidate Screens keeps one screen #Shown and the way back;
+//   - the NEW candidate Upgrade sells the lamp's next level, unless it is #Withheld;
+//   - the NEW candidate Keep holds the level, with its own 3 seconds before a write.
+// The game's own lines: on @Showed the wares are #Withheld unless "shop" is in front, and leaving the shop says
+// @KeepNow. The file is forgotten first (this program's last run left it, and a level kept unchanged is not
+// written). On the title a use is refused ("the shop is closed": vein.settings) and nothing is paid. In the shop it
+// is bought; nothing is written while the buyer stays (3 s have not passed). @Back: written within three frames.
+
+bundle ShopDoor by vsscomp {
+    need "vss.Screens"
+    need "vss.Upgrade"
+    need "vss.Keep"
+    need "Vein.Console"
+
+    mark #Buyer
+    mark #Lamp
+
+    shard Flow from *vss.Screens.Flow.!Screens { tune first = "title" }
+    shard Shop from *vss.Upgrade.Shop.!Upgrade
+    shard Book from *vss.Keep.Store.!Keep { tune file = "out/shop_door.txt" }
+
+    shard Game {
+        run once {
+            let t = spawn()
+            attach $Screen to t { name: "title" }
+            let s = spawn()
+            attach $Screen to s { name: "shop" }
+            let b = spawn()
+            attach $Purse to b { coins: 50 }
+            mark b #Buyer
+            let l = spawn()
+            attach $Level to l { level: 0 }
+            attach $Price to l { coins: 20 }
+            attach $Next to l { level: 1 }
+            mark l #Lamp #Withheld
+        }
+        hear @Showed as s {
+            target $Next as w {
+                if s.screen == "shop" {
+                    if w carries #Withheld { unmark w #Withheld }
+                } else if not (w carries #Withheld) { mark w #Withheld }
+            }
+            if s.was == "shop" { emit @KeepNow { } }
+        }
+        hear @Upgraded as u { emit @Keep { key: "lamp", value: "" + u.level } }
+    }
+
+    shard Check {
+        var frame = 0
+        var bad = 0
+        var why = ""
+        var writes = 0
+        var wroteAt = 0
+        var backAt = 0
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        SF buy() {
+            target $Purse #Buyer as a {
+                target $Level #Lamp as l { emit @Used { who: a, what: l } }
+            }
+        }
+        hear @Refused as r { why = r.why }
+        hear @KeepWritten as w {
+            if frame > 5 {
+                writes += 1
+                wroteAt = frame
+            }
+        }
+        each tick {
+            frame += 1
+            if frame == 2 { emit @Forget { } }
+            if frame == 6 { do buy() }
+            if frame == 9 {
+                do yes(why == "the shop is closed", "on the title a use is refused (" + why + ")")
+                target $Purse #Buyer as a {
+                    let c = a.Purse.coins
+                    do yes(c == 50, "and nothing is paid (\(c))")
+                }
+                emit @Open { screen: "shop" }
+            }
+            if frame == 13 { do buy() }
+            if frame == 40 {
+                target $Level #Lamp as l {
+                    let n = l.Level.level
+                    do yes(n == 1, "in the shop it is bought: level \(n)")
+                }
+                do yes(writes == 0, "nothing written while the buyer stays (\(writes))")
+                backAt = frame
+                emit @Back { }
+            }
+            if frame == 46 {
+                do yes(writes == 1 and wroteAt - backAt <= 3, "leaving the shop writes at once (\(writes) write, \(wroteAt - backAt) frames after)")
+                target $Next #Lamp as l { do yes(l carries #Withheld, "and the lamp is withheld again") }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,70 @@
+// vss/compositions/besieged — a cave that sends hunters at a hero, up to a ceiling: no clock, no count, no chase written.
+//
+//   veinc run vss/compositions/besieged/besieged.vein --ticks 600
+//
+// Every rule is a copied shard:
+//   - the NEW candidate Spawner says @Hatch at the cave's mouth on its clock, while fewer than 6 are alive;
+//   - the earlier candidate Chase walks whatever the game made there at the hero (#Quarry), 10 a second.
+// The game's own lines are the world and ONE link: what a @Hatch makes (a $Chaser, marked #Hatched so the ceiling
+// counts it). The cave is 100 from the hero and hatches every 2 s, twice as fast by vein.settings: the first at 1 s,
+// so by 6.5 s six are out (the ceiling) and the first has walked 55 of its 100.
+
+bundle Besieged by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Spawner"
+    need "vss.Chase"
+
+    mark #Hero
+
+    shard Spawn from *vss.Spawner.Broods.!Spawner { tune pace = 1.0 }
+    shard Hunt from *vss.Chase.Hunt.!Chase
+
+    shard World {
+        run once {
+            let hero = spawn()
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            mark hero #Hero #Quarry
+            let cave = spawn()
+            attach $Position to cave { x: 100.0, y: -10.0, z: 0.0 }
+            attach $Nest to cave { every: 2.0, dy: 10.0 }
+            let siege = spawn()
+            attach $Brood to siege { cap: 6 }
+        }
+        hear @Hatch as h {
+            let m = spawn()
+            attach $Position to m { x: h.x, y: h.y, z: 0.0 }
+            attach $Chaser to m { speed: 10.0 }
+            mark m #Hatched
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        var seen = 0
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 6.5 {
+                stage = 1
+                var out = 0
+                var nearest = 1000.0
+                target $Chaser #Hatched as c {
+                    out += 1
+                    if c.Chaser.gap < nearest { nearest = c.Chaser.gap }
+                }
+                seen = out
+                if out == 6 { do print("ok   Spawner (pace from vein.settings): six hatched by 6.5 s") } else { do print("FAIL \(out) hatched") bad += 1 }
+                if nearest < 46.0 and nearest > 44.0 { do print("ok   Spawner + Chase: the first has walked 55 of its 100: \(nearest)") } else { do print("FAIL the nearest is \(nearest) away") bad += 1 }
+            }
+            if stage == 1 and clock >= 9.5 {
+                stage = 2
+                var out = 0
+                target $Chaser #Hatched as c { out += 1 }
+                if out == seen { do print("ok   the ceiling holds: still six") } else { do print("FAIL \(out) out") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

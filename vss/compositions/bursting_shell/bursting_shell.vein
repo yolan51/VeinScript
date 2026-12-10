@@ -1,0 +1,90 @@
+// vss/compositions/bursting_shell — a shell that bursts where it lands: no rule of flight or damage written.
+//
+//   veinc run vss/compositions/bursting_shell/bursting_shell.vein --ticks 200
+//
+// Every rule is a copied shard:
+//   - the earlier candidate Shot flies the shell (100 a second, side 1, power 5) into the first of three guards and
+//     says @ShotEnded where it stopped;
+//   - the NEW candidate Blast strikes everyone within 30 of that point (power 20, doubled by vein.settings);
+//   - Wounds lands every strike on $Health, Mortality says who died.
+// The game's own lines are one link: a shell that ended leaves a blast there. Guards stand at 100, 120 and 200
+// (100 hp, the first has 40). The shell meets the first: 5 from the shell and 40 from the blast kill it; the
+// second, 25 from the burst, loses the blast's 40; the third, 100 away, nothing.
+
+bundle BurstingShell by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Shot"
+    need "vss.Blast"
+    need "vss.Blocked"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #First
+    mark #Second
+    mark #Third
+
+    shard Shots from *vss.Shot.Flight.!Shot
+    shard Blasts from *vss.Blast.Area.!Blast
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard World {
+        SF guard(x: float, hp: float, tag: int) {
+            let g = spawn()
+            attach $Position to g { x: x, y: 0.0, z: 0.0 }
+            attach $Box to g { left: -4.0, top: -4.0, right: 4.0, bottom: 4.0 }
+            attach $Health to g { hp: hp, max: 100.0 }
+            attach $Team to g { side: 2 }
+            if tag == 1 { mark g #First }
+            if tag == 2 { mark g #Second }
+            if tag == 3 { mark g #Third }
+        }
+        run once {
+            do guard(100.0, 40.0, 1)
+            do guard(120.0, 100.0, 2)
+            do guard(200.0, 100.0, 3)
+            let gunner = spawn()
+            attach $Position to gunner { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Team to gunner { side: 1 }
+            let shell = spawn()
+            attach $Position to shell { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Box to shell { left: -2.0, top: -2.0, right: 2.0, bottom: 2.0 }
+            attach $Shot to shell { vx: 100.0, power: 5.0, side: 1, owner: gunner, hits: 1 }
+        }
+
+        // The one link: where a shell ends, a blast.
+        hear @ShotEnded as e {
+            let boom = spawn()
+            attach $Position to boom { x: e.x, y: e.y, z: 0.0 }
+            attach $Blast to boom { power: 20.0, radius: 30.0, side: 1 }
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var bad = 0
+        var died = 0
+        var where = 0.0
+        hear @Died as d { died += 1 }
+        hear @BlastOver as o { where = o.x }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if clock >= 1.6 {
+                var first = false
+                target $Health #First not #Dead as g { first = true }
+                do yes(not first and died == 1, "Shot + Blast + Mortality: the first guard died of the shell and its burst (\(died) dead)")
+                do yes(where > 90.0 and where < 100.0, "Shot → Blast: the burst is where the shell stopped, at \(where)")
+                target $Health #Second as g { do yes(g.Health.hp == 60.0, "Blast (force from vein.settings): 25 from it, the burst's 40 taken: \(g.Health.hp) left") }
+                target $Health #Third as g { do yes(g.Health.hp == 100.0, "Blast: 100 away, untouched") }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

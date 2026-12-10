@@ -1,0 +1,87 @@
+// Reserve: a stock comes back inside a spring's oval, measured at the holder's own point, up to its ceiling.
+//   veinc run vss/candidates/game/Reserve/tests/refill.vein --ticks 300
+// The spring's oval is 20 wide, 5 high (half-sizes) around 0 0 (it stands at 100 0 with dx -100), 20 a second. Ann
+// (10 of 100) stands in it: 50 after 2 s, #Refilling. Bo stands on the same spot but is measured 10 below (his
+// feet): outside, still 10. Cy is far away with a trickle of 1: 12. Di is in it with 99: full at 100 and no longer
+// #Refilling. Eve is #Dead in it: 10. Fay is also inside a second spring (5 a second): 60.
+bundle RefillTest by vsstest {
+    need "vss.Reserve"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Cy
+    mark #Di
+    mark #Eve
+    mark #Fay
+
+    shard Flow from *vss.Reserve.Stock.!Refill
+
+    shard Seed {
+        SF holder(x: float, y: float, have: float, trickle: float, fy: float, tag: int) {
+            let h = spawn()
+            attach $Position to h { x: x, y: y, z: 0.0 }
+            attach $Reserve to h { have: have, most: 100.0, trickle: trickle, fy: fy }
+            if tag == 1 { mark h #Ann }
+            if tag == 2 { mark h #Bo }
+            if tag == 3 { mark h #Cy }
+            if tag == 4 { mark h #Di }
+            if tag == 5 { mark h #Eve #Dead }
+            if tag == 6 { mark h #Fay }
+        }
+        run once {
+            let well = spawn()
+            attach $Position to well { x: 100.0, y: 0.0, z: 0.0 }
+            attach $Spring to well { rate: 20.0, wide: 20.0, high: 5.0, dx: -100.0 }
+            let pool = spawn()
+            attach $Position to pool { x: 15.0, y: 0.0, z: 0.0 }
+            attach $Spring to pool { rate: 5.0, wide: 3.0, high: 3.0 }
+            do holder(0.0, 0.0, 10.0, 0.0, 0.0, 1)
+            do holder(0.0, 0.0, 10.0, 0.0, 10.0, 2)
+            do holder(500.0, 500.0, 10.0, 1.0, 0.0, 3)
+            do holder(5.0, 1.0, 99.0, 0.0, 0.0, 4)
+            do holder(-5.0, 1.0, 10.0, 0.0, 0.0, 5)
+            do holder(14.0, 0.0, 10.0, 0.0, 0.0, 6)
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var bad = 0
+        SF near(got: float, want: float, slack: float, words: string) {
+            let off = got - want
+            if off <= slack and off >= 0.0 - slack { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want) (within \(slack))")
+                bad += 1
+            }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if clock >= 2.0 {
+                let slack = 30.0 * t.delta
+                target $Reserve #Ann as h {
+                    do near(h.Reserve.have, 10.0 + 20.0 * clock, slack, "inside the oval: the spring's rate")
+                    do yes(h carries #Refilling, "and #Refilling")
+                }
+                target $Reserve #Bo as h {
+                    do near(h.Reserve.have, 10.0, 0.0, "measured at his feet, outside it: nothing")
+                    do yes(not (h carries #Refilling), "and not #Refilling")
+                }
+                target $Reserve #Cy as h { do near(h.Reserve.have, 10.0 + 1.0 * clock, slack, "a trickle comes back anywhere") }
+                target $Reserve #Di as h {
+                    do near(h.Reserve.have, 100.0, 0.0, "never more than its ceiling")
+                    do yes(not (h carries #Refilling), "full: no longer #Refilling")
+                }
+                target $Reserve #Eve as h { do near(h.Reserve.have, 10.0, 0.0, "the dead gain nothing") }
+                target $Reserve #Fay as h { do near(h.Reserve.have, 10.0 + 25.0 * clock, slack, "two springs add") }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

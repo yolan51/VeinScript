@@ -1,0 +1,115 @@
+// Chase: chasers walk straight at the nearest living #Quarry on the plane, hold inside `keep`, are #InReach inside `reach`.
+//   veinc run vss/candidates/game/Chase/tests/chase.vein --ticks 400
+// The quarry stands at 30 40 (z 900: on another draw layer, which must not count). Ann starts at 0 0, 50 away, at 5
+// a second: after 2 s she is 40 away, at 6 8, heading 0.6 0.8, her z untouched. Bo keeps 20: he ends just inside 20
+// and #Holding. Cy's reach is 45: #InReach once nearer than that. Di is #Rooted and stays. Eve is slowed (pace 0.5):
+// 45 away after 2 s. Fay is nearer a second quarry at -100 0 and goes for that one. A dead quarry right beside Ann
+// is ignored. Gus is 1 from the quarry at 100 a second: he ends ON it, not past it.
+bundle ChaseTest by vsstest {
+    need "vss.Chase"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Cy
+    mark #Di
+    mark #Eve
+    mark #Fay
+    mark #Gus
+
+    shard Hunt from *vss.Chase.Hunt.!Chase
+
+    shard Seed {
+        run once {
+            let q = spawn()
+            attach $Position to q { x: 30.0, y: 40.0, z: 900.0 }
+            mark q #Quarry
+            let q2 = spawn()
+            attach $Position to q2 { x: -100.0, y: 0.0, z: 0.0 }
+            mark q2 #Quarry
+            let ghost = spawn()
+            attach $Position to ghost { x: 1.0, y: 0.0, z: 0.0 }
+            mark ghost #Quarry #Dead
+
+            let ann = spawn()
+            attach $Position to ann { x: 0.0, y: 0.0, z: 7.0 }
+            attach $Chaser to ann { speed: 5.0 }
+            mark ann #Ann
+            let bo = spawn()
+            attach $Position to bo { x: 30.0, y: -10.0, z: 0.0 }
+            attach $Chaser to bo { speed: 50.0, keep: 20.0 }
+            mark bo #Bo
+            let cy = spawn()
+            attach $Position to cy { x: 30.0, y: 90.0, z: 0.0 }
+            attach $Chaser to cy { speed: 5.0, reach: 45.0 }
+            mark cy #Cy
+            let di = spawn()
+            attach $Position to di { x: 60.0, y: 40.0, z: 0.0 }
+            attach $Chaser to di { speed: 5.0, reach: 100.0 }
+            mark di #Di #Rooted
+            let eve = spawn()
+            attach $Position to eve { x: 80.0, y: 40.0, z: 0.0 }
+            attach $Chaser to eve { speed: 5.0, pace: 0.5 }
+            mark eve #Eve
+            let fay = spawn()
+            attach $Position to fay { x: -120.0, y: 0.0, z: 0.0 }
+            attach $Chaser to fay { speed: 1.0 }
+            mark fay #Fay
+            let gus = spawn()
+            attach $Position to gus { x: 30.0, y: 41.0, z: 0.0 }
+            attach $Chaser to gus { speed: 100.0 }
+            mark gus #Gus
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var bad = 0
+        var early = false
+        SF near(got: float, want: float, slack: float, words: string) {
+            let off = got - want
+            if off <= slack and off >= 0.0 - slack { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want) (within \(slack))")
+                bad += 1
+            }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if not early and clock >= 0.5 {
+                early = true
+                target $Chaser #Cy as c { do yes(not (c carries #InReach), "outside its reach: not #InReach") }
+            }
+            if clock >= 2.0 {
+                let slack = 10.0 * t.delta
+                target $Position $Chaser #Ann as a {
+                    do near(a.Chaser.gap, 50.0 - 5.0 * clock, slack, "walks at its speed, measured on the plane only")
+                    do near(a.Position.y / a.Position.x, 1.3333333, 0.0001, "straight at its quarry")
+                    do near(a.Chaser.dx, 0.6, 0.0001, "keeps its heading (x)")
+                    do near(a.Chaser.dy, 0.8, 0.0001, "keeps its heading (y)")
+                    do near(a.Position.z, 7.0, 0.0, "its z is not touched")
+                }
+                target $Position $Chaser #Bo as b {
+                    do yes(b carries #Holding and b.Chaser.gap < 20.0 and b.Chaser.gap > 20.0 - 100.0 * t.delta, "keep: stands just inside it, #Holding")
+                }
+                target $Chaser #Cy as c { do yes(c carries #InReach and c.Chaser.gap < 45.0, "inside its reach: #InReach") }
+                target $Position $Chaser #Di as d {
+                    do near(d.Position.x, 60.0, 0.0, "#Rooted: not moved")
+                    do yes(not (d carries #InReach), "#Rooted: not looked at either")
+                }
+                target $Position #Eve as e { do near(e.Position.x, 80.0 - 2.5 * clock, slack, "its own pace slows it") }
+                target $Position #Fay as f { do near(f.Position.x, -120.0 + 1.0 * clock, slack, "the nearest quarry is chosen; a dead one is not") }
+                target $Position $Chaser #Gus as g {
+                    do near(g.Position.y, 40.0, 0.0001, "never past its quarry")
+                    do near(g.Chaser.dy, -1.0, 0.0001, "and its heading is kept once on it")
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,184 @@
+// vss/candidates/game/Shot/Shot.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Shots from *vss.Shot.Flight.!Shot { tune plane = "xy" }
+//   let b = spawn()
+//   attach $Position to b { x: x, y: y, z: 0.0 }
+//   attach $Box to b { left: -20.0, top: -20.0, right: 20.0, bottom: 20.0 }       // vss.Blocked's $Box
+//   attach $Shot to b { vx: 600.0, power: 50.0, side: 2, range: 1500.0 }           // a bullet: one victim, then gone
+//   attach $Shot to s { power: 10.0, side: 2, life: 0.55, stay: true }             // a swing: one victim, stays to its end
+//   attach $Shot to m { power: 30.0, side: 1, hits: 0, every: 0.5, life: 8.0 }     // a hazard: everyone, again each 0.5 s
+//
+// Whatever hurts by touching — a bullet, a sword's swing, a thrown blade that passes through, a patch of spikes — is
+// the same rule with different numbers, and every action game writes it once per weapon: move it, see whose box it
+// is in, hurt each one once (or again after a while), stop after so many victims, or so far, or so long.
+// vss.Melee strikes whoever stands near its fighter; vss.Hazard strikes whoever stands on a cell. Neither flies,
+// counts its victims, or remembers whom it already hit.
+//
+// The ideas: a shot is an identity with a place, a $Box and a $Shot. It strikes living bodies of another $Team side
+// whose $Box it overlaps, by saying vss.Wounds' @Strike (so armour, shields and every other hear of a strike
+// apply). It remembers whom it struck, in itself: once each, or again `every` seconds. It ends when it has struck
+// `hits` victims, gone `range`, or lived `life` — says why, and is destroyed; a game that wants a puff of smoke
+// there hears @ShotEnded (which carries the shot's `tag`, owner and speed: the shot itself is gone by then). `stay` is for a swing: spent, it strikes no more but is seen to its end.
+// `only` names the one body a shot may strike: 400 monsters' bullets that can only hit the player then cost one look each a frame, not 400.
+
+bundle Shot by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27). The copier needs "vss.Blocked" ($Box), "vss.Wounds"
+    // (@Strike) and the registry ($Position, $Health, $Team, #Dead).
+
+    publicator Flight {
+        shared("Hurts by touch: flies `vx vy` a second, strikes `power` on bodies of another side than `side` whose $Box it overlaps.")
+        shape $Shot {
+            vx: float = 0.0
+            vy: float = 0.0
+            power: float = 1.0
+            side: int = 0
+            owner: Entity = 0
+            // It ends after this many victims (0: any number), this far (0: any distance), this long (0: for ever).
+            hits: int = 1
+            range: float = 0.0
+            life: float = 0.0
+            // 0: each victim once. Above 0: the same victim again after this many seconds.
+            every: float = 0.0
+            // true: out of victims, it stays (and strikes no more) until its range or life ends it.
+            stay: bool = false
+            // The game's own word for it ("arrow", "bomb"): @ShotEnded repeats it, for a shot is gone when that is heard.
+            tag: string = ""
+            // 0: it strikes any body of another side. Else: only this one — a monster's bullet that can only ever hit
+            // the player. It is also the cheap way: one body looked at, not every body in the world, each frame.
+            only: Entity = 0
+            // The shard's own: victims struck, distance gone, seconds lived, and whom it struck and when.
+            struck: int = 0
+            gone: float = 0.0
+            age: float = 0.0
+            seen: string = ""
+        }
+
+        shared("A shot struck `victim` for `amount` (before armour: vss.Wounds lands it). `tag owner`: the shot's, for it may be gone.")
+        event @ShotStruck { shot: Entity, victim: Entity, amount: float, tag: string = "", owner: Entity = 0 }
+        // `tag owner vx vy` are the shot's own: it is gone by the time this is heard.
+        shared("A shot is over. `why`: \"hits\", \"range\" or \"life\". `x y`: where, on the copy's plane. The rest is the shot's own.")
+        event @ShotEnded { shot: Entity, why: string, x: float, y: float, tag: string, owner: Entity, vx: float, vy: float }
+
+        shared("Copy it: each $Shot flies, strikes whom it touches through vss.Wounds' @Strike, and ends by hits, range or life.")
+        shard Shot {
+            tune("The plane shots fly and boxes lie on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Multiplies every shot's power.")
+            var force: float = 1.0
+            var clock: float = 0.0
+
+            each tick as t {
+                clock += t.delta
+                target $Position $Box $Shot as s {
+                    // Fly.
+                    let mx = s.Shot.vx * t.delta
+                    let my = s.Shot.vy * t.delta
+                    var sx = s.Position.x
+                    var sy = s.Position.y
+                    if plane == "xz" { sy = s.Position.z }
+                    if not (mx == 0.0) {
+                        sx = sx + mx
+                        s.Position.x = sx
+                    }
+                    if not (my == 0.0) {
+                        sy = sy + my
+                        if plane == "xz" { s.Position.z = sy } else { s.Position.y = sy }
+                    }
+                    let gone = s.Shot.gone + *Vein.Math.Roots.sqrt(mx * mx + my * my)
+                    let age = s.Shot.age + t.delta
+                    s.Shot.gone = gone
+                    s.Shot.age = age
+
+                    // Strike whom it touches, unless it is spent and only staying.
+                    var struck = s.Shot.struck
+                    var seen = s.Shot.seen
+                    var changed = false
+                    if s.Shot.hits <= 0 or struck < s.Shot.hits {
+                        let l = sx + s.Box.left
+                        let r = sx + s.Box.right
+                        let u = sy + s.Box.top
+                        let d = sy + s.Box.bottom
+                        if s.Shot.only == 0 {
+                            target $Position $Box $Health $Team not #Dead as v {
+                                if not (v.Team.side == s.Shot.side) and (s.Shot.hits <= 0 or struck < s.Shot.hits) {
+                                    var vy = v.Position.y
+                                    if plane == "xz" { vy = v.Position.z }
+                                    if v.Position.x + v.Box.right > l and v.Position.x + v.Box.left < r and vy + v.Box.bottom > u and vy + v.Box.top < d {
+                                        // Whom it struck is kept as " id:when" entries; the newest entry for a victim counts.
+                                        let name = " \(v):"
+                                        var may = true
+                                        if contains(seen, name) {
+                                            if s.Shot.every <= 0.0 {
+                                                may = false
+                                            } else {
+                                                var last = 0.0
+                                                let parts = split(seen, name)
+                                                let tail = split(parts[len(parts) - 1], " ")
+                                                last = float(tail[0])
+                                                if clock - last < s.Shot.every { may = false }
+                                            }
+                                        }
+                                        if may {
+                                            struck += 1
+                                            seen = seen + name + "\(clock)"
+                                            changed = true
+                                            let amount = s.Shot.power * force
+                                            emit *vss.Wounds.Blows.@Strike { victim: v, attacker: s.Shot.owner, amount: amount }
+                                            emit *vss.Shot.Flight.@ShotStruck { shot: s, victim: v, amount: amount, tag: s.Shot.tag, owner: s.Shot.owner }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // The same, for the one body it may strike.
+                            target $Position $Box $Health $Team not #Dead on s.Shot.only as v {
+                                if not (v.Team.side == s.Shot.side) and (s.Shot.hits <= 0 or struck < s.Shot.hits) {
+                                    var vy = v.Position.y
+                                    if plane == "xz" { vy = v.Position.z }
+                                    if v.Position.x + v.Box.right > l and v.Position.x + v.Box.left < r and vy + v.Box.bottom > u and vy + v.Box.top < d {
+                                        // Whom it struck is kept as " id:when" entries; the newest entry for a victim counts.
+                                        let name = " \(v):"
+                                        var may = true
+                                        if contains(seen, name) {
+                                            if s.Shot.every <= 0.0 {
+                                                may = false
+                                            } else {
+                                                var last = 0.0
+                                                let parts = split(seen, name)
+                                                let tail = split(parts[len(parts) - 1], " ")
+                                                last = float(tail[0])
+                                                if clock - last < s.Shot.every { may = false }
+                                            }
+                                        }
+                                        if may {
+                                            struck += 1
+                                            seen = seen + name + "\(clock)"
+                                            changed = true
+                                            let amount = s.Shot.power * force
+                                            emit *vss.Wounds.Blows.@Strike { victim: v, attacker: s.Shot.owner, amount: amount }
+                                            emit *vss.Shot.Flight.@ShotStruck { shot: s, victim: v, amount: amount, tag: s.Shot.tag, owner: s.Shot.owner }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if changed {
+                        s.Shot.struck = struck
+                        s.Shot.seen = seen
+                    }
+
+                    // End: by victims (unless it stays), by distance, by time.
+                    var why = ""
+                    if s.Shot.hits > 0 and struck >= s.Shot.hits and not s.Shot.stay { why = "hits" }
+                    if why == "" and s.Shot.range > 0.0 and gone >= s.Shot.range { why = "range" }
+                    if why == "" and s.Shot.life > 0.0 and age >= s.Shot.life { why = "life" }
+                    if not (why == "") {
+                        emit *vss.Shot.Flight.@ShotEnded { shot: s, why: why, x: sx, y: sy, tag: s.Shot.tag, owner: s.Shot.owner, vx: s.Shot.vx, vy: s.Shot.vy }
+                        destroy s
+                    }
+                }
+            }
+        }
+    }
+}

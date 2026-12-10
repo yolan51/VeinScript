@@ -1,0 +1,86 @@
+// Levels with a price list on the grower ($LevelCost) instead of `first` and `growth`.
+//   veinc run vss/candidates/game/Levels/tests/priced.vein --ticks 40
+// Ada's prices are 10, 25, 60 (levels 1, 2, 3), written by this test when it hears @LevelledUp. She earns 100 at
+// once: 10 + 25 + 60 = 95 are spent over three frames (one level a frame, each waiting for its price), 5 are kept
+// at level 4. Bo carries a price for level 3 while standing on level 1: nothing is taken until it is corrected.
+// Cy has no $LevelCost: the copy's `first = 40`, `growth = 0` still rule him (80 xp: level 3).
+bundle Priced by vsstest {
+    need "vss.Levels"
+    need "Vein.Console"
+
+    mark #Ada
+    mark #Bo
+    mark #Cy
+
+    shard Grow from *vss.Levels.Growth.!Levels { tune first = 40  tune growth = 0  tune cap = 9 }
+
+    shard Seed {
+        run once {
+            let ada = spawn()
+            attach $Level to ada { level: 1 }
+            attach $LevelCost to ada { level: 1, xp: 10 }
+            mark ada #Ada
+            let bo = spawn()
+            attach $Level to bo { level: 1 }
+            attach $LevelCost to bo { level: 3, xp: 5 }
+            mark bo #Bo
+            let cy = spawn()
+            attach $Level to cy { level: 1 }
+            mark cy #Cy
+        }
+    }
+
+    shard Prices {
+        hear @LevelledUp as u {
+            target $LevelCost #Ada on u.who as c {
+                c.LevelCost.level = u.level
+                if u.level == 2 { c.LevelCost.xp = 25 }
+                if u.level == 3 { c.LevelCost.xp = 60 }
+                if u.level == 4 { c.LevelCost.xp = 1000 }
+            }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        var adaUps = 0
+        hear @LevelledUp as u {
+            target $Level #Ada on u.who as a { adaUps += 1 }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        each tick as t {
+            if t.frame == 2 {
+                target $Level #Ada as a { emit @Earned { who: a, xp: 100 } }
+                target $Level #Bo as b { emit @Earned { who: b, xp: 50 } }
+                target $Level #Cy as c { emit @Earned { who: c, xp: 80 } }
+            }
+            if t.frame == 4 {
+                target $Level #Ada as a { do yes(a.Level.level < 4, "a priced grower takes one level a frame: level \(a.Level.level) two frames after 100 xp") }
+            }
+            if t.frame == 14 {
+                target $Level $Experience #Ada as a {
+                    do yes(a.Level.level == 4 and a.Experience.points == 5, "prices 10, 25, 60: 100 xp take three levels, 5 kept (level \(a.Level.level), \(a.Experience.points) xp)")
+                }
+                do yes(adaUps == 3, "each said once (\(adaUps))")
+                target $Level $Experience #Bo as b {
+                    do yes(b.Level.level == 1 and b.Experience.points == 50, "a price for another level waits: level \(b.Level.level), \(b.Experience.points) xp held")
+                }
+                target $Level $Experience #Cy as c {
+                    do yes(c.Level.level == 3 and c.Experience.points == 0, "no $LevelCost: first = 40, growth = 0 rule (level \(c.Level.level))")
+                }
+                target $LevelCost #Bo as b { b.LevelCost.level = 1 }
+            }
+            if t.frame == 20 {
+                target $Level $Experience #Bo as b {
+                    do yes(b.Level.level == 2 and b.Experience.points == 45, "the price corrected, the level is taken: level \(b.Level.level), \(b.Experience.points) xp")
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

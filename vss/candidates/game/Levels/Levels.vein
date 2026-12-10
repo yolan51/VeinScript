@@ -11,12 +11,22 @@
 // toward its next level is DATA on it ($Experience, attached at its first @Earned), never a shard var. Levels are
 // taken in `settled`, when every @Earned of the frame has landed: level L costs `first + growth * (L - 1)` xp, up to
 // `cap`. Each level is said (@LevelledUp) and may add `life` to $Health.
+//
+// 2026-12-09 (for SyrupSurvivorsV2): a game whose levels cost what a table says, not a straight line, puts the price
+// on the grower: $LevelCost { level, xp } is what leaving `level` costs. The game (or a copied vss.Curve) writes the
+// next price when it hears @LevelledUp; until the price is for the level she stands on, no level is taken.
+//
+//   attach $LevelCost to hero { level: 1, xp: 10 }
+//   hear @LevelledUp as u { target $LevelCost on u.who as c { c.LevelCost.level = u.level  c.LevelCost.xp = … } }
 
 bundle Levels by vss {
 
     publicator Growth {
         shared("XP its holder has earned toward its next $Level; spent as levels are taken. Many @Earned add.")
         shape $Experience { points: int folds sum = 0 }
+
+        shared("Its own price list: leaving `level` costs `xp`. Carried, it replaces first and growth; a price for another level waits.")
+        shape $LevelCost { level: int = 1, xp: int = 0 }
 
         shared("Someone carrying $Level reached `level`: one event per level, lowest first.")
         event @LevelledUp { who: Entity, level: int }
@@ -53,13 +63,32 @@ bundle Levels by vss {
                     var left = g.Experience.points
                     var spent = 0
                     var gained = 0
-                    while lv < cap and left >= first + growth * (lv - 1) {
-                        let cost = first + growth * (lv - 1)
-                        left -= cost
-                        spent += cost
-                        lv += 1
-                        gained += 1
-                        emit @LevelledUp { who: g, level: lv }
+                    var priced = false
+                    var price = 0
+                    var priceOf = 0
+                    target $LevelCost on g as c {
+                        priced = true
+                        price = c.LevelCost.xp
+                        priceOf = c.LevelCost.level
+                    }
+                    if priced {
+                        // Its own price, for the level it stands on: one level, then the next price is awaited.
+                        if lv < cap and priceOf == lv and price > 0 and left >= price {
+                            left -= price
+                            spent += price
+                            lv += 1
+                            gained += 1
+                            emit @LevelledUp { who: g, level: lv }
+                        }
+                    } else {
+                        while lv < cap and left >= first + growth * (lv - 1) {
+                            let cost = first + growth * (lv - 1)
+                            left -= cost
+                            spent += cost
+                            lv += 1
+                            gained += 1
+                            emit @LevelledUp { who: g, level: lv }
+                        }
                     }
                     if gained > 0 {
                         g.Level.level = lv

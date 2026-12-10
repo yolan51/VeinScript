@@ -1,0 +1,105 @@
+// vss/candidates/game/Magnet/Magnet.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Pull from *vss.Magnet.Pull.!Magnet { tune plane = "xy" }
+//   attach $Collector to hero { reach: 550.0, take: 90.0, fy: 60.0 }       // measured at her middle
+//   attach $Pickup to coin { kind: "gold", amount: 42.0 }
+//   hear *vss.Magnet.Pull.@Gathered as c { … c.kind … c.amount … }
+//
+// vss.Loot is a bag: what a dead body carried lies where it fell, and a body that TOUCHES it carries it. A
+// survivors game, a twin-stick shooter or an idle game has no bag: what falls (a coin, a gem, a heart, an xp orb)
+// is a number waiting on the ground; near enough, it flies to the player faster and faster, and is added on arrival.
+//
+// The ideas: a pickup is data on an identity with a place ($Pickup: what kind, how much). A collector is a body
+// with a reach and a take distance, measured from a point of it ($Collector). A loose pickup inside the nearest
+// living collector's reach is #Drawn to it and stays so, wherever the collector goes; drawn, it flies at it, from
+// rest, gaining `gain` a second up to `top`; within `take` it is collected: said (@Gathered) and destroyed. What a
+// kind is worth is the game's: it hears @Gathered.
+
+bundle Magnet by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27). The copier needs the registry ($Position, #Dead).
+
+    publicator Pull {
+        shared("A thing waiting to be collected: `amount` of `kind`. The shard's own: its collector, its speed.")
+        shape $Pickup { kind: string = "", amount: float = 1.0, to: Entity = 0, speed: float = 0.0 }
+
+        shared("Collects: a $Pickup within `reach` of its point flies to it and is taken within `take`. `fx fy`: the point, from its $Position.")
+        shape $Collector { reach: float = 5.0, take: float = 1.0, fx: float = 0.0, fy: float = 0.0 }
+
+        shared("A pickup on its way to a collector: it does not stop.")
+        mark #Drawn
+
+        shared("`who` collected `what` (gone at the next commit): `amount` of `kind`, at `x y` on the copy's plane.")
+        event @Gathered { who: Entity, what: Entity, kind: string, amount: float, x: float, y: float }
+
+        shared("Copy it: loose $Pickups inside a living $Collector's reach fly to it and are collected within its take.")
+        shard Magnet {
+            tune("The plane distances are measured on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Speed a drawn pickup gains each second, from rest (world units a second, a second).")
+            var gain: float = 20.0
+            tune("The fastest a drawn pickup flies (world units a second).")
+            var top: float = 10.0
+            tune("Multiplies every collector's reach.")
+            var range: float = 1.0
+
+            each tick as t {
+                // Loose ones: drawn by the nearest living collector whose reach they are in.
+                target $Position $Pickup not #Drawn as p {
+                    var py = p.Position.y
+                    if plane == "xz" { py = p.Position.z }
+                    var found = false
+                    var best = 0.0
+                    var who: Entity = 0
+                    target $Position $Collector not #Dead as c {
+                        var cy = c.Position.y
+                        if plane == "xz" { cy = c.Position.z }
+                        let ex = c.Position.x + c.Collector.fx - p.Position.x
+                        let ey = cy + c.Collector.fy - py
+                        let d = ex * ex + ey * ey
+                        let reach = c.Collector.reach * range
+                        if d < reach * reach and (not found or d < best) {
+                            found = true
+                            best = d
+                            who = c
+                        }
+                    }
+                    if found {
+                        p.Pickup.to = who
+                        mark p #Drawn
+                    }
+                }
+                // Drawn ones: fly at their collector's point, faster each frame; arrive, or wait if it is gone.
+                target $Position $Pickup #Drawn as p {
+                    var py = p.Position.y
+                    if plane == "xz" { py = p.Position.z }
+                    var alive = false
+                    target $Position $Collector not #Dead on p.Pickup.to as c {
+                        alive = true
+                        var cy = c.Position.y
+                        if plane == "xz" { cy = c.Position.z }
+                        let ex = c.Position.x + c.Collector.fx - p.Position.x
+                        let ey = cy + c.Collector.fy - py
+                        let far = *Vein.Math.Roots.sqrt(ex * ex + ey * ey)
+                        var speed = p.Pickup.speed + gain * t.delta
+                        if speed > top { speed = top }
+                        let step = speed * t.delta
+                        if far - step < c.Collector.take {
+                            emit *vss.Magnet.Pull.@Gathered { who: c, what: p, kind: p.Pickup.kind, amount: p.Pickup.amount, x: p.Position.x, y: py }
+                            destroy p
+                        } else {
+                            p.Pickup.speed = speed
+                            p.Position.x = p.Position.x + ex / far * step
+                            if plane == "xz" { p.Position.z = py + ey / far * step } else { p.Position.y = py + ey / far * step }
+                        }
+                    }
+                    // Its collector died or is gone: it lies loose again, at rest.
+                    if not alive {
+                        p.Pickup.speed = 0.0
+                        p.Pickup.to = 0
+                        unmark p #Drawn
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,117 @@
+// vss/candidates/game/Spawner/Spawner.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Spawn from *vss.Spawner.Broods.!Spawner
+//   attach $Brood to run { cap: 100 }
+//   attach $Nest to gate { every: 5.0, dy: 600.0 }                            // one each 5 s, 600 below the gate
+//   attach $Ambush to run { rate: 2.0, around: hero, radius: 2450.0, wide: 2045.0, high: 1205.0 }
+//   hear *vss.Spawner.Broods.@Hatch as h { … make a monster at h.x h.y …  mark it #Hatched }
+//
+// Every game with waves writes the same three rules by hand: a place that sends one out every so often, more that
+// turn up out of sight around the player, and a ceiling on how many are alive. (VeinGodot's shooter has all three in
+// its own shard, with its own counters.)
+//
+// The ideas: this shard says WHEN and WHERE, never WHAT. It says @Hatch; the game hears it, makes whatever it
+// likes there and marks it #Hatched, which is how the ceiling ($Brood.cap) counts the living. A $Nest is data on
+// the thing that sends (a gate, a cave): destroy the thing and its share stops by itself. An $Ambush is a rate, kept
+// in a bank that holds a few at most, so a pause in room under the ceiling is caught up, but not a whole minute of
+// it; each one is put at `radius` from the body it is `around`, at a random angle, outside the box that body's
+// player sees (`wide` x `high` half-sizes), inside the area given.
+
+bundle Spawner by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every outside name is written in full.
+
+    publicator Broods {
+        shared("The ceiling: nothing hatches while `cap` or more #Hatched (with a $Position) are alive. `alive` is kept by a copied Spawner.")
+        shape $Brood { cap: int = 100, alive: int = 0 }
+
+        shared("Sends one out every `every` seconds, `dx dy` from its $Position on the copy's plane. `left`: seconds to the next.")
+        shape $Nest { every: float = 5.0, dx: float = 0.0, dy: float = 0.0, left: float = -1.0 }
+
+        shared("`rate` a second turn up `radius` from `around`, out of its sight (a box `wide` x `high` each side of it), inside the area.")
+        shape $Ambush {
+            rate: float = 0.0
+            around: Entity = 0
+            radius: float = 10.0
+            wide: float = 8.0
+            high: float = 5.0
+            left: float = -1000000.0
+            top: float = -1000000.0
+            right: float = 1000000.0
+            bottom: float = 1000000.0
+            most: float = 5.0
+            tries: int = 8
+            // The shard's own: what is owed.
+            bank: float = 0.0
+        }
+
+        shared("Worn by what was made for a @Hatch: how the ceiling counts the living.")
+        mark #Hatched
+
+        shared("Make something here. `nest` is the $Nest that sent it, or 0 for an ambush. The maker marks it #Hatched.")
+        event @Hatch { nest: Entity, x: float, y: float }
+
+        shared("Copy it: each $Nest and $Ambush says @Hatch on its clock, while fewer than a $Brood's cap are #Hatched and alive.")
+        shard Spawner {
+            tune("The plane places are on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Multiplies every clock: 2.0 hatches twice as often, 0.0 stops all hatching.")
+            var pace: float = 1.0
+
+            each tick as t {
+                // How many are alive, and how much room is left under the lowest ceiling.
+                var alive = 0
+                target $Position #Hatched not #Dead as h { alive += 1 }
+                var room = 1000000
+                target $Brood as b {
+                    if not (b.Brood.alive == alive) { b.Brood.alive = alive }
+                    if b.Brood.cap - alive < room { room = b.Brood.cap - alive }
+                }
+                let dt = t.delta * pace
+
+                target $Position $Nest not #Dead as n {
+                    var left = n.Nest.left
+                    if left < 0.0 { left = n.Nest.every }
+                    left = left - dt
+                    if left <= 0.0 {
+                        // Its clock starts again whether or not there was room: a wave with no room is skipped.
+                        left = n.Nest.every
+                        if room > 0 {
+                            room = room - 1
+                            var y = n.Position.y
+                            if plane == "xz" { y = n.Position.z }
+                            emit *vss.Spawner.Broods.@Hatch { nest: n, x: n.Position.x + n.Nest.dx, y: y + n.Nest.dy }
+                        }
+                    }
+                    n.Nest.left = left
+                }
+
+                target $Ambush as a {
+                    var bank = a.Ambush.bank + a.Ambush.rate * dt
+                    if bank > a.Ambush.most { bank = a.Ambush.most }
+                    target $Position on a.Ambush.around as c {
+                        var cy = c.Position.y
+                        if plane == "xz" { cy = c.Position.z }
+                        while bank >= 1.0 and room > 0 {
+                            // One owed is spent whether or not a place is found.
+                            bank = bank - 1.0
+                            var placed = false
+                            var tried = 0
+                            while not placed and tried < a.Ambush.tries {
+                                tried += 1
+                                let turn = random() * 6.283185307179586
+                                let x = *Vein.Math.Scalars.clamp(c.Position.x + *Vein.Math.Angles.cos(turn) * a.Ambush.radius, a.Ambush.left, a.Ambush.right)
+                                let y = *Vein.Math.Scalars.clamp(cy + *Vein.Math.Angles.sin(turn) * a.Ambush.radius, a.Ambush.top, a.Ambush.bottom)
+                                if *Vein.Math.Scalars.abs(x - c.Position.x) > a.Ambush.wide or *Vein.Math.Scalars.abs(y - cy) > a.Ambush.high {
+                                    placed = true
+                                    room = room - 1
+                                    emit *vss.Spawner.Broods.@Hatch { nest: 0, x: x, y: y }
+                                }
+                            }
+                        }
+                    }
+                    a.Ambush.bank = bank
+                }
+            }
+        }
+    }
+}

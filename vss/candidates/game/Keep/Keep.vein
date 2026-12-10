@@ -1,0 +1,178 @@
+// vss/candidates/game/Keep/Keep.vein — CANDIDATE (VSS shard factory, 2026-12-09).
+//
+//   shard Progress from *vss.Keep.Store.!Keep { tune file = "saves/progress.txt"  tune wait = 3.0 }
+//   emit @Keep { key: "Wallet.Gold", value: "" + gold }         (as often as it changes)
+//   hear @Kept as k { if k.key == "Wallet.Gold" { gold = int(k.value) } }      (once, when the file is read)
+//
+// A game remembers its account between runs: a wallet, ranks bought, the last choices. core.Save (VeinScriptBundle)
+// does it one value at a time, and writes the whole file on every @Save: a coin picked up is a file written, and a
+// screen that saves forty ranks writes forty files in a frame. The game this was written for (a survivors game: gold
+// counted on every coin) saved "a few seconds from now, once, whatever changed meanwhile".
+//
+// The ideas: remembering is cheap and said as often as the value changes (@Keep); WRITING is the shard's business,
+// done once `wait` seconds after the first change not yet written, with everything that changed meanwhile. A value
+// kept equal to what is held changes nothing and writes nothing. A program about to end or to leave a screen says
+// @KeepNow. The file is read once at the start: one @Kept per key, then @KeptAll; what was kept before the read
+// finished wins over the file. Values are text (`int()`, `float()`); a newline in one is stored as a space. The file
+// is `key=value` lines, the same as core.Save's, so a slot written by one is read by the other.
+
+bundle Keep by vss {
+
+    publicator Store {
+        shared("Remember `value` under `key`. Written to the file `wait` seconds after the first unwritten change.")
+        event @Keep { key: string, value: string }
+
+        shared("One remembered value, read from the file at the start (or after @KeepRead).")
+        event @Kept { key: string, value: string }
+
+        shared("The file has been read: every @Kept was said. `found` is false when nothing was ever kept; `keys` how many.")
+        event @KeptAll { found: bool, keys: int = 0 }
+
+        shared("Write now what is not yet written: before the program ends or a screen is left.")
+        event @KeepNow { }
+
+        shared("Read the file again and say every @Kept: a screen opened anew.")
+        event @KeepRead { }
+
+        shared("The file was written with `keys` values.")
+        event @KeepWritten { keys: int = 0 }
+
+        shared("Forget every value, and write the empty file at once.")
+        event @Forget { }
+
+        shared("`text` with `key` set to `value`: every other line kept in order, this one last.")
+        fn placed(text: string, key: string, value: string) return string {
+            var out = ""
+            target lines(text) as line {
+                if len(line) > 0 and not (startsWith(line, key + "=")) { out += line + "\n" }
+            }
+            return out + key + "=" + replace(value, "\n", " ") + "\n"
+        }
+
+        shared("Whether `text` holds exactly `value` under `key`.")
+        fn holds(text: string, key: string, value: string) return bool {
+            let want = key + "=" + replace(value, "\n", " ")
+            var found = false
+            target lines(text) as line {
+                if line == want { found = true }
+            }
+            return found
+        }
+
+        shared("Every `key=value` line of `more` put into `text`.")
+        fn joined(text: string, more: string) return string {
+            var out = text
+            target lines(more) as line {
+                let at = indexOf(line, "=")
+                if at > 0 { out = *vss.Keep.Store.placed(out, substring(line, 0, at), substring(line, at + 1, len(line) - at - 1)) }
+            }
+            return out
+        }
+
+        shared("How many `key=value` lines `text` holds.")
+        fn lineCount(text: string) return int {
+            var n = 0
+            target lines(text) as line {
+                if indexOf(line, "=") > 0 { n += 1 }
+            }
+            return n
+        }
+
+        shared("Copy it: reads `file` at the start (@Kept…, @KeptAll), holds every @Keep, writes once per burst of changes.")
+        shard Keep {
+            tune("The file, under the host's files root (the program's folder; an engine's per-user folder).")
+            var file: string = "saves/keep.txt"
+            tune("Seconds between the first change not yet written and the write. 0 writes in the same frame.")
+            var wait: float = 3.0
+            tune("Whether the file is read at the start. false: only on @KeepRead.")
+            var atStart: bool = true
+
+            var text: string = ""
+            var early: string = ""
+            var ready: bool = false
+            var dirty: bool = false
+            var left: float = 0.0
+            // Counts @Forget: a read asked before one answers with what was forgotten, and is not heard.
+            var turn: int = 0
+
+            run once {
+                if atStart { emit *Vein.Files.Io.@ReadFile { path: file, tag: "vss.Keep/" + file + "#" + turn } } else { ready = true }
+            }
+
+            hear @Keep as k {
+                if ready {
+                    if not (*vss.Keep.Store.holds(text, k.key, k.value)) {
+                        text = *vss.Keep.Store.placed(text, k.key, k.value)
+                        if not dirty {
+                            dirty = true
+                            left = wait
+                        }
+                    }
+                } else {
+                    early = *vss.Keep.Store.placed(early, k.key, k.value)
+                }
+            }
+
+            hear @KeepNow as n { left = 0.0 }
+
+            hear @KeepRead as r {
+                emit *Vein.Files.Io.@ReadFile { path: file, tag: "vss.Keep/" + file + "#" + turn }
+            }
+
+            hear @Forget as g {
+                turn += 1
+                text = ""
+                early = ""
+                ready = true
+                dirty = false
+                emit *Vein.Files.Io.@WriteFile { path: file, text: "", append: false, tag: "vss.Keep/" + file + "#" + turn }
+                emit @KeepWritten { keys: 0 }
+            }
+
+            hear *Vein.Files.Io.@FileLoaded as f {
+                if f.tag == "vss.Keep/" + file + "#" + turn {
+                    // What is held and not yet written, and what was kept before the first read, win over the file.
+                    var mine = early
+                    if dirty { mine = *vss.Keep.Store.joined(text, early) }
+                    target lines(f.text) as line {
+                        let at = indexOf(line, "=")
+                        if at > 0 { emit @Kept { key: substring(line, 0, at), value: substring(line, at + 1, len(line) - at - 1) } }
+                    }
+                    emit @KeptAll { found: true, keys: *vss.Keep.Store.lineCount(f.text) }
+                    text = *vss.Keep.Store.joined(f.text, mine)
+                    if len(mine) > 0 and not dirty {
+                        dirty = true
+                        left = wait
+                    }
+                    early = ""
+                    ready = true
+                }
+            }
+
+            hear *Vein.Files.Io.@FileMissing as m {
+                if m.tag == "vss.Keep/" + file + "#" + turn and not ready {
+                    emit @KeptAll { found: false, keys: 0 }
+                    text = early
+                    if len(early) > 0 {
+                        dirty = true
+                        left = wait
+                    }
+                    early = ""
+                    ready = true
+                }
+            }
+
+            each tick as t {
+                if dirty and ready {
+                    if left <= 0.0 {
+                        dirty = false
+                        emit *Vein.Files.Io.@WriteFile { path: file, text: text, append: false, tag: "vss.Keep/" + file + "#" + turn }
+                        emit @KeepWritten { keys: *vss.Keep.Store.lineCount(text) }
+                    } else {
+                        left -= t.delta
+                    }
+                }
+            }
+        }
+    }
+}

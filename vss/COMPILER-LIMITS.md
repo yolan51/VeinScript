@@ -155,6 +155,152 @@ Found writing vss/compositions/linked_site (a POST to /greet with `who`, as samp
 warning is wrong for `@Request` (whose reads of undeclared fields `check` already accepts), or the delivery is.
 Workaround used: the composition posts `body: "who=Ann"` and reads `r.body`, so `check` prints `ok`.
 
+## L6. A shape's own mark is not in the C# backend's output unless the program names it (2026-12-09T0844Z)
+
+`stdlib/Audio.vein` declares `shape $Track { source, volume, looping, at, #Audible }`: attaching `$Track` marks the
+identity `#Audible`. A program that attaches `$Track` and never writes `#Audible` itself checks `ok` and runs
+interpreted; the C# the backend emits for it does not build.
+
+```vein
+bundle TrackOnly by repro {
+    need "Vein.Audio"
+    need "Vein.Console"
+    shard Play {
+        run once {
+            let m = spawn()
+            attach $Track to m { source: "music.wav", looping: true }
+        }
+        each tick as t {
+            if t.frame == 2 {
+                var heard = 0
+                target $Track as a { heard += 1 }
+                do print("ok   tracks: \(heard)")
+                do quit(0)
+            }
+        }
+    }
+}
+```
+
+`veinc emit` then `dotnet build`: `TrackOnly.g.cs(149,33): error CS0246: The type or namespace name 'Marks' could not
+be found`. In a program with marks of its own (SyrupSurvivorsV2, in Godot): `error CS0426: The type name 'Audible'
+does not exist in the type 'Marks'`, and VeinGodot falls back to the interpreter with one line in its start message
+(`(interpreter) (not compiled: …)`), so a whole game silently loses compiled mode.
+
+With `target $Track #Audible as a` in the same program (the mark named once anywhere), it builds and prints the same
+line compiled as interpreted. Workaround used in the game (`game/shards/Sound.vein`): `mark m #Music #Audible` right
+after the attach, which changes nothing at run time.
+
+## L7. A `spawn` makes every cached query stale: a loop that spawns and then queries scans the world each time (2026-12-09T0844Z)
+
+Not a wrong result: a cost, in the compiled runtime (`src/Vein.Runtime.SECS/VeinWorld.cs`). `World.Query<…>()` keeps
+its ids per `_structuralVersion`; `Spawn()` raises that version at once (line 86), although the new identity carries
+nothing yet and no query can match it before its attaches land at the commit. The next use of EVERY query, in the
+same tick, is then a scan of all live identities (`Cached<T>`: `foreach (int id in _alive)`).
+
+Measured in SyrupSurvivorsV2 (`bash tools/stress.sh 0` there, Release, 300 frames, 403 monsters, 1568 identities,
+about 34 attacks spawned a frame), with `VEIN_PROFILE=1`:
+
+```vein
+target $Position $Windup $Monster #Rooted as m {          // 403 monsters
+    …
+    target $Position #Hero as h { … aim … }               // a query: scanned again after each spawn below
+    target $Kind as k { if k.Kind.key == m.Monster.kind {  // a query: the same
+        do bullet(m, …)                                    // an SF that does `let b = spawn()`
+    } }
+}
+```
+
+`syrup.Survivors.Attacks tick`: 8.38 ms a call. With the hero and the kind read before the loop (nothing queried
+after a spawn): 1.42 ms. Every other shard of the frame also rebuilds each of its queries once after the first
+spawn or commit of the frame, which is the floor a game with many identities pays per query per frame
+(`Walls settled`, five solids against every `$Position`: 1.6 ms).
+
+If `Spawn()` did not raise the version (the attaches that make the identity visible to a query already do, at
+their commit), the loop above would cost what the rewritten one does. Not changed from here; the game reads before
+its loops (`game/shards/Attacks.vein`).
+
+## L8. An event field named like a C# keyword does not build compiled (2026-12-09T0844Z)
+
+`veinc check` says `ok` and the interpreter runs it. The C# backend escapes the field as `@lock` where it is a
+member, but also builds a local from it by prefixing: `out var __@lock`, which is not a name.
+
+```vein
+// kw.vein  —  `veinc check` prints: ok;  `veinc run` prints: ok   shut
+bundle Kw by you {
+    need "Vein.Console"
+    event @Door { lock: string }
+    shard S {
+        run once { emit @Door { lock: "shut" } }
+        hear @Door as d {
+            do print("ok   " + d.lock)
+            do quit(0)
+        }
+    }
+}
+```
+
+`veinc emit kw.vein` then `dotnet build`:
+
+```
+Kw.g.cs(200,60): error CS1003: Syntax error, ',' expected
+    e.@lock = fields.TryGetValue("lock", out var __@lock) ? __S(__@lock) : "";
+```
+
+Met in SyrupSurvivorsV2's menus (`@SkillRow { lock: string }`, the picture of a padlock): in Godot the program fell
+back to the interpreter with one line in the log and no error on screen. Worked around by naming the field
+`padlock`. Not fixed here. Either the local could be `__lock` (the keyword without its `@`), or `check` could refuse
+a field name the backend cannot carry. The same is likely for every C# keyword VeinScript does not reserve itself
+(`lock`, `class`, `event`, `object`, `string`, `int`, `base` are worth a test each).
+
+## L9. A copied template that reads a shape no linked bundle declares does not build compiled (2026-12-09T0844Z)
+
+`veinc check` says `ok` and the interpreter runs the loop over nothing. The C# backend writes the shape's type
+name without a declaration, so the build fails. Here the template's own bundle does not declare `$Stock` either:
+nothing anywhere says the program is incomplete.
+
+```vein
+// b/Other/Other.vein — declares the shape; the app does not link it
+bundle Other by you {
+    publicator P {
+        shared("A stock.")
+        shape $Stock { have: float = 0.0 }
+    }
+}
+// b/Lib/Lib.vein
+bundle Lib by you {
+    publicator P {
+        shared("Copy it: prints what a stock holds, if any.")
+        shard T {
+            each tick {
+                var n = 0
+                target $Stock as s { n += 1 }
+                do *Vein.Console.Io.print("ok   stocks " + n)
+                do *Vein.Console.Io.quit(0)
+            }
+        }
+    }
+}
+// app.vein (.veinproj Bundles: [ "b" ]) — `veinc check`: ok;  `veinc run`: ok   stocks 0
+bundle App by you {
+    need "Vein.Console"
+    need "you.Lib"
+    shard Mine from *you.Lib.P.!T
+}
+```
+
+`veinc emit app.vein` then `dotnet build`:
+
+```
+App.g.cs(52,50): error CS0246: The type or namespace name 'Stock' could not be found
+```
+
+Met in `vss/compositions/fanned_bolts`: `vss.AutoCast` reads its caster's `$Reserve` (an ability with a cost), and a
+composition with free abilities has no reason to link `vss.Reserve`. Interpreted it passed; compiled it did not
+build. Worked around by `need "vss.Reserve"` in the composition, with a line saying why. Not fixed here. Either
+`check` could refuse a `target` of a shape no linked bundle declares (as VS0414 does for a shape no bundle at all
+declares, in a program's own code), or the backend could emit an empty query for it, as the interpreter behaves.
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must

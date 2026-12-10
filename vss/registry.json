@@ -390,7 +390,7 @@
       "handRolledIn": [
         "samples/MyVeinTest/MyVeinTest.vein (drinkPotion: a `potions` shard var, `heroHp = heroHp + 12` with no ceiling, its own \"Your bag is empty!\")"
       ],
-      "differsFrom": "Nothing in stdlib/, vein-registry/, samples/ or vss/ hears @Used or reads $Item.qty/#Carried (grep: zero). game.Collect picks things UP (@Collided → @Collected); Till sells @Produced goods for coins. Remedy uses a held stack ON its owner: restores up to max, spends one, refuses with no cost.",
+      "differsFrom": "Nothing in stdlib/, vein-registry/, samples/ or vss/ hears @Used or reads $Item.qty/#Carried (grep: zero). game.Collect picks things UP (@Collided → @Gathered); Till sells @Produced goods for coins. Remedy uses a held stack ON its owner: restores up to max, spends one, refuses with no cost.",
       "reason": "The registry declares the whole 'use a carried thing' contract ($Item, #Carried, $Owner, @Used, @Refused) with no shard carrying it out; MyVeinTest hand-rolls the potion as shard vars and overheals."
     },
     {
@@ -765,7 +765,8 @@
       ],
       "declares": [
         "$Experience { points: int folds sum = 0 }",
-        "@LevelledUp { who: Entity, level: int }"
+        "@LevelledUp { who: Entity, level: int }",
+        "$LevelCost { level: int = 1, xp: int = 0 } (shared, added 2026-12-09T0844Z: a grower's own price list; replaces first and growth, one level a frame)"
       ],
       "settings": [
         "first: int = 100 — xp the first level-up costs",
@@ -778,14 +779,15 @@
       ],
       "tests": [
         "vss/candidates/game/Levels/tests/grows.vein",
-        "vss/candidates/game/Levels/tests/curve_cap.vein"
+        "vss/candidates/game/Levels/tests/curve_cap.vein",
+        "vss/candidates/game/Levels/tests/priced.vein"
       ],
       "handRolledIn": [
         "vss/compositions/quested_slime (its Checks shard adds the hero's @Earned into a `var xp` of its own; the registry $Level never moves)",
         "vein-registry/Registry.vein (a contract nobody keeps: @Earned 'A levelling bundle turns it into levels', @Died 'levels pay for it', $Level 'Quests, recipes and gear gate on it')"
       ],
       "differsFrom": "vss.Quest SAYS @Earned (once per quest done) and never reads $Level; Levels HEARS @Earned from any sayer and spends it into $Level. vss.Bounty and vss.Till fill a $Purse in coins; Levels holds xp ($Experience) and spends it on a curve, never as money. Registry $Score adds points and is never spent.",
-      "reason": "The registry's @Earned had a sayer (Quest) and no hearer; $Level had readers promised and no writer. One copy turns any bundle's xp into levels, said as @LevelledUp, and lets each level feed $Health, so quests and fights compose into growth."
+      "reason": "The registry's @Earned had a sayer (Quest) and no hearer; $Level had readers promised and no writer. One copy turns any bundle's xp into levels, said as @LevelledUp, and lets each level feed $Health, so quests and fights compose into growth. 2026-12-09T0844Z, for SyrupSurvivorsV2 (its run levels cost a table: 10 at level 1, 250 at 20, 25000 at 100): $LevelCost puts the price on the grower; the game or a copied vss.Curve writes the next one on @LevelledUp. Test priced.vein: 6 ok, the same lines compiled; grows and curve_cap unchanged."
     },
     {
       "bundle": "vss.Menu",
@@ -1405,6 +1407,547 @@
       ],
       "differsFrom": "`veinc run < file` also types lines, but all at once on stdin, with no frames between them, no end event, and nothing a check-all run (stdin /dev/null) or a vein.settings can carry. vss.Menu READS typed lines; Typist SAYS them. No stdlib or candidate shard emits @Input.",
       "reason": "Six compositions and two candidates' tests hand-roll a keyboard as a column of frame-numbered emits; the script becomes one setting, and its end the @Typed event, so a demo or a replayed session is a copy plus a vein.settings line."
+    },
+    {
+      "bundle": "vss.Curve",
+      "shard": "*vss.Curve.Anchors.!Curves",
+      "path": "vss/candidates/game/Curve/Curve.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "nothing from the registry: a curve and its reading are data on any identity"
+      ],
+      "declares": [
+        "$Curve { points: string, knee: float } (shared: anchors as text `x:y x:y …`, x rising)",
+        "$Reading { at, value, curve: Entity = 0, last, read } (shared: asks its own $Curve, or another identity's, the value at `at`)",
+        "@Read { who, at, value } (shared: a reading got its value, the first time or because `at` changed)",
+        "fn valueAt(points, knee, x) (shared: the same rule as a function)",
+        "fn ln(v), fn exp(v), fn raise(of, e) (shared: Vein.Math has no logarithm or power)"
+      ],
+      "settings": [],
+      "compositions": [
+        "vss/compositions/paced_hero"
+      ],
+      "tests": [
+        "vss/candidates/game/Curve/tests/anchors.vein"
+      ],
+      "handRolledIn": [
+        "vss/candidates/game/Levels/Levels.vein (the cost of a level is the formula `first + growth * (L - 1)` in the shard)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): `curve_linear_then_exp` reads 24 tables of anchors: 17 difficulty modifiers, run xp, rank and mastery prices"
+      ],
+      "differsFrom": "vss.Levels spends xp on a straight line written in its shard; Curve holds any number of anchors as data and answers the value between them, straight up to a knee and multiplying after it. Vein.Math's lerp is one straight span between two numbers given in code.",
+      "reason": "First faculty written for SyrupSurvivorsV2 (the owner's 1:1 port, faculties first). Every balance number of that game that grows with a level is a table of anchors; one copy reads them all. Test: 15 ok, the numbers taken from the game's own tables. paced_hero: 5 ok with vss.Levels. Both print the same lines compiled (emit + Vein.Runtime.SECS) as interpreted."
+    },
+    {
+      "bundle": "vss.Walk",
+      "shard": "*vss.Walk.Feet.!Walk",
+      "path": "vss/candidates/game/Walk/Walk.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position (registry; written directly, on the copy's plane)",
+        "#Dead (registry; the dead neither walk nor roll)",
+        "Vein.Math.Roots sqrt (named in full, L1)"
+      ],
+      "declares": [
+        "$Paces { walk, run, roll, rollFor, rest } (shared: a body's own paces; plus the shard's own left, wait, dx, dy)",
+        "$Steer { x, y, run } (shared: where its driver wants it to go now; any length is full pace)",
+        "#Walking, #Running, #Rolling (shared marks: what it is doing this frame)",
+        "@RollAsked { who } (shared: the request), @Rolled { who, x, y }, @RollEnded { who }"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — the plane bodies walk on: \"xy\" or \"xz\"",
+        "pace: float = 1.0 — multiplies every pace",
+        "idleX: float = 1.0, idleY: float = 0.0 — the way a roll asked while standing goes; 0 0 refuses it"
+      ],
+      "compositions": [
+        "vss/compositions/outrun_wolf"
+      ],
+      "tests": [
+        "vss/candidates/game/Walk/tests/walk.vein",
+        "vss/candidates/game/Walk/tests/floor.vein"
+      ],
+      "handRolledIn": [
+        "VeinGodot/shooter/rules.vein and VeinFarm (outside this repo: each reads the move actions and adds to $Position in its own shard)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): player_move_and_collide and player_roll_input"
+      ],
+      "differsFrom": "vss.Seek walks a body to a PLACE ($Motion) and stops there; Walk moves it in a DIRECTION for as long as its driver holds it, and has a roll. vss.Avatar's Orders turns a peer's `go X Y` line into a $Motion for Seek. game.Movement (VeinScriptBundle, outside this repo) is a 3D walker with a jump, read from input actions; Walk reads no input: its driver writes $Steer.",
+      "reason": "Second faculty for SyrupSurvivorsV2. 8-way movement with a run and a dodge roll is in every action game and in no candidate. Tests: 21 + 6 ok; outrun_wolf: 5 ok with vss.Pursue and vss.Seek. All three print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Blocked",
+      "shard": "*vss.Blocked.Walls.!Blocking, *vss.Blocked.Walls.!Fence",
+      "path": "vss/candidates/game/Blocked/Blocked.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position (registry; written in settled, on the copy's plane)",
+        "#Solid (registry: 'Blocks movement'; its first candidate reader)",
+        "#Dead (registry; the dead are left where they fell)",
+        "Vein.Math.Scalars abs (named in full, L1)"
+      ],
+      "declares": [
+        "$Box { left, top, right, bottom } (shared: the solid part, as four offsets from $Position)",
+        "$Fence { left, top, right, bottom } (shared: an area as data)",
+        "#Fenced (shared mark: kept inside every $Fence)",
+        "#Ghost (shared mark, added later in the run: has a $Box that no solid moves — a bullet, a swing)"
+      ],
+      "settings": [
+        "Blocking.plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "Blocking.give: float = 0.0 — boxes this much inside each other are left alone",
+        "Fence.plane: string = \"xy\"",
+        "Fence.margin: float = 0.0 — how far inside the fence's edges a box is kept"
+      ],
+      "compositions": [
+        "vss/compositions/walled_walk"
+      ],
+      "tests": [
+        "vss/candidates/game/Blocked/tests/walls.vein"
+      ],
+      "handRolledIn": [
+        "game.Solid (VeinScriptBundle, outside this repo): the same push-out for $Collider boxes centred on the place, with game.Movement's floor rule",
+        "vss.Avatar's Orders (its width and height tunes clamp an order's x and y: a map edge written into an order shard)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): move_and_collide against Building and keep_in_room"
+      ],
+      "differsFrom": "vss.Contact SAYS two $Collider boxes touch and moves nothing. game.Solid moves $Collider boxes out of #Solid ones, but a $Collider is half-extents centred on the place, it needs game.Movement, and it has no map edge. Blocked's $Box is four offsets, so the solid part can hang below a picture's centre and be swapped as a thing changes; and a $Fence keeps what is #Fenced inside an area.",
+      "reason": "Third faculty for SyrupSurvivorsV2: its hero is solid only below her sprite's centre, its gates only at their stones (and less as they crumble), and the map has an edge. Tests: 9 ok; walled_walk: 6 ok with vss.Walk, which knows no wall. Both print the same lines compiled as interpreted. Later in the same run: #Ghost. Found in the game: vss.Shot measures by $Box too, so every bullet was a body to !Blocking and was slid around gates and the trunk instead of meeting them. Test walls.vein: 10 ok."
+    },
+    {
+      "bundle": "vss.Chase",
+      "shard": "*vss.Chase.Hunt.!Chase",
+      "path": "vss/candidates/game/Chase/Chase.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position (registry; written on the copy's plane only)",
+        "#Dead (registry; a dead chaser stands, a dead quarry is not chased)",
+        "Vein.Math.Roots sqrt (named in full, L1)"
+      ],
+      "declares": [
+        "$Chaser { speed, keep, reach, pace } (shared: a chaser's own numbers; plus the shard's own dx, dy, gap)",
+        "#Quarry (shared mark: what chasers go for)",
+        "#Rooted (shared mark: stands where it is; worn by whoever roots it)",
+        "#Holding, #InReach (shared marks: what it is doing this frame)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "pace: float = 1.0 — multiplies every chaser's speed"
+      ],
+      "compositions": [
+        "vss/compositions/hunted_walker"
+      ],
+      "tests": [
+        "vss/candidates/game/Chase/tests/chase.vein"
+      ],
+      "handRolledIn": [
+        "VeinGodot/shooter/rules.vein (outside this repo: its enemies step toward the ship in the game's own shard)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): Enemy Step, point_direction to the player and keep_distance"
+      ],
+      "differsFrom": "vss.Pursue + vss.Seek do this in two copies for bodies with $Team, $Health, $Motion and $Speed: Pursue takes the FIRST living body of another side, and both measure and walk in 3D. Chase is one copy for a horde: one shape per chaser, the NEAREST #Quarry, measured and walked on a plane (a 2D host draws by z, so z is not distance there), with keep and reach as the chaser's own data and #Rooted for whoever must stand.",
+      "reason": "Fourth faculty for SyrupSurvivorsV2: up to 400 monsters walk at the hero, the boss keeps 450 px away, and each attacks inside its own range. Tests: 14 ok; hunted_walker: 4 ok with vss.Walk. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Spawner",
+      "shard": "*vss.Spawner.Broods.!Spawner",
+      "path": "vss/candidates/game/Spawner/Spawner.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position (registry; where a nest is, where an ambush is centred, what the ceiling counts)",
+        "#Dead (registry; a dead nest sends nothing, the dead are not counted)",
+        "Vein.Math.Scalars clamp, abs; Vein.Math.Angles sin, cos (named in full, L1)",
+        "random() (seeded: a run is reproducible)"
+      ],
+      "declares": [
+        "$Brood { cap, alive } (shared: the ceiling, and the count the shard keeps)",
+        "$Nest { every, dx, dy, left } (shared: on the thing that sends)",
+        "$Ambush { rate, around, radius, wide, high, left, top, right, bottom, most, tries, bank } (shared)",
+        "#Hatched (shared mark: worn by what was made, so the ceiling counts it)",
+        "@Hatch { nest, x, y } (shared: make something here)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "pace: float = 1.0 — multiplies every clock; 0.0 stops all hatching"
+      ],
+      "compositions": [
+        "vss/compositions/besieged"
+      ],
+      "tests": [
+        "vss/candidates/game/Spawner/tests/hatch.vein"
+      ],
+      "handRolledIn": [
+        "VeinGodot/shooter/rules.vein (outside this repo: waves from the edges, a spawn clock and a count, in the game's own shard)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): SpawnController's alarm per gate, random_spawn_bank, spawn_monster_off_screen and monster_cap"
+      ],
+      "differsFrom": "No candidate makes things on a clock. vss.Loot's Drop makes one thing when something dies; core.Timers (VeinScriptBundle, outside this repo) says a timer is done and nothing about where, how many are alive, or out of whose sight. Spawner says when and where, never what: the game hears @Hatch.",
+      "reason": "Fifth faculty for SyrupSurvivorsV2: each gate sends a monster every 5 s / rate, more turn up off screen at a rate that grows with the tier and with each gate lost, and at most 100 to 400 are alive. Tests: 8 ok; besieged: 3 ok with vss.Chase. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Shot",
+      "shard": "*vss.Shot.Flight.!Shot",
+      "path": "vss/candidates/game/Shot/Shot.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position, $Health, $Team { side }, #Dead (registry)",
+        "vss.Blocked $Box (the shot's and the victim's solid part)",
+        "vss.Wounds @Strike { victim, attacker, amount } (so shields and every other hear of a strike apply)",
+        "Vein.Math.Roots sqrt (named in full, L1)"
+      ],
+      "declares": [
+        "$Shot { vx, vy, power, side, owner, hits, range, life, every, stay, tag, only } (shared; plus the shard's own struck, gone, age, seen)",
+        "@ShotStruck { shot, victim, amount, tag, owner } (shared; tag and owner are the shot's, for it may be gone)",
+        "@ShotEnded { shot, why, x, y, tag, owner, vx, vy } (shared: why is \"hits\", \"range\" or \"life\"; the shot is destroyed, so the event carries its own)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "force: float = 1.0 — multiplies every shot's power"
+      ],
+      "compositions": [
+        "vss/compositions/spiked_path"
+      ],
+      "tests": [
+        "vss/candidates/game/Shot/tests/shots.vein",
+        "vss/candidates/game/Shot/tests/only.vein"
+      ],
+      "handRolledIn": [
+        "VeinGodot/shooter/rules.vein (outside this repo: $Bullet { vx, vy, life } moved and tested against enemies in the game's own shard)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): attack_touch with hit_times, hit_interval and pierce; EnemyProjectile's range; EnemyMelle's has_hit"
+      ],
+      "differsFrom": "vss.Melee strikes whoever stands within reach of its $Fighter, on its fighter's clock: nothing flies and nothing is remembered per victim. vss.Hazard strikes whoever stands on a grid $Cell, on touch and on a beat. vss.Contact says two $Collider boxes touch and hurts nobody. Shot is a thing with its own place and box that moves, hurts the other side by touch once each or again after a while, counts its victims, and ends by hits, range or life.",
+      "reason": "Sixth faculty for SyrupSurvivorsV2: a monster's swing (one victim, stays 0.55 s), a fire bullet (one victim, 1500 px), a kunai (two victims), a makibishi patch (everyone, again each 0.5 s) are one rule with different numbers. Tests: 13 + 5 ok; spiked_path: 5 ok with vss.Chase, vss.Wounds and vss.Mortality. Both print the same lines compiled as interpreted. Later the same run: `only` (a shot that may strike one named body, looked up directly): 400 monsters' attacks cost 146 ms a frame compiled when each scanned every body, 20 ms with `only`."
+    },
+    {
+      "bundle": "vss.Reserve",
+      "shard": "*vss.Reserve.Stock.!Refill",
+      "path": "vss/candidates/game/Reserve/Reserve.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position (registry; where a holder and a spring are)",
+        "#Dead (registry; the dead gain nothing, a dead spring gives nothing)"
+      ],
+      "declares": [
+        "$Reserve { have folds sum, most, trickle, fx, fy } (shared: the stock, on its holder)",
+        "$Spring { rate, wide, high, dx, dy } (shared: a place that refills, an oval)",
+        "#Refilling (shared mark: inside a spring and not yet full)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "flow: float = 1.0 — multiplies every spring's rate and every trickle"
+      ],
+      "compositions": [
+        "vss/compositions/self_firing"
+      ],
+      "tests": [
+        "vss/candidates/game/Reserve/tests/refill.vein"
+      ],
+      "handRolledIn": [
+        "vein-registry/Registry.vein ($Mana { mp, max, regen }: a stock with a regen nobody carries out, and no place)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): scripts/Syrup, player_syrup_tree's oval test at the player's feet and 45 a second inside it"
+      ],
+      "differsFrom": "The registry's $Mana regenerates everywhere at its own regen (and no candidate carries even that out). vss.Till and vss.Bounty fill a $Purse in whole coins by events. Reserve is a stock that comes back in a PLACE: an oval zone with a rate, measured at a point of the holder (its feet), with a mark while it refills.",
+      "reason": "Faculty for SyrupSurvivorsV2: syrup, max 100, pays for skills and refills 45 a second inside the oval under the maple tree. Tests: 9 ok; self_firing: 4 ok with vss.AutoCast, vss.Shot, vss.Wounds, vss.Mortality (it caught a payment lost when `have` did not fold). Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.AutoCast",
+      "shard": "*vss.AutoCast.Arts.!AutoCast",
+      "path": "vss/candidates/game/AutoCast/AutoCast.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position, $Health, $Team { side }, #Dead (registry; who casts, who is an enemy)",
+        "vss.Blocked $Box (the aim is the middle of the enemy's box)",
+        "vss.Reserve $Reserve (what a cost is paid from; an owner without one pays nothing)",
+        "Vein.Math.Roots sqrt (named in full, L1)"
+      ],
+      "declares": [
+        "$Skill { owner, key, cooldown, range, cost } (shared: an ability as an identity; plus the shard's own left, casts)",
+        "#Locked (shared mark: may not fire; its clock still runs)",
+        "@Cast { caster, skill, key, target, x, y, cost } (shared)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "haste: float = 1.0 — multiplies every cooldown"
+      ],
+      "compositions": [
+        "vss/compositions/self_firing"
+      ],
+      "tests": [
+        "vss/candidates/game/AutoCast/tests/casts.vein"
+      ],
+      "handRolledIn": [
+        "VeinGodot/shooter/rules.vein (outside this repo: the gun's $Cooldown and its fire rule in the game's own shard)",
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): player_auto_cast, skill_timers, player_use_skill"
+      ],
+      "differsFrom": "vss.Melee gives each $Fighter one blow on a clock, at whoever stands within one reach, and does the damage itself. AutoCast gives a body any number of abilities as identities, each with its own clock, range and price; it finds the nearest enemy once, pays from a reserve, and only SAYS @Cast: what a cast does is the game's (a slash, a volley, an aura). vss.Turns and vss.Menu act on a player's line; nothing here waits for input.",
+      "reason": "Faculty for SyrupSurvivorsV2: its hero has 12 skills that cast themselves, each with a cooldown, a cast range and a syrup cost, unlocked at run levels. Tests: 9 ok; self_firing: 4 ok. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Blast",
+      "shard": "*vss.Blast.Area.!Blast",
+      "path": "vss/candidates/game/Blast/Blast.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position, $Health, $Team { side }, #Dead (registry; where it is, who can be struck)",
+        "vss.Blocked $Box (a body is measured at the middle of its box, or of its bottom edge)",
+        "vss.Wounds @Strike (how it hurts: armour and every other hear of a strike apply)",
+        "Vein.Math.Roots sqrt (named in full, L1)"
+      ],
+      "declares": [
+        "$Blast { power, radius, side, owner, wait, every, times, push, feet } (shared; plus the shard's own age, done)",
+        "@BlastStruck { blast, victim, amount, x, y, push } (shared)",
+        "@BlastOver { blast, x, y, struck, last } (shared: said at each strike)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "force: float = 1.0 — multiplies every blast's power"
+      ],
+      "compositions": [
+        "vss/compositions/bursting_shell"
+      ],
+      "tests": [
+        "vss/candidates/game/Blast/tests/blasts.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): attack_area_hit, ObjExplosiveKunaiBlast, ObjWhirlwind's spin, ObjSkyShuriken's landing, ObjLingeringZone — five copies of 'every Enemy whose bbox centre is closer than r'"
+      ],
+      "differsFrom": "vss.Shot strikes whose BOX it overlaps, remembers each victim, and flies. vss.Hazard strikes who stands on a cell of a grid, on a beat. vss.Melee strikes one foe within a fighter's reach. Blast is a circle around a point at a moment: everyone inside at once, optionally again on a beat, optionally pushed away, and it leaves its identity alive (the explosion's picture).",
+      "reason": "Faculty for SyrupSurvivorsV2: explosive kunai (250 within 280), whirlwind (120 within 330 each spin, push 80), sky shuriken (200 within 180 of the feet, when it lands). Tests: 11 ok; bursting_shell (with vss.Shot, vss.Wounds, vss.Mortality): 4 ok. Both print the same lines compiled as interpreted. The push is done in a hear: tried first, a hear's write to $Position adds to a tick rule's in the same frame."
+    },
+    {
+      "bundle": "vss.Magnet",
+      "shard": "*vss.Magnet.Pull.!Magnet",
+      "path": "vss/candidates/game/Magnet/Magnet.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position, #Dead (registry; where things are, a dead collector draws nothing)",
+        "Vein.Math.Roots sqrt (named in full, L1)"
+      ],
+      "declares": [
+        "$Pickup { kind, amount } (shared; plus the shard's own to, speed)",
+        "$Collector { reach, take, fx, fy } (shared)",
+        "#Drawn (shared mark: on its way to a collector)",
+        "@Gathered { who, what, kind, amount, x, y } (shared; the pickup is gone when it is heard, so the event carries it)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "gain: float = 20.0 — speed a drawn pickup gains each second",
+        "top: float = 10.0 — the fastest it flies",
+        "range: float = 1.0 — multiplies every collector's reach"
+      ],
+      "compositions": [
+        "vss/compositions/sipped_droplets"
+      ],
+      "tests": [
+        "vss/candidates/game/Magnet/tests/pull.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): Obj_Coin Step (magnet radius 550, fly_speed + 1.5 up to 70, pickup radius 90), shared by coins, gems and syrup droplets"
+      ],
+      "differsFrom": "vss.Loot is a bag: a dead body's carried $Items fall, and a body that touches one (a Contact @Collided) carries it, stacked. vss.Bounty pays a dead body's coins straight into the killer's $Purse, with nothing on the ground. Magnet is the ground in between, with no bag and no touch: a number lying there, drawn from a distance, flying faster and faster, added on arrival by whoever hears @Gathered.",
+      "reason": "Faculty for SyrupSurvivorsV2: coins, gems and syrup droplets. Tests: 8 ok; sipped_droplets (with vss.Reserve): 4 ok. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Gauge",
+      "shard": "*vss.Gauge.Bars.!Gauge",
+      "path": "vss/candidates/game/Gauge/Gauge.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position, $Scale, $Health { hp, max }, #Dead (registry)",
+        "Vein.Graphics.Looks #Hidden (named in full, L1)"
+      ],
+      "declares": [
+        "$Gauge { of, wide, high, dx, dy } (shared: whose health, and the bar's rectangle from the owner's place)",
+        "#Backing (shared mark: a gauge that is always whole)"
+      ],
+      "settings": [
+        "unit: float = 1.0 — the width and height of the gauge's picture, in its own pixels"
+      ],
+      "compositions": [
+        "vss/compositions/worn_wall"
+      ],
+      "tests": [
+        "vss/candidates/game/Gauge/tests/follows.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): draw_health_bar_for_One_Entity (scr/DrawHealthBar:41-61), called for the player, every hurt monster and every gate"
+      ],
+      "differsFrom": "Nothing in stdlib/, vein-registry/ or the candidates draws a value: console.Status prints lines, and the desktop kit's progress bar is a widget in a window. Gauge is a bar in the world: an identity with a picture, placed over its owner and stretched from the left to hp / max, hidden with a dead owner and destroyed with a gone one.",
+      "reason": "Faculty for SyrupSurvivorsV2: the health bars of Ezrya, hurt monsters and the gates. Tests: 11 ok; worn_wall (with vss.Wounds and vss.Mortality): 3 ok. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Keep",
+      "shard": "*vss.Keep.Store.!Keep",
+      "path": "vss/candidates/game/Keep/Keep.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "Vein.Files.Io @ReadFile, @WriteFile, @FileLoaded, @FileMissing (named in full, L1)"
+      ],
+      "declares": [
+        "@Keep { key, value } (shared: remember a value; written later, once per burst)",
+        "@Kept { key, value }, @KeptAll { found, keys } (shared: what the file held, said once it is read)",
+        "@KeepNow, @KeepRead, @Forget (shared: write at once; read again; forget everything)",
+        "@KeepWritten { keys } (shared: the file was written)",
+        "fn placed, holds, joined, lineCount (shared: the key=value text, for the copy)"
+      ],
+      "settings": [
+        "file: string = \"saves/keep.txt\" — the file, under the host's files root",
+        "wait: float = 3.0 — seconds between the first unwritten change and the write",
+        "atStart: bool = true — whether the file is read at the start"
+      ],
+      "compositions": [
+        "vss/compositions/kept_shop"
+      ],
+      "tests": [
+        "vss/candidates/game/Keep/tests/bursts.vein",
+        "vss/candidates/game/Keep/tests/early.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): save_soon / save_write (scripts/Save_Data:64-162): one save a few seconds after the first change",
+        "VeinScriptBundle core.Save: the same key=value file, written whole on every @Save"
+      ],
+      "differsFrom": "core.Save (VeinScriptBundle) writes the slot's file on every @Save and reads only when asked. Keep holds the values, writes once `wait` seconds after the first change not yet written, skips a value kept unchanged, and reads at the start by itself. The file format is the same.",
+      "reason": "Faculty for SyrupSurvivorsV2 stage 2: the account (wallet, ranks, last choices). Tests: bursts 9 ok, early 4 ok; kept_shop (with vss.Upgrade): 6 ok. All print the same lines compiled as interpreted. The tests leave their file in tests/out/ (a test cannot delete)."
+    },
+    {
+      "bundle": "vss.Upgrade",
+      "shard": "*vss.Upgrade.Shop.!Upgrade",
+      "path": "vss/candidates/game/Upgrade/Upgrade.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Level, $Price { coins }, $Purse { coins }, @Used { who, what }, @Refused { who, what, why } (registry)"
+      ],
+      "declares": [
+        "$Next { level, gems, top } (shared: which level the $Price buys, its gems, the ceiling)",
+        "$Gems { held folds sum } (shared: a second currency)",
+        "#Withheld (shared mark: not for sale now)",
+        "@Upgraded { who, what, level, coins, gems } (shared)"
+      ],
+      "settings": [
+        "full: string = \"max\" — @Refused why at the ceiling",
+        "poor: string = \"cost\" — @Refused why when the buyer cannot pay",
+        "withheld: string = \"withheld\" — @Refused why for a #Withheld thing"
+      ],
+      "compositions": [
+        "vss/compositions/kept_shop"
+      ],
+      "tests": [
+        "vss/candidates/game/Upgrade/tests/buys.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): skill_buy_level, skill_buy_mastery, skill_buy_mastery_evolution (scripts/Save_Data:191-236) and passive_buy (scripts/Passives:95-106): at the ceiling? can pay? spend, add one, save"
+      ],
+      "differsFrom": "vss.Till moves coins INTO a $Purse for goods made; vss.Levels spends XP by itself as soon as there is enough. Upgrade spends a $Purse (and $Gems) on one level of one thing when someone asks (@Used), and says every refusal.",
+      "reason": "Faculty for SyrupSurvivorsV2 stage 2: skill ranks, mastery levels and passives. Tests: buys 12 ok; kept_shop (with vss.Keep): 6 ok. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Screens",
+      "shard": "*vss.Screens.Flow.!Screens",
+      "path": "vss/candidates/game/Screens/Screens.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [],
+      "declares": [
+        "$Screen { name } (shared: a screen of the game)",
+        "#Shown (shared mark: the screen in front)",
+        "@Open { screen, fresh }, @Back (shared: go to a screen; go back)",
+        "@Showed { screen, was, back }, @BackedOut { screen } (shared: what happened)",
+        "fn shorter, tip (shared: the trail text, for the copy)"
+      ],
+      "settings": [
+        "first: string = \"\" — the screen opened at the start"
+      ],
+      "compositions": [
+        "vss/compositions/shop_door"
+      ],
+      "tests": [
+        "vss/candidates/game/Screens/tests/trail.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): room_goto and a remembered previous room in each menu button (objects/Obj_*_Menu, Obj_Options)"
+      ],
+      "differsFrom": "console.Menu offers choices and turns a typed key into @Used; console.Leave ends the program. Neither knows which screen is in front. Screens holds that as a mark and remembers the way back; it shows nothing itself.",
+      "reason": "Faculty for SyrupSurvivorsV2 stage 2: title, skills, passives, map choice, options, result. Tests: trail 10 ok; shop_door (with vss.Upgrade and vss.Keep): 6 ok. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Volley",
+      "shard": "*vss.Volley.Pattern.!Volley",
+      "path": "vss/candidates/game/Volley/Volley.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Position (registry; the caster's place, on the copy's plane)",
+        "$Team, $Health, #Dead (registry; enemies as vss.AutoCast finds them)",
+        "$Box (vss.Blocked; an enemy's middle is the aim)",
+        "Vein.Math.Angles atan2 cos sin pi, Vein.Math.Roots sqrt (named in full, L1); random() (built in)"
+      ],
+      "declares": [
+        "$Volley { directions, backward, sides, fan, counts, line, lineAs, lineStep, extra, ring, echo, echoChance, combo } (shared: how one aim of a skill spreads; plus the shard's own aims)",
+        "$Queued { caster, skill, key, left, variant, power, size, copy } (shared so a copy sees it: a line repeat or echo waiting)",
+        "@VolleyAim { caster, skill, key, x, y } (shared: the request)",
+        "@Shoot { caster, skill, key, x, y, variant, pieces, power, size, copy, line } (shared: one piece)"
+      ],
+      "settings": [
+        "plane: string = \"xy\" — \"xy\" or \"xz\"",
+        "fanAngle: float = 12.0 — degrees between two pieces of a fan",
+        "minDistance: float = 300.0 — the nearest a turned piece is put to the caster",
+        "lineDelay: float = 0.1166667, echoDelay: float = 0.25 — seconds between repeats, between echoes",
+        "ringDistance: float = 600.0 — how far a ring piece is from the caster",
+        "comboEvery: int = 3, comboSize: float = 1.3 — every how many aims the combo comes, and its pieces' size"
+      ],
+      "compositions": [
+        "vss/compositions/fanned_bolts"
+      ],
+      "tests": [
+        "vss/candidates/game/Volley/tests/spreads.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): player_auto_cast and skill_cast_pattern (scr/Skill_Casting:91-294), driven by the rank patterns of scr/Evolution_Data"
+      ],
+      "differsFrom": "vss.AutoCast decides WHEN an ability fires and at whom; Volley decides into how many pieces one firing splits and where they go, and never fires by itself. vss.Spread scatters loot or bodies around a point; Volley aims pieces from a caster, by angle, with delayed repeats at the nearest enemy.",
+      "reason": "Faculty for SyrupSurvivorsV2's rank patterns: ranks 2, 4, 6, 8, 10 of every skill add directions, fans, lines, rings, extras, echoes and combos, the same for any skill. Tests: 16 ok; fanned_bolts: 3 ok with AutoCast, Shot, Wounds, Mortality. Both print the same lines compiled as interpreted (the composition after linking vss.Reserve: COMPILER-LIMITS L9)."
+    },
+    {
+      "bundle": "vss.Afflict",
+      "shard": "*vss.Afflict.Ails.!Afflict",
+      "path": "vss/candidates/game/Afflict/Afflict.vein",
+      "status": "candidate",
+      "run": "2026-12-09T0844Z",
+      "uses": [
+        "$Health, #Dead, @Died (registry; a body that dies lets its charge go)",
+        "$Position (registry) and $Box (vss.Blocked; a charge goes off at the box's middle)",
+        "@Strike (vss.Wounds; a burn's loss each frame, with no attacker)"
+      ],
+      "declares": [
+        "$Ailing { taken, pace, resist; burn, burnDps, slow, slowBy, chills, chillLeft, freeze, immune, marked, markBy, charge, chargeHarm, chargeBy, chargeTag } (shared: what the conditions do now, the body's freeze resist, and the shard's own timers)",
+        "#Burning #Slowed #Frozen #Marked (shared: for a tint, or to stop a frozen body's blows)",
+        "@Afflict { who, by, burn, slow, chill, marking, charge, tag } (shared: one hit's conditions)",
+        "@Charged { who, by, x, y, harm, tag } (shared: a charge went off)"
+      ],
+      "settings": [
+        "burnFor: float = 3.0, slowFor: float = 2.0, markFor: float = 4.0, chargeFor: float = 1.0 — seconds each lasts",
+        "slowMost: float = 0.8 — the most a slow takes from a pace",
+        "chillWindow: float = 2.0, chills: int = 3 — how many chills within how long freeze",
+        "freezeFor: float = 1.0 (x the body's resist), immuneFor: float = 3.0 — a freeze, and the immunity after it",
+        "frozenTaken: float = 0.3 — what a frozen body takes more from every strike"
+      ],
+      "compositions": [
+        "vss/compositions/frozen_wolf"
+      ],
+      "tests": [
+        "vss/candidates/game/Afflict/tests/ails.vein"
+      ],
+      "handRolledIn": [
+        "ProjectQ (the owner's GameMaker survivors game, outside this repo): enemy_status_step and enemy_chill (the Enemy object's burn, slow, chill, freeze, mark and detonate counters)"
+      ],
+      "differsFrom": "vss.Hazard strikes whoever stands on ground; vss.Wounds lands one strike. Afflict keeps conditions ON a body after the hit: timers, the strongest of each kept, a freeze built from chills with an immunity after it, and a charge that goes off later or at death. It moves nothing and multiplies nothing itself: taken and pace are data the game multiplies by.",
+      "reason": "Faculty for SyrupSurvivorsV2's monster statuses (COMBAT 6.3): the rank-10 keys detonate, shared burn and the freezes need them, and every action game with burning or freezing writes the same counters. Tests: 19 ok; frozen_wolf: 4 ok with Chase, Shot, Wounds. Both print the same lines compiled as interpreted."
     }
   ],
   "gates": {

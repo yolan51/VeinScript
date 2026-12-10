@@ -1,0 +1,95 @@
+// Screens: one screen in front, a way back that is remembered, and backing out of the first.
+//   veinc run vss/candidates/game/Screens/tests/trail.vein --ticks 120
+// Screens: title, skills, options, result. The copy opens "title" at the start. Open skills, then options: options
+// is #Shown alone. Back: skills. Back: title. Back again: @BackedOut, title stays. Open options from the title and
+// back: the title (not skills: the way back is where one came from). Opening the screen already in front, or a
+// name no screen has, changes nothing. Open result, then title `fresh`: Back backs out.
+bundle Trail by vsstest {
+    need "vss.Screens"
+    need "Vein.Console"
+
+    shard Flow from *vss.Screens.Flow.!Screens { tune first = "title" }
+
+    shard Seed {
+        SF screen(name: string) {
+            let s = spawn()
+            attach $Screen to s { name: name }
+        }
+        run once {
+            do screen("title")
+            do screen("skills")
+            do screen("options")
+            do screen("result")
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var bad = 0
+        var said = ""
+        var outs = ""
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        SF front(want: string, words: string) {
+            var got = ""
+            var n = 0
+            target $Screen #Shown as s {
+                got = s.Screen.name
+                n += 1
+            }
+            do yes(got == want and n == 1, words + " (" + got + ", \(n) shown)")
+        }
+        hear @Showed as s {
+            var how = ">"
+            if s.back { how = "<" }
+            said += s.was + how + s.screen + " "
+        }
+        hear @BackedOut as o { outs += o.screen + " " }
+        each tick {
+            frame += 1
+            if frame == 5 {
+                do front("title", "the first screen is opened at the start")
+                emit @Open { screen: "skills" }
+            }
+            if frame == 8 { emit @Open { screen: "options" } }
+            if frame == 11 {
+                do front("options", "skills then options: options alone in front")
+                emit @Back { }
+            }
+            if frame == 14 {
+                do front("skills", "back: skills")
+                emit @Back { }
+            }
+            if frame == 17 {
+                do front("title", "back: title")
+                emit @Back { }
+            }
+            if frame == 20 {
+                do front("title", "back on the first screen: it stays")
+                do yes(outs == "title ", "and @BackedOut is said (" + outs + ")")
+                emit @Open { screen: "options" }
+            }
+            if frame == 23 { emit @Back { } }
+            if frame == 26 {
+                do front("title", "options from the title goes back to the title")
+                emit @Open { screen: "title" }
+                emit @Open { screen: "nowhere" }
+            }
+            if frame == 29 {
+                do yes(said == ">title title>skills skills>options options<skills skills<title title>options options<title ", "each change said once, nothing for the same screen or an unknown one")
+                emit @Open { screen: "result" }
+            }
+            if frame == 32 { emit @Open { screen: "title", fresh: true } }
+            if frame == 35 { emit @Back { } }
+            if frame == 38 {
+                do front("title", "opened fresh: back has nowhere to go")
+                do yes(outs == "title title ", "and backs out (" + outs + ")")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

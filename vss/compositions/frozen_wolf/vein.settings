@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.FrozenWolf]
+# The NEW candidate Afflict, at its Ails copy: two chills freeze here (the copy's default is three). She shoots only
+# two frost bolts, so at three the wolf is never frozen and walks on.
+Ails.chills = 2

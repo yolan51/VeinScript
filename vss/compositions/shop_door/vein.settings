@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: with the copy's own "withheld" its check of the
+# refusal's words FAILs.
+[vsscomp.ShopDoor]
+# The NEW candidate Upgrade, at its Shop copy: what a buyer reads outside the shop.
+Shop.withheld = "the shop is closed"

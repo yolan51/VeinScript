@@ -1,0 +1,75 @@
+// vss/compositions/hunted_walker — a steered hero and a stalker that follows her and keeps its distance.
+//
+//   veinc run vss/compositions/hunted_walker/hunted_walker.vein --ticks 500
+//
+// Every rule is a copied shard:
+//   - the earlier candidate Walk moves the hero where her $Steer says (right, 4 a second, for 2 s);
+//   - the NEW candidate Chase walks the stalker at whoever is #Quarry, and stops it 2 short (its own `keep`).
+// The hero is drawn on another layer (z 500): Chase measures on the plane, so that changes nothing. The game's own
+// lines are the world and a script that lets go of her stick. The stalker does 3 a second, doubled by vein.settings:
+// 16 behind when she stops (20 + 8 - 12), it closes and is #Holding just inside 2 by 5 s.
+
+bundle HuntedWalker by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Walk"
+    need "vss.Chase"
+
+    mark #Hero
+    mark #Stalker
+
+    shard Feet from *vss.Walk.Feet.!Walk
+    shard Hunt from *vss.Chase.Hunt.!Chase { tune pace = 1.0 }
+
+    shard World {
+        run once {
+            let hero = spawn()
+            attach $Position to hero { x: 20.0, y: 0.0, z: 500.0 }
+            attach $Paces to hero { walk: 4.0 }
+            attach $Steer to hero { x: 1.0 }
+            mark hero #Hero #Quarry
+
+            let stalker = spawn()
+            attach $Position to stalker { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Chaser to stalker { speed: 3.0, keep: 2.0, reach: 5.0 }
+            mark stalker #Stalker
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        SF near(got: float, want: float, slack: float, words: string) {
+            let off = got - want
+            if off <= slack and off >= 0.0 - slack { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want) (within \(slack))")
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 2.0 {
+                stage = 1
+                target $Chaser #Stalker as s {
+                    do near(s.Chaser.gap, 20.0 + 4.0 * clock - 6.0 * clock, 0.3, "Walk + Chase: she walks 4, it follows at 6 (vein.settings)")
+                    if s carries #InReach { do print("FAIL in reach already") bad += 1 } else { do print("ok   16 away: not #InReach") }
+                }
+                target $Steer #Hero as h { h.Steer.x = 0.0 }
+            }
+            if stage == 1 and clock >= 5.0 {
+                stage = 2
+                target $Position $Chaser #Stalker as s {
+                    if s carries #Holding and s carries #InReach and s.Chaser.gap < 2.0 and s.Chaser.gap > 2.0 - 12.0 * t.delta {
+                        do print("ok   she stands: it closes, stops just inside its keep, #Holding and #InReach: \(s.Chaser.gap)")
+                    } else {
+                        do print("FAIL the stalker is \(s.Chaser.gap) away")
+                        bad += 1
+                    }
+                    do near(s.Position.z, 0.0, 0.0, "her other draw layer did not pull it through z")
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

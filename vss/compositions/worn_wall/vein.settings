@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.WornWall]
+# The NEW candidate Gauge, at its Bars copy: the bar's picture is 8 pixels wide and high (the copy says 1.0), so a
+# bar 80 wide is a scale of 10, not of 80.
+Bars.unit = 8.0

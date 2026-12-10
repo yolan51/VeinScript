@@ -1,0 +1,4 @@
+{
+  "Principal": "self_firing.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

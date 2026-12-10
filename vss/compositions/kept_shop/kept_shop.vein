@@ -1,0 +1,141 @@
+// vss/compositions/kept_shop — ranks bought are still there the next time: two new candidates, the game's lines
+// only say what to keep and what the next rank costs.
+//
+//   veinc run vss/compositions/kept_shop/kept_shop.vein --ticks 200
+//
+// The rules are copied shards:
+//   - the NEW candidate Upgrade sells the blade's next rank for its $Price out of the account's $Purse;
+//   - the NEW candidate Keep holds what the game says to keep and writes it once per burst (0.1 s: vein.settings).
+// The game's own lines: on @Upgraded keep the rank and the coins and price the next rank (rank x 40); on @Kept put
+// a value back. Once the file has been read (it holds this program's last run), the account is given 200 coins and
+// the blade is rank 0. Two ranks are bought in two frames
+// (40, then 80): ONE write, holding 2 keys. Then the blade and the purse are set to nothing, as a new run finds
+// them, and the file is read: the blade is rank 2 again and 80 coins are left.
+
+bundle KeptShop by vsscomp {
+    need "vss.Upgrade"
+    need "vss.Keep"
+    need "Vein.Console"
+
+    mark #Account
+    mark #Blade
+
+    shard Shop from *vss.Upgrade.Shop.!Upgrade
+    shard Book from *vss.Keep.Store.!Keep { tune file = "out/kept_shop.txt" }
+
+    shard Game {
+        run once {
+            let a = spawn()
+            attach $Purse to a { coins: 0 }
+            mark a #Account
+            let b = spawn()
+            attach $Level to b { level: 0 }
+            attach $Price to b { coins: 40 }
+            attach $Next to b { level: 1, top: 5 }
+            mark b #Blade
+        }
+        hear @Upgraded as u {
+            target $Price $Next on u.what as t {
+                t.Next.level = u.level + 1
+                t.Price.coins = (u.level + 1) * 40
+            }
+            emit @Keep { key: "blade", value: "" + u.level }
+        }
+        // The purse is read the frame after the sale: the coins taken are seen once the frame has landed.
+        each tick {
+            target $Purse #Account as a { emit @Keep { key: "coins", value: "" + a.Purse.coins } }
+        }
+        hear @Kept as k {
+            if k.key == "blade" {
+                target $Level $Price $Next #Blade as b {
+                    b.Level.level = int(k.value)
+                    b.Next.level = int(k.value) + 1
+                    b.Price.coins = (int(k.value) + 1) * 40
+                }
+            }
+            if k.key == "coins" {
+                target $Purse #Account as a { a.Purse.coins += int(k.value) - a.Purse.coins }
+            }
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var bad = 0
+        var writes = 0
+        var lastKeys = 0
+        var step = 0
+        var stepAt = 0
+        var t0 = -1
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        SF buy() {
+            target $Purse #Account as a {
+                target $Level #Blade as b { emit @Used { who: a, what: b } }
+            }
+        }
+        hear @KeepWritten as w {
+            if step >= 1 {
+                writes += 1
+                lastKeys = w.keys
+            }
+        }
+        hear @KeptAll as d {
+            if step == 2 {
+                step = 3
+                stepAt = frame
+            }
+            if t0 < 0 { t0 = frame }
+        }
+        each tick {
+            frame += 1
+            if t0 >= 0 and frame == t0 + 2 {
+                target $Purse #Account as a { a.Purse.coins += 200 - a.Purse.coins }
+                target $Level $Price $Next #Blade as b {
+                    b.Level.level = 0
+                    b.Next.level = 1
+                    b.Price.coins = 40
+                }
+            }
+            if t0 >= 0 and frame == t0 + 8 {
+                step = 1
+                do buy()
+            }
+            if t0 >= 0 and frame == t0 + 9 { do buy() }
+            if t0 >= 0 and frame == t0 + 40 {
+                target $Purse #Account as a {
+                    let c = a.Purse.coins
+                    do yes(c == 80, "two ranks for 40 and 80: \(c) coins left")
+                }
+                do yes(writes == 1, "one write for the whole burst (\(writes))")
+                do yes(lastKeys == 2, "holding the rank and the coins (\(lastKeys) keys)")
+                // A new run: nothing in hand until the file is read.
+                target $Level $Price $Next #Blade as b {
+                    b.Level.level = 0
+                    b.Next.level = 1
+                    b.Price.coins = 40
+                }
+                target $Purse #Account as a { a.Purse.coins -= a.Purse.coins }
+                step = 2
+                emit @KeepRead { }
+            }
+            if step == 3 and frame == stepAt + 3 {
+                target $Level $Price #Blade as b {
+                    let l = b.Level.level
+                    let p = b.Price.coins
+                    do yes(l == 2, "read back: the blade is rank \(l)")
+                    do yes(p == 120, "and its next rank costs \(p)")
+                }
+                target $Purse #Account as a {
+                    let c = a.Purse.coins
+                    do yes(c == 80, "and \(c) coins are left")
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

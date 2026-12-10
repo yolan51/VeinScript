@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.BurstingShell]
+# The NEW candidate Blast, at its Blasts copy: every blast strikes twice as hard (the copy says 1.0), so the
+# shell's 20 is 40. At 1.0 the two guards near the first would have 80 left, not 60.
+Blasts.force = 2.0

@@ -1,0 +1,89 @@
+// vss/compositions/outrun_wolf — a hero who is steered and a wolf that hunts her: no movement rule written.
+//
+//   veinc run vss/compositions/outrun_wolf/outrun_wolf.vein --ticks 500
+//
+// Every rule is a copied shard:
+//   - the NEW candidate Walk moves the hero where her $Steer says, at her walk or run pace;
+//   - the earlier candidates Pursue and Seek point the wolf at her and walk it there (6 a second).
+// The game's own lines are the world and a script that holds her stick: she runs right for 2 s (8 a second, so the
+// wolf, 10 behind, falls back to 14), then lets go and stands. The wolf closes 14 at 6 a second and halts 1 short
+// (vein.settings): by 5 s it stands 1 from her and has stopped #Moving.
+
+bundle OutrunWolf by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Walk"
+    need "vss.Pursue"
+    need "vss.Seek"
+
+    mark #Hero
+    mark #Wolf
+
+    shard Feet from *vss.Walk.Feet.!Walk
+    shard Chase from *vss.Pursue.Hunt.!Pursue { tune stop = 0.0 }
+    shard Go from *vss.Seek.Travel.!Seek
+
+    shard World {
+        run once {
+            let hero = spawn()
+            attach $Position to hero { x: 10.0, y: 0.0, z: 0.0 }
+            attach $Health to hero { hp: 10.0, max: 10.0 }
+            attach $Team to hero { side: 1 }
+            attach $Paces to hero { walk: 4.0, run: 8.0 }
+            attach $Steer to hero { x: 1.0, run: true }
+            mark hero #Hero
+
+            let wolf = spawn()
+            attach $Position to wolf { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to wolf { hp: 10.0, max: 10.0 }
+            attach $Team to wolf { side: 2 }
+            attach $Speed to wolf { value: 6.0 }
+            attach $Motion to wolf { x: 0.0, y: 0.0, z: 0.0 }
+            mark wolf #Pursuer #Wolf
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        SF near(got: float, want: float, slack: float, words: string) {
+            let off = got - want
+            if off <= slack and off >= 0.0 - slack { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want) (within \(slack))")
+                bad += 1
+            }
+        }
+        fn gap() return float {
+            var g = 0.0
+            target $Position #Hero as h {
+                target $Position #Wolf as w { g = h.Position.x - w.Position.x }
+            }
+            return g
+        }
+
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 2.0 {
+                stage = 1
+                target $Position #Hero as h { do near(h.Position.x, 10.0 + 8.0 * clock, 16.0 * t.delta, "Walk: she ran right at her run pace") }
+                do near(gap(), 10.0 + 2.0 * clock, 0.5, "Walk + Pursue + Seek: running (8) outruns the wolf (6)")
+                target $Steer #Hero as h {
+                    h.Steer.x = 0.0
+                    h.Steer.run = false
+                }
+            }
+            if stage == 1 and clock >= 5.0 {
+                stage = 2
+                do near(gap(), 1.0, 0.01, "she stands: the wolf closes and halts `stop` short (vein.settings)")
+                target $Position #Wolf as w {
+                    if w carries #Moving { do print("FAIL the wolf still walks") bad += 1 } else { do print("ok   the wolf has arrived") }
+                }
+                target $Position #Hero as h {
+                    if h carries #Walking { do print("FAIL the hero still wears #Walking") bad += 1 } else { do print("ok   the hero stands (#Walking off)") }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

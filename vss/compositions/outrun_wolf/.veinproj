@@ -1,0 +1,4 @@
+{
+  "Principal": "outrun_wolf.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

@@ -1,0 +1,161 @@
+// Walk: bodies go where their $Steer says at their own pace; a roll takes one over for its time, then rests.
+//   veinc run vss/candidates/game/Walk/tests/walk.vein --ticks 400
+// Ann walks right (10 a second), Bo diagonally (the same pace, so 10 / sqrt 2 on each axis), Cy runs (20), Di holds
+// a stick a third of the way (still full pace), Ed stands, Fay is #Dead with her stick held. Each distance is
+// checked against the time that passed, to within two frames' steps. Gus rolls from standing: 20 a second for half a
+// second is 10, along the copy's idle direction (x); a second ask during the roll and one during his 1 s rest are
+// refused, a third after the rest is taken, steered up this time.
+bundle WalkTest by vsstest {
+    need "vss.Walk"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Cy
+    mark #Di
+    mark #Ed
+    mark #Fay
+    mark #Gus
+
+    shard Feet from *vss.Walk.Feet.!Walk
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Position to ann { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Paces to ann { walk: 10.0, run: 20.0 }
+            attach $Steer to ann { x: 1.0 }
+            mark ann #Ann
+            let bo = spawn()
+            attach $Position to bo { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Paces to bo { walk: 10.0, run: 20.0 }
+            attach $Steer to bo { x: 1.0, y: 1.0 }
+            mark bo #Bo
+            let cy = spawn()
+            attach $Position to cy { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Paces to cy { walk: 10.0, run: 20.0 }
+            attach $Steer to cy { x: -1.0, run: true }
+            mark cy #Cy
+            let di = spawn()
+            attach $Position to di { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Paces to di { walk: 10.0, run: 20.0 }
+            attach $Steer to di { y: -0.3 }
+            mark di #Di
+            let ed = spawn()
+            attach $Position to ed { x: 5.0, y: 5.0, z: 0.0 }
+            attach $Paces to ed { walk: 10.0, run: 20.0 }
+            attach $Steer to ed { run: true }
+            mark ed #Ed
+            let fay = spawn()
+            attach $Position to fay { x: 7.0, y: 7.0, z: 0.0 }
+            attach $Paces to fay { walk: 10.0, run: 20.0 }
+            attach $Steer to fay { x: 1.0 }
+            mark fay #Fay #Dead
+            let gus = spawn()
+            attach $Position to gus { x: 0.0, y: 100.0, z: 0.0 }
+            attach $Paces to gus { walk: 10.0, run: 20.0, roll: 20.0, rollFor: 0.5, rest: 1.0 }
+            attach $Steer to gus { }
+            mark gus #Gus
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var step = 0.0
+        var bad = 0
+        var rolled = 0
+        var ended = 0
+        var headX = 0.0
+        var headY = 0.0
+        var stage = 0
+        var mark1 = 0.0
+        hear @Rolled as r {
+            rolled += 1
+            headX = r.x
+            headY = r.y
+        }
+        hear @RollEnded as e { ended += 1 }
+
+        SF near(got: float, want: float, slack: float, words: string) {
+            let off = got - want
+            if off <= slack and off >= 0.0 - slack { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want) (within \(slack))")
+                bad += 1
+            }
+        }
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        each tick as t {
+            clock += t.delta
+            step = t.delta
+            if stage == 0 and clock >= 2.0 {
+                stage = 1
+                target $Position #Ann as a {
+                    do near(a.Position.x, 10.0 * clock, 20.0 * step, "walks at its walk pace")
+                    do yes(a carries #Walking and not (a carries #Running), "walking wears #Walking, not #Running")
+                    target $Position #Bo as b {
+                        do near(b.Position.x, a.Position.x * 0.70710678, 0.001, "a diagonal is no faster (x)")
+                        do near(b.Position.y, b.Position.x, 0.001, "a diagonal is no faster (y)")
+                    }
+                    target $Position #Cy as c {
+                        do near(c.Position.x, 0.0 - a.Position.x * 2.0, 0.001, "runs at its run pace, the other way")
+                        do yes(c carries #Running and c carries #Walking, "running wears #Running and #Walking")
+                    }
+                    target $Position #Di as d { do near(d.Position.y, 0.0 - a.Position.x, 0.001, "a stick held a third of the way is full pace") }
+                }
+                target $Position #Ed as e {
+                    do near(e.Position.x, 5.0, 0.0, "no steer: stands")
+                    do yes(not (e carries #Walking) and not (e carries #Running), "standing with run held wears neither mark")
+                }
+                target $Position #Fay as f { do near(f.Position.x, 7.0, 0.0, "the dead do not walk") }
+                // Ann lets go; Gus and dead Fay are asked to roll.
+                target $Steer #Ann as a { a.Steer.x = 0.0 }
+                target $Paces #Gus as g { emit @RollAsked { who: g } }
+                target $Paces #Fay as f { emit @RollAsked { who: f } }
+                mark1 = clock
+            }
+            if stage == 1 and clock >= mark1 + 0.25 {
+                stage = 2
+                target $Position #Ann as a { do yes(not (a carries #Walking), "letting go takes #Walking off") }
+                target $Position #Gus as g {
+                    do yes(g carries #Rolling, "a roll asked while standing begins")
+                    do near(headX, 1.0, 0.0, "it heads the copy's idle direction")
+                }
+                do yes(rolled == 1, "the dead are not rolled")
+                // Steered and asked again in mid roll: neither counts.
+                target $Steer #Gus as g { g.Steer.y = -1.0 }
+                target $Paces #Gus as g { emit @RollAsked { who: g } }
+            }
+            if stage == 2 and clock >= mark1 + 0.75 {
+                stage = 3
+                target $Position #Gus as g {
+                    do yes(not (g carries #Rolling) and ended == 1, "the roll ended, said once")
+                    do yes(rolled == 1, "an ask in mid roll is refused")
+                    // 10 along x, then up to a quarter second of walking up at 10 (he is steered up since mid roll).
+                    do near(g.Position.x, 10.0, 0.0001, "roll pace for the roll's time: 20 x 0.5")
+                    do yes(g.Position.y <= 100.0 and g.Position.y >= 100.0 - 10.0 * 0.25 - 20.0 * step, "steering in mid roll did not turn it; it walks once over")
+                }
+                target $Paces #Gus as g { emit @RollAsked { who: g } }
+            }
+            if stage == 3 and clock >= mark1 + 1.0 {
+                stage = 4
+                do yes(rolled == 1, "an ask while resting is refused")
+            }
+            if stage == 4 and clock >= mark1 + 1.8 {
+                stage = 5
+                target $Paces #Gus as g { emit @RollAsked { who: g } }
+            }
+            if stage == 5 and clock >= mark1 + 2.0 {
+                stage = 6
+                do yes(rolled == 2, "after the rest a roll is taken again")
+                do near(headY, -1.0, 0.0, "and heads where it is steered")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

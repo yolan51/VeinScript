@@ -1,0 +1,4 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.OutrunWolf]
+# The earlier candidate Pursue, at its Chase copy: the wolf halts 1 short of the hero (the copy says 0: on top of her).
+Chase.stop = 1.0

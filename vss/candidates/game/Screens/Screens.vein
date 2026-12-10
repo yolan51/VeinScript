@@ -1,0 +1,109 @@
+// vss/candidates/game/Screens/Screens.vein — CANDIDATE (VSS shard factory, 2026-12-09).
+//
+//   shard Flow from *vss.Screens.Flow.!Screens { tune first = "title" }
+//   attach $Screen to s { name: "title" }     attach $Screen to o { name: "options" }
+//   emit @Open { screen: "options" }     → o is #Shown, s is not, @Showed { screen: "options", was: "title" }
+//   emit @Back { }                       → back on "title"
+//
+// A game's menus are a handful of screens, one in front, with a way back. The game this was written for (a survivors
+// game: title, characters, skills, map choice, options, result) kept `room_goto` calls and a `previous_room`
+// variable in every button; options opened from the title went back to the title, opened from a pause went back to
+// the pause, and each screen said so by hand.
+//
+// The ideas: a screen is an IDENTITY ($Screen { name }); the one in front wears #Shown, so anything that belongs to a
+// screen asks `target $Screen #Shown`, and a state change is a mark, never a text compared in every rule. Going
+// somewhere is @Open; the way back is remembered by the shard (a trail), so @Back needs no "where from". A screen
+// opened `fresh` forgets the trail (the title after a result). @Back on the first screen is said as @BackedOut: the
+// game decides whether that quits. Each change is said once as @Showed, for a host to show panels by.
+
+bundle Screens by vss {
+
+    publicator Flow {
+        shared("A screen of the game: a menu, a shop, a result. The one in front is #Shown.")
+        shape $Screen { name: string = "" }
+
+        shared("The screen in front. Exactly one $Screen wears it once one was opened.")
+        mark #Shown
+
+        shared("Go to a screen. `fresh` forgets the way back: @Back from it backs out.")
+        event @Open { screen: string, fresh: bool = false }
+
+        shared("Go to the screen that was in front before this one.")
+        event @Back { }
+
+        shared("The screen in front changed: `screen` is shown, `was` no longer (\"\" at the start). `back` is true when @Back did it.")
+        event @Showed { screen: string, was: string = "", back: bool = false }
+
+        shared("@Back with nowhere to go back to: `screen` stays in front.")
+        event @BackedOut { screen: string }
+
+        shared("`trail` without its last name: \"a/b/c\" is \"a/b\", \"a\" is \"\".")
+        fn shorter(trail: string) return string {
+            let parts = split(trail, "/")
+            var out = ""
+            var n = 0
+            target parts as p { n += 1 }
+            var i = 0
+            target parts as p {
+                i += 1
+                if i < n {
+                    if i > 1 { out += "/" }
+                    out += p
+                }
+            }
+            return out
+        }
+
+        shared("The last name of `trail`: \"a/b/c\" is \"c\".")
+        fn tip(trail: string) return string {
+            var out = ""
+            target split(trail, "/") as p { out = p }
+            return out
+        }
+
+        shared("Copy it: @Open and @Back move #Shown between the $Screen identities and say @Showed.")
+        shard Screens {
+            tune("The screen opened at the start; empty opens none.")
+            var first: string = ""
+
+            // Every screen passed through to reach the one in front, the one in front last: "title/skills/options".
+            var trail: string = ""
+
+            SF show(name: string, was: string, back: bool) {
+                target $Screen as s {
+                    if s.Screen.name == name {
+                        if not (s carries #Shown) { mark s #Shown }
+                    } else if s carries #Shown { unmark s #Shown }
+                }
+                emit @Showed { screen: name, was: was, back: back }
+            }
+
+            run once {
+                if not (first == "") { emit @Open { screen: first, fresh: true } }
+            }
+
+            hear @Open as o {
+                let now = *vss.Screens.Flow.tip(trail)
+                var known = false
+                target $Screen as s {
+                    if s.Screen.name == o.screen { known = true }
+                }
+                if known and not (o.screen == now and not o.fresh) {
+                    if o.fresh or trail == "" { trail = o.screen } else if not (o.screen == now) { trail = trail + "/" + o.screen }
+                    if not (o.screen == now) { do show(o.screen, now, false) }
+                }
+            }
+
+            hear @Back as b {
+                let now = *vss.Screens.Flow.tip(trail)
+                let rest = *vss.Screens.Flow.shorter(trail)
+                if rest == "" {
+                    emit @BackedOut { screen: now }
+                } else {
+                    trail = rest
+                    do show(*vss.Screens.Flow.tip(rest), now, true)
+                }
+            }
+        }
+    }
+}

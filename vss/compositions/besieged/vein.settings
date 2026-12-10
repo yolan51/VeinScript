@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.Besieged]
+# The NEW candidate Spawner, at its Spawn copy: every clock runs twice as fast (the copy says 1.0), so the cave's
+# "one each 2 s" is one a second: 6 by 6.5 s, the ceiling. At 1.0 only 3 would have hatched.
+Spawn.pace = 2.0

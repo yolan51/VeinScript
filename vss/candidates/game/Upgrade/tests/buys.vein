@@ -1,0 +1,144 @@
+// Upgrade: a level is bought with coins and gems at the price written for it; each "no" is said and takes nothing.
+//   veinc run vss/candidates/game/Upgrade/tests/buys.vein --ticks 120
+// Ann holds 100 coins and 5 gems. The sword (level 0, top 2) sells level 1 for 30: bought, 70 left. This test then
+// prices level 2 at 60 and 2 gems: bought, 10 coins and 3 gems left. A third try: "max". The shield costs 500:
+// "cost", nothing taken. The ring is #Withheld: "not yet". The bow's price is for level 5 while it is level 0:
+// nothing is sold and nothing said. Bo has no $Gems and wants the charm (1 gem): "cost". Two uses of the helm in
+// one frame (5 coins a level): one level only.
+bundle Buys by vsstest {
+    need "vss.Upgrade"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Sword
+    mark #Shield
+    mark #Ring
+    mark #Bow
+    mark #Charm
+    mark #Helm
+
+    shard Shop from *vss.Upgrade.Shop.!Upgrade { tune withheld = "not yet" }
+
+    shard Seed {
+        SF thing(tag: int, coins: int, level: int, gems: int, top: int) {
+            let e = spawn()
+            attach $Level to e { level: 0 }
+            attach $Price to e { coins: coins }
+            attach $Next to e { level: level, gems: gems, top: top }
+            if tag == 1 { mark e #Sword }
+            if tag == 2 { mark e #Shield }
+            if tag == 3 { mark e #Ring #Withheld }
+            if tag == 4 { mark e #Bow }
+            if tag == 5 { mark e #Charm }
+            if tag == 6 { mark e #Helm }
+        }
+        run once {
+            let ann = spawn()
+            attach $Purse to ann { coins: 100 }
+            attach $Gems to ann { held: 5 }
+            mark ann #Ann
+            let bo = spawn()
+            attach $Purse to bo { coins: 100 }
+            mark bo #Bo
+            do thing(1, 30, 1, 0, 2)
+            do thing(2, 500, 1, 0, 0)
+            do thing(3, 1, 1, 0, 0)
+            do thing(4, 1, 5, 0, 0)
+            do thing(5, 0, 1, 1, 0)
+            do thing(6, 5, 1, 0, 0)
+        }
+    }
+
+    shard Check {
+        var frame = 0
+        var bad = 0
+        var bought = 0
+        var refusals = ""
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        SF press(buyer: int, tag: int) {
+            var who: Entity = 0
+            if buyer == 1 { target $Purse #Ann as a { who = a } } else { target $Purse #Bo as b { who = b } }
+            if tag == 1 { target $Level #Sword as x { emit @Used { who: who, what: x } } }
+            if tag == 2 { target $Level #Shield as x { emit @Used { who: who, what: x } } }
+            if tag == 3 { target $Level #Ring as x { emit @Used { who: who, what: x } } }
+            if tag == 4 { target $Level #Bow as x { emit @Used { who: who, what: x } } }
+            if tag == 5 { target $Level #Charm as x { emit @Used { who: who, what: x } } }
+            if tag == 6 { target $Level #Helm as x { emit @Used { who: who, what: x } } }
+        }
+        hear @Upgraded as u {
+            bought += 1
+            target $Price $Next #Sword on u.what as s {
+                s.Price.coins = 60
+                s.Next.level = 2
+                s.Next.gems = 2
+            }
+        }
+        hear @Refused as r { refusals += r.why + "," }
+        each tick {
+            frame += 1
+            if frame == 3 { do press(1, 1) }
+            if frame == 6 {
+                target $Purse $Gems #Ann as a {
+                    let c = a.Purse.coins
+                    do yes(c == 70, "level 1 of the sword for 30 coins: \(c) left")
+                }
+                target $Level #Sword as s {
+                    let l = s.Level.level
+                    do yes(l == 1, "the sword is level \(l)")
+                }
+                do press(1, 1)
+            }
+            if frame == 9 {
+                target $Purse $Gems #Ann as a {
+                    let c = a.Purse.coins
+                    let g = a.Gems.held
+                    do yes(c == 10 and g == 3, "level 2 for 60 coins and 2 gems: \(c) coins, \(g) gems left")
+                }
+                do press(1, 1)
+            }
+            if frame == 12 {
+                do yes(refusals == "max,", "a third try is refused at the ceiling (" + refusals + ")")
+                do press(1, 2)
+            }
+            if frame == 15 {
+                do yes(refusals == "max,cost,", "the shield at 500 is refused (" + refusals + ")")
+                do press(1, 3)
+            }
+            if frame == 18 {
+                do yes(refusals == "max,cost,not yet,", "the #Withheld ring is refused in the copy's words (" + refusals + ")")
+                do press(1, 4)
+            }
+            if frame == 21 {
+                do yes(refusals == "max,cost,not yet,", "a price for another level sells nothing and says nothing")
+                target $Level #Bow as s {
+                    let l = s.Level.level
+                    do yes(l == 0, "the bow is still level \(l)")
+                }
+                do press(2, 5)
+            }
+            if frame == 24 {
+                do yes(refusals == "max,cost,not yet,cost,", "gems asked of a buyer with no $Gems: refused (" + refusals + ")")
+                do press(2, 6)
+                do press(2, 6)
+            }
+            if frame == 27 {
+                target $Purse #Bo as b {
+                    let c = b.Purse.coins
+                    do yes(c == 95, "two uses in one frame buy one level: \(c) coins left")
+                }
+                target $Purse $Gems #Ann as a {
+                    let c = a.Purse.coins
+                    do yes(c == 10, "every refusal took nothing: \(c) coins")
+                }
+                do yes(bought == 3, "three sales in all (\(bought))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

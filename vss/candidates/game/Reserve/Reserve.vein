@@ -1,0 +1,73 @@
+// vss/candidates/game/Reserve/Reserve.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Flow from *vss.Reserve.Stock.!Refill { tune plane = "xy" }
+//   attach $Reserve to hero { have: 100.0, most: 100.0, fy: 123.75 }        // measured at her feet
+//   attach $Spring to tree { rate: 45.0, wide: 1300.0, high: 779.5, dy: 862.0 }
+//
+// The registry's $Mana { mp, max, regen } refills everywhere, always, and is named for one thing. Many games have a
+// stock that is spent by acting and only comes back in a PLACE: ammunition at a crate, water at a well, stamina at a
+// fire, syrup under a maple tree. Each writes the zone test and the refill in its own shard.
+//
+// The ideas: the stock is data on its holder ($Reserve), spent by whoever charges for something (it is one number:
+// `have`). A $Spring is a place that gives: an oval around a point near its $Position, and a rate. A holder whose
+// point (its place plus `fx fy`: its feet) is inside a spring's oval gains that spring's rate, wears #Refilling
+// while it does, and never holds more than `most`. `trickle` is what a holder gains anywhere.
+
+bundle Reserve by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every outside name is written in full.
+
+    publicator Stock {
+        // `have` folds: a refill and a payment in one frame both count, whichever shard runs first.
+        shared("A stock its holder spends: `have` of `most`. `trickle` a second comes back anywhere. `fx fy`: where the holder is measured, from its $Position.")
+        shape $Reserve { have: float folds sum = 100.0, most: float = 100.0, trickle: float = 0.0, fx: float = 0.0, fy: float = 0.0 }
+
+        shared("A place that refills: holders inside the oval `wide` x `high` (half-sizes) centred `dx dy` from its $Position gain `rate` a second.")
+        shape $Spring { rate: float = 10.0, wide: float = 5.0, high: float = 5.0, dx: float = 0.0, dy: float = 0.0 }
+
+        shared("Inside a $Spring and not yet full: gaining.")
+        mark #Refilling
+
+        shared("Copy it: each living $Reserve gains its trickle, and the rate of every $Spring whose oval its point is in, up to `most`.")
+        shard Refill {
+            tune("The plane springs lie on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Multiplies every spring's rate and every trickle.")
+            var flow: float = 1.0
+
+            each tick as t {
+                target $Position $Reserve not #Dead as h {
+                    var hy = h.Position.y
+                    if plane == "xz" { hy = h.Position.z }
+                    let px = h.Position.x + h.Reserve.fx
+                    let py = hy + h.Reserve.fy
+                    var gain = h.Reserve.trickle
+                    var inside = false
+                    target $Position $Spring not #Dead as s {
+                        var sy = s.Position.y
+                        if plane == "xz" { sy = s.Position.z }
+                        if s.Spring.wide > 0.0 and s.Spring.high > 0.0 {
+                            let ex = (px - (s.Position.x + s.Spring.dx)) / s.Spring.wide
+                            let ey = (py - (sy + s.Spring.dy)) / s.Spring.high
+                            if ex * ex + ey * ey < 1.0 {
+                                inside = true
+                                gain += s.Spring.rate
+                            }
+                        }
+                    }
+                    let room = h.Reserve.most - h.Reserve.have
+                    if room > 0.0 and gain > 0.0 {
+                        var add = gain * flow * t.delta
+                        if add > room { add = room }
+                        h.Reserve.have += add
+                    } else if room < 0.0 {
+                        // Its ceiling was lowered under what it holds.
+                        h.Reserve.have += room
+                    }
+                    if inside and room > 0.0 {
+                        if not (h carries #Refilling) { mark h #Refilling }
+                    } else if h carries #Refilling { unmark h #Refilling }
+                }
+            }
+        }
+    }
+}

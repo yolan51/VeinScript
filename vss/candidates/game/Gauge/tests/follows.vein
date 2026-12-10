@@ -1,0 +1,128 @@
+// Gauge: a bar follows its owner, is as wide as hp / max from the left, hides with a dead owner, goes with a gone one.
+//   veinc run vss/candidates/game/Gauge/tests/follows.vein --ticks 200
+// The wolf stands at 100 50 with 50 of 200. Its bar is 300 by 25, its corner 150 left and 200 above; the picture
+// is 64 wide (tune unit). The fill is 75 wide: its middle at -12.5 -137.5, its scale 1.171875 by 0.390625. The
+// backing is whole: its middle at 100, its scale 4.6875. The wolf walks to 400 90 and is healed past its max: both
+// follow, the fill is whole and no wider. Hurt below 0 the fill is 0 wide. Marked #Dead, both are #Hidden; alive
+// again they show. Destroyed, both are gone. A bar whose owner never was is gone at once.
+bundle FollowsTest by vsstest {
+    need "Vein.Core"
+    need "Vein.Graphics"
+    need "vss.Gauge"
+    need "vss.Mortality"
+    need "Vein.Console"
+
+    mark #Wolf
+    mark #Fill
+    mark #Orphan
+    event @Step { stage: int }
+
+    shard Bars from *vss.Gauge.Bars.!Gauge { tune unit = 64.0 }
+
+    shard Seed {
+        SF bar(of: Entity, back: bool) {
+            let b = spawn()
+            attach $Position to b { x: 0.0, y: 0.0, z: 5.0 }
+            attach $Scale to b { x: 1.0, y: 1.0, z: 1.0 }
+            attach $Gauge to b { of: of, wide: 300.0, high: 25.0, dx: -150.0, dy: -200.0 }
+            if back { mark b #Backing } else { mark b #Fill }
+        }
+        run once {
+            let w = spawn()
+            attach $Position to w { x: 100.0, y: 50.0, z: 0.0 }
+            attach $Health to w { hp: 50.0, max: 200.0 }
+            mark w #Wolf
+            do bar(w, false)
+            do bar(w, true)
+            let o = spawn()
+            attach $Position to o { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Scale to o { x: 1.0, y: 1.0, z: 1.0 }
+            attach $Gauge to o { of: 0 }
+            mark o #Orphan
+        }
+        hear @Step as s {
+            target $Position $Health #Wolf as w {
+                if s.stage == 1 {
+                    w.Position.x = 400.0
+                    w.Position.y = 90.0
+                    w.Health.hp = 260.0
+                }
+                if s.stage == 2 { w.Health.hp = -30.0 }
+                if s.stage == 3 { mark w #Dead }
+                if s.stage == 4 {
+                    unmark w #Dead
+                    w.Health.hp = 100.0
+                }
+                if s.stage == 5 { destroy w }
+            }
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+        fn near(a: float, b: float) return bool { return a - b < 0.001 and b - a < 0.001 }
+        each tick as t {
+            clock += t.delta
+            if stage == 0 and clock >= 0.2 {
+                stage = 1
+                target $Position $Scale $Gauge #Fill as g {
+                    do yes(near(g.Position.x, -12.5) and near(g.Position.y, -137.5), "the fill sits on the left of its rectangle: middle at \(g.Position.x) \(g.Position.y)")
+                    do yes(near(g.Scale.x, 1.171875) and near(g.Scale.y, 0.390625), "and is hp / max of the width, in the picture's units: \(g.Scale.x) by \(g.Scale.y)")
+                    do yes(g.Position.z == 5.0, "its draw order is left alone")
+                }
+                target $Position $Scale $Gauge #Backing as g {
+                    do yes(near(g.Position.x, 100.0) and near(g.Scale.x, 4.6875), "the backing is whole: middle at \(g.Position.x), scale \(g.Scale.x)")
+                }
+                var orphans = 0
+                target $Gauge #Orphan as o { orphans += 1 }
+                do yes(orphans == 0, "a bar with no owner is gone")
+                emit @Step { stage: 1 }
+            }
+            if stage == 1 and clock >= 0.4 {
+                stage = 2
+                target $Position $Scale $Gauge #Fill as g {
+                    do yes(near(g.Position.x, 400.0) and near(g.Position.y, -97.5) and near(g.Scale.x, 4.6875), "it follows, and past its max it is whole and no wider: \(g.Position.x) \(g.Position.y), scale \(g.Scale.x)")
+                }
+                emit @Step { stage: 2 }
+            }
+            if stage == 2 and clock >= 0.6 {
+                stage = 3
+                target $Position $Scale $Gauge #Fill as g {
+                    do yes(near(g.Scale.x, 0.0) and near(g.Position.x, 250.0), "below 0 it is 0 wide, at the left edge: \(g.Position.x)")
+                    do yes(not (g carries #Hidden), "and still shown")
+                }
+                emit @Step { stage: 3 }
+            }
+            if stage == 3 and clock >= 0.8 {
+                stage = 4
+                var hidden = 0
+                target $Gauge #Hidden as g { hidden += 1 }
+                do yes(hidden == 2, "a dead owner's bars are hidden: \(hidden)")
+                emit @Step { stage: 4 }
+            }
+            if stage == 4 and clock >= 1.0 {
+                stage = 5
+                var hidden = 0
+                target $Gauge #Hidden as g { hidden += 1 }
+                do yes(hidden == 0, "alive again, they show")
+                emit @Step { stage: 5 }
+            }
+            if stage == 5 and clock >= 1.2 {
+                stage = 6
+                var left = 0
+                target $Gauge as g { left += 1 }
+                do yes(left == 0, "a gone owner's bars are gone")
+                if bad == 0 { do print("PASS") }
+                do quit(bad)
+            }
+        }
+    }
+}

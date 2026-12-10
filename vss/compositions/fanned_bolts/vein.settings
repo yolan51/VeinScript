@@ -1,0 +1,7 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.FannedBolts]
+# The NEW candidate Volley, at its Volleys copy: a fan is 5 degrees wide here (the copy's default is 12). At 12 the
+# two side bolts pass 4.2 beside the brute (its box is 3 each side) and only the middle one hits.
+Volleys.fanAngle = 5.0
+# The brute stands 20 away: a turned bolt is aimed at least this far (the default, 300, is a survivors map's scale).
+Volleys.minDistance = 10.0

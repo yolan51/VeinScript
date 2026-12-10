@@ -1,0 +1,61 @@
+// Walk's tunes at the copy: `plane = "xz"` (a 3D floor), `pace = 0.5`, a standing roll that goes back and left.
+//   veinc run vss/candidates/game/Walk/tests/floor.vein --ticks 200
+// Ann is steered 0 1 at walk 10: on "xz" that is along z, y never moves; at pace 0.5 she covers 5 a second. Bo rolls
+// from standing: idle -3 -4 is length 5, so he heads -0.6 -0.8; roll 20 for 0.5 s at pace 0.5 is 5: x -3, z -4.
+bundle FloorTest by vsstest {
+    need "vss.Walk"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+
+    shard Feet from *vss.Walk.Feet.!Walk { tune plane = "xz"  tune pace = 0.5  tune idleX = -3.0  tune idleY = -4.0 }
+
+    shard Seed {
+        run once {
+            let ann = spawn()
+            attach $Position to ann { x: 0.0, y: 2.0, z: 0.0 }
+            attach $Paces to ann { walk: 10.0 }
+            attach $Steer to ann { y: 1.0 }
+            mark ann #Ann
+            let bo = spawn()
+            attach $Position to bo { x: 0.0, y: 2.0, z: 0.0 }
+            attach $Paces to bo { roll: 20.0, rollFor: 0.5 }
+            attach $Steer to bo { }
+            mark bo #Bo
+        }
+    }
+
+    shard Check {
+        var clock = 0.0
+        var bad = 0
+        var asked = false
+        SF near(got: float, want: float, slack: float, words: string) {
+            let off = got - want
+            if off <= slack and off >= 0.0 - slack { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want) (within \(slack))")
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            if not asked {
+                asked = true
+                target $Paces #Bo as b { emit @RollAsked { who: b } }
+            }
+            if clock >= 2.0 {
+                target $Position #Ann as a {
+                    do near(a.Position.z, 5.0 * clock, 10.0 * t.delta, "plane xz, pace 0.5: steer y moves z at half pace")
+                    do near(a.Position.y, 2.0, 0.0, "height is not touched")
+                    do near(a.Position.x, 0.0, 0.0, "x is not touched")
+                }
+                target $Position #Bo as b {
+                    do near(b.Position.x, -3.0, 0.0001, "idleX idleY: a standing roll heads -0.6 -0.8 (x)")
+                    do near(b.Position.z, -4.0, 0.0001, "idleX idleY: a standing roll heads -0.6 -0.8 (z)")
+                    do near(b.Position.y, 2.0, 0.0, "a roll does not touch height")
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

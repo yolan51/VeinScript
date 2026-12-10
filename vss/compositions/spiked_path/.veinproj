@@ -1,0 +1,4 @@
+{
+  "Principal": "spiked_path.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

@@ -1,0 +1,4 @@
+{
+  "Principal": "walled_walk.vein",
+  "Bundles": [ "../../candidates/game" ]
+}

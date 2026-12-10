@@ -1,0 +1,114 @@
+// vss/candidates/game/Blast/Blast.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Blasts from *vss.Blast.Area.!Blast { tune plane = "xy" }
+//   attach $Blast to boom  { power: 250.0, radius: 280.0, side: 1, owner: hero }             // once, now
+//   attach $Blast to wind  { power: 120.0, radius: 330.0, side: 1, every: 0.47, times: 0, push: 80.0 }   // each spin
+//   attach $Blast to strike { power: 200.0, radius: 180.0, side: 1, wait: 0.6, feet: true }   // when it lands
+//
+// An explosion, a shock wave, a whirlwind, a meteor that lands: everyone within a distance of a point is hurt at
+// once, whatever they touch. vss.Shot hurts whose BOX it overlaps and remembers each victim; vss.Hazard hurts who
+// stands on a cell of a grid. Neither is a circle around a point, struck at a moment.
+//
+// The ideas: a blast is data on an identity with a place ($Blast). When its moment comes (`wait` seconds after it
+// is attached, then again each `every`), every living body of another $Team side whose point (the middle of its
+// $Box, or the middle of its bottom edge with `feet`) is closer than `radius` is struck through vss.Wounds'
+// @Strike, and may be pushed straight away from the centre. After its last strike $Blast is taken off and
+// @BlastOver said; the identity stays: it is usually the picture of the explosion, and ending that is the game's.
+// The push is done in a hear, so it adds to whatever walks the victim that frame.
+
+bundle Blast by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27). The copier needs "vss.Blocked" ($Box), "vss.Wounds"
+    // (@Strike) and the registry ($Position, $Health, $Team, #Dead).
+
+    publicator Area {
+        shared("Strikes `power` on every body of another side than `side` whose point is within `radius` of its $Position.")
+        shape $Blast {
+            power: float = 1.0
+            radius: float = 1.0
+            side: int = 0
+            owner: Entity = 0
+            // Seconds before its first strike; then again each `every` seconds (0: once), `times` in all (0: until taken off).
+            wait: float = 0.0
+            every: float = 0.0
+            times: int = 1
+            // Each victim is moved this far, straight away from the centre.
+            push: float = 0.0
+            // false: a body is measured at the middle of its $Box. true: at the middle of its bottom edge.
+            feet: bool = false
+            // The shard's own: seconds since it was attached, strikes given.
+            age: float = 0.0
+            done: int = 0
+        }
+
+        shared("A blast at `x y` struck `victim` for `amount` (before armour) and pushes it `push` away from there.")
+        event @BlastStruck { blast: Entity, victim: Entity, amount: float, x: float, y: float, push: float }
+        shared("A blast gave a strike: `struck` bodies were in it. `last`: it was its last, and its $Blast is taken off.")
+        event @BlastOver { blast: Entity, x: float, y: float, struck: int, last: bool }
+
+        shared("Copy it: each $Blast strikes whoever is within its radius when its moment comes, through vss.Wounds' @Strike.")
+        shard Blast {
+            tune("The plane blasts are measured on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Multiplies every blast's power.")
+            var force: float = 1.0
+
+            each tick as t {
+                target $Position $Blast as b {
+                    let age = b.Blast.age + t.delta
+                    b.Blast.age = age
+                    // Its next moment: `wait`, then one `every` later for each strike given.
+                    if age >= b.Blast.wait + float(b.Blast.done) * b.Blast.every {
+                        let bx = b.Position.x
+                        var bz = b.Position.y
+                        if plane == "xz" { bz = b.Position.z }
+                        let reach = b.Blast.radius * b.Blast.radius
+                        let amount = b.Blast.power * force
+                        var struck = 0
+                        target $Position $Box $Health $Team not #Dead as v {
+                            if not (v.Team.side == b.Blast.side) {
+                                var vz = v.Position.y
+                                if plane == "xz" { vz = v.Position.z }
+                                let px = v.Position.x + (v.Box.left + v.Box.right) / 2.0
+                                var pz = vz + (v.Box.top + v.Box.bottom) / 2.0
+                                if b.Blast.feet { pz = vz + v.Box.bottom }
+                                let ex = px - bx
+                                let ez = pz - bz
+                                if ex * ex + ez * ez < reach {
+                                    struck += 1
+                                    emit *vss.Wounds.Blows.@Strike { victim: v, attacker: b.Blast.owner, amount: amount }
+                                    emit *vss.Blast.Area.@BlastStruck { blast: b, victim: v, amount: amount, x: bx, y: bz, push: b.Blast.push }
+                                }
+                            }
+                        }
+                        let done = b.Blast.done + 1
+                        b.Blast.done = done
+                        let last = b.Blast.every <= 0.0 or (b.Blast.times > 0 and done >= b.Blast.times)
+                        emit *vss.Blast.Area.@BlastOver { blast: b, x: bx, y: bz, struck: struck, last: last }
+                        if last { unattach $Blast from b }
+                    }
+                }
+            }
+
+            // The push, in a hear: it adds to whatever else moves the victim this frame.
+            hear *vss.Blast.Area.@BlastStruck as s {
+                if s.push > 0.0 {
+                    target $Position $Box on s.victim as v {
+                        var vz = v.Position.y
+                        if plane == "xz" { vz = v.Position.z }
+                        let ex = v.Position.x + (v.Box.left + v.Box.right) / 2.0 - s.x
+                        let ez = vz + (v.Box.top + v.Box.bottom) / 2.0 - s.y
+                        let far = *Vein.Math.Roots.sqrt(ex * ex + ez * ez)
+                        var ux = 1.0
+                        var uz = 0.0
+                        if far > 0.0 {
+                            ux = ex / far
+                            uz = ez / far
+                        }
+                        v.Position.x = v.Position.x + ux * s.push
+                        if plane == "xz" { v.Position.z = vz + uz * s.push } else { v.Position.y = vz + uz * s.push }
+                    }
+                }
+            }
+        }
+    }
+}

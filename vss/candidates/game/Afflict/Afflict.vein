@@ -1,0 +1,260 @@
+// vss/candidates/game/Afflict/Afflict.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Ails from *vss.Afflict.Ails.!Afflict
+//   emit *vss.Afflict.Ails.@Afflict { who: monster, by: hero, burn: 15.0, slow: 0.3, chill: true, marking: 0.2, charge: 50.0, tag: "bomb" }
+//   (each frame: monster's $Ailing.taken multiplies what strikes it, its $Ailing.pace what it may walk)
+//   hear *vss.Afflict.Ails.@Charged as c { … a blast of c.harm at c.x c.y … }
+//
+// Action games put timed conditions on what they hit: it burns for a while, walks slower, freezes after a few cold
+// hits, takes more from every blow while marked, or carries a charge that goes off a moment later (or when it dies).
+// Each game writes them as a handful of counters on its monster and a step that counts them down; ProjectQ's
+// enemy_status_step is sixty lines of exactly that. They are the same in every game, so they are a faculty.
+//
+// One @Afflict is one hit's conditions on `who` (any field left 0 or false adds nothing):
+//   burn B     it loses B health a second for `burnFor` seconds; a new burn refreshes the time and keeps the higher B.
+//              The loss is a vss.Wounds @Strike each frame with no attacker (so no attacker's bonus multiplies it).
+//   slow S     for `slowFor` seconds it walks at 1 - S of its pace; keeps the highest, never more than `slowMost`.
+//   chill      counts toward a freeze: the `chills`-th chill within `chillWindow` seconds of the one before freezes it
+//              for `freezeFor` x its $Ailing.resist seconds (resist 0: never), then it cannot be chilled for
+//              `immuneFor` more seconds. Frozen it walks at 0 and takes `frozenTaken` more from every strike.
+//   mark M     for `markFor` seconds it takes M more from every strike (the highest M).
+//   charge H   if it carries none: in `chargeFor` seconds (or at once if it dies first) @Charged says H, where, whose.
+// What it shows each frame is data on it: $Ailing.taken (x every strike: the game multiplies by it where it lands
+// strikes) and $Ailing.pace (x its walking speed), and the marks #Burning #Slowed #Frozen #Marked (for a tint).
+// $Ailing is attached by the first @Afflict; a game attaches it itself to set `resist` (a boss: 0).
+
+bundle Afflict by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27). The copier needs "vss.Wounds" (@Strike, which it
+    // emits for a burn), "vss.Blocked" ($Box: a charge goes off at the box's middle) and the registry ($Position,
+    // $Health, #Dead, @Died).
+
+    publicator Ails {
+        shared("A body's timed conditions; taken and pace are what they do now: x every strike on it, x its walking speed.")
+        shape $Ailing {
+            taken: float = 1.0
+            pace: float = 1.0
+            // 1: freezes as long as `freezeFor`; 0.5 half as long; 0 never.
+            resist: float = 1.0
+            // The shard's own: seconds left of each, and their strength.
+            burn: float = 0.0
+            burnDps: float = 0.0
+            slow: float = 0.0
+            slowBy: float = 0.0
+            chills: int = 0
+            chillLeft: float = 0.0
+            freeze: float = 0.0
+            immune: float = 0.0
+            marked: float = 0.0
+            markBy: float = 0.0
+            charge: float = 0.0
+            chargeHarm: float = 0.0
+            chargeBy: Entity = 0
+            chargeTag: string = ""
+        }
+
+        shared("Burning, slowed, frozen, marked now: for a tint.")
+        mark #Burning
+        shared("Walking slower now.")
+        mark #Slowed
+        shared("Frozen now: it walks at 0 (and a game may stop its attacks).")
+        mark #Frozen
+        shared("Marked now: it takes more from every strike.")
+        mark #Marked
+
+        shared("One hit's conditions on `who`, by `by`: burn (health a second), slow (part of its pace), chill, mark, charge (its harm).")
+        event @Afflict { who: Entity, by: Entity = 0, burn: float = 0.0, slow: float = 0.0, chill: bool = false, marking: float = 0.0, charge: float = 0.0, tag: string = "" }
+
+        shared("A charge went off on `who` (its time came, or it died): `harm` at `x y`, by `by`.")
+        event @Charged { who: Entity, by: Entity, x: float, y: float, harm: float, tag: string }
+
+        shared("Copy it: @Afflict puts timed conditions on a body; $Ailing says what they do to it now.")
+        shard Afflict {
+            tune("Seconds a burn lasts (refreshed by each burning hit).")
+            var burnFor: float = 3.0
+            tune("Seconds a slow lasts (refreshed).")
+            var slowFor: float = 2.0
+            tune("The most a slow takes from a pace.")
+            var slowMost: float = 0.8
+            tune("Seconds within which chills count toward a freeze (refreshed by each chill).")
+            var chillWindow: float = 2.0
+            tune("How many chills freeze.")
+            var chills: int = 3
+            tune("Seconds a freeze lasts, x the body's resist.")
+            var freezeFor: float = 1.0
+            tune("Seconds after a freeze that the body cannot be chilled.")
+            var immuneFor: float = 3.0
+            tune("What a frozen body takes more from every strike (0.3: 30 % more).")
+            var frozenTaken: float = 0.3
+            tune("Seconds a mark lasts (refreshed).")
+            var markFor: float = 4.0
+            tune("Seconds before a charge goes off.")
+            var chargeFor: float = 1.0
+
+            // The body's place for a charge: the middle of its $Box.
+            SF burst(who: Entity) {
+                target $Ailing $Position $Box on who as b {
+                    if b.Ailing.charge > 0.0 {
+                        emit *vss.Afflict.Ails.@Charged { who: who, by: b.Ailing.chargeBy, x: b.Position.x + (b.Box.left + b.Box.right) / 2.0, y: b.Position.y + (b.Box.top + b.Box.bottom) / 2.0, harm: b.Ailing.chargeHarm, tag: b.Ailing.chargeTag }
+                        b.Ailing.charge = 0.0
+                    }
+                }
+            }
+
+            hear *vss.Afflict.Ails.@Afflict as a {
+                var has = false
+                target $Ailing on a.who as b { has = true }
+                // Read from the body as it was this frame (or a fresh one), written once.
+                var burn = 0.0
+                var burnDps = 0.0
+                var slow = 0.0
+                var slowBy = 0.0
+                var chilled = 0
+                var chillLeft = 0.0
+                var freeze = 0.0
+                var immune = 0.0
+                var marked = 0.0
+                var markBy = 0.0
+                var charge = 0.0
+                var resist = 1.0
+                target $Ailing on a.who as b {
+                    burn = b.Ailing.burn
+                    burnDps = b.Ailing.burnDps
+                    slow = b.Ailing.slow
+                    slowBy = b.Ailing.slowBy
+                    chilled = b.Ailing.chills
+                    chillLeft = b.Ailing.chillLeft
+                    freeze = b.Ailing.freeze
+                    immune = b.Ailing.immune
+                    marked = b.Ailing.marked
+                    markBy = b.Ailing.markBy
+                    charge = b.Ailing.charge
+                    resist = b.Ailing.resist
+                }
+                if a.burn > 0.0 {
+                    burn = burnFor
+                    if a.burn > burnDps { burnDps = a.burn }
+                }
+                if a.slow > 0.0 {
+                    slow = slowFor
+                    var most = a.slow
+                    if most > slowMost { most = slowMost }
+                    if most > slowBy { slowBy = most }
+                }
+                if a.chill and freeze <= 0.0 and immune <= 0.0 and resist > 0.0 {
+                    chilled += 1
+                    chillLeft = chillWindow
+                    if chilled >= chills {
+                        chilled = 0
+                        freeze = freezeFor * resist
+                        immune = freeze + immuneFor
+                    }
+                }
+                if a.marking > 0.0 {
+                    marked = markFor
+                    if a.marking > markBy { markBy = a.marking }
+                }
+                var charged = false
+                if a.charge > 0.0 and charge <= 0.0 { charged = true }
+                let put = has
+                if put {
+                    target $Ailing on a.who as b {
+                        b.Ailing.burn = burn
+                        b.Ailing.burnDps = burnDps
+                        b.Ailing.slow = slow
+                        b.Ailing.slowBy = slowBy
+                        b.Ailing.chills = chilled
+                        b.Ailing.chillLeft = chillLeft
+                        b.Ailing.freeze = freeze
+                        b.Ailing.immune = immune
+                        b.Ailing.marked = marked
+                        b.Ailing.markBy = markBy
+                        if charged {
+                            b.Ailing.charge = chargeFor
+                            b.Ailing.chargeHarm = a.charge
+                            b.Ailing.chargeBy = a.by
+                            b.Ailing.chargeTag = a.tag
+                        }
+                    }
+                } else {
+                    var left = 0.0
+                    var harm = 0.0
+                    if charged {
+                        left = chargeFor
+                        harm = a.charge
+                    }
+                    target $Health not #Dead on a.who as h {
+                        attach $Ailing to h { burn: burn, burnDps: burnDps, slow: slow, slowBy: slowBy, chills: chilled, chillLeft: chillLeft, freeze: freeze, immune: immune, marked: marked, markBy: markBy, charge: left, chargeHarm: harm, chargeBy: a.by, chargeTag: a.tag }
+                    }
+                }
+            }
+
+            // A body that dies with a charge on it lets it go at once.
+            hear @Died as d { do burst(d.who) }
+
+            each tick as t {
+                target $Ailing $Health not #Dead as b {
+                    let dt = t.delta
+                    // Burn: health lost every frame, as a strike with no attacker.
+                    if b.Ailing.burn > 0.0 {
+                        emit *vss.Wounds.Blows.@Strike { victim: b, amount: b.Ailing.burnDps * min(dt, b.Ailing.burn) }
+                        let left = b.Ailing.burn - dt
+                        if left <= 0.0 {
+                            b.Ailing.burn = 0.0
+                            b.Ailing.burnDps = 0.0
+                        } else { b.Ailing.burn = left }
+                    }
+                    var slowBy = b.Ailing.slowBy
+                    if b.Ailing.slow > 0.0 {
+                        let left = b.Ailing.slow - dt
+                        if left <= 0.0 {
+                            b.Ailing.slow = 0.0
+                            b.Ailing.slowBy = 0.0
+                            slowBy = 0.0
+                        } else { b.Ailing.slow = left }
+                    }
+                    if b.Ailing.chillLeft > 0.0 {
+                        let left = b.Ailing.chillLeft - dt
+                        if left <= 0.0 {
+                            b.Ailing.chillLeft = 0.0
+                            b.Ailing.chills = 0
+                        } else { b.Ailing.chillLeft = left }
+                    }
+                    let frozen = b.Ailing.freeze > 0.0
+                    if frozen { b.Ailing.freeze = max(0.0, b.Ailing.freeze - dt) }
+                    if b.Ailing.immune > 0.0 { b.Ailing.immune = max(0.0, b.Ailing.immune - dt) }
+                    var markBy = b.Ailing.markBy
+                    if b.Ailing.marked > 0.0 {
+                        let left = b.Ailing.marked - dt
+                        if left <= 0.0 {
+                            b.Ailing.marked = 0.0
+                            b.Ailing.markBy = 0.0
+                            markBy = 0.0
+                        } else { b.Ailing.marked = left }
+                    }
+                    if b.Ailing.charge > 0.0 {
+                        let left = b.Ailing.charge - dt
+                        if left <= 0.0 { do burst(b) } else { b.Ailing.charge = left }
+                    }
+                    // What it all does now.
+                    var taken = 1.0 + markBy
+                    if frozen { taken = taken * (1.0 + frozenTaken) }
+                    var pace = 1.0 - slowBy
+                    if frozen { pace = 0.0 }
+                    if not (b.Ailing.taken == taken) { b.Ailing.taken = taken }
+                    if not (b.Ailing.pace == pace) { b.Ailing.pace = pace }
+                    let burning = b.Ailing.burn > 0.0
+                    if burning and not (b carries #Burning) { mark b #Burning }
+                    if not burning and b carries #Burning { unmark b #Burning }
+                    let slowed = slowBy > 0.0 and not frozen
+                    if slowed and not (b carries #Slowed) { mark b #Slowed }
+                    if not slowed and b carries #Slowed { unmark b #Slowed }
+                    if frozen and not (b carries #Frozen) { mark b #Frozen }
+                    if not frozen and b carries #Frozen { unmark b #Frozen }
+                    let marked = markBy > 0.0
+                    if marked and not (b carries #Marked) { mark b #Marked }
+                    if not marked and b carries #Marked { unmark b #Marked }
+                }
+            }
+        }
+    }
+}

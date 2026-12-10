@@ -1,0 +1,81 @@
+// vss/compositions/walled_walk — a steered hero, a wall she slides along and a field she cannot leave.
+//
+//   veinc run vss/compositions/walled_walk/walled_walk.vein --ticks 400
+//
+// Every rule is a copied shard:
+//   - the earlier candidate Walk moves the hero where her $Steer says (down and right, 10 a second);
+//   - the NEW candidate Blocked puts her back outside the wall each frame, the shallow way, and inside the field.
+// Walk knows no wall and Blocked no walker: Blocked runs in `settled`, after she has moved. The game's own lines are
+// the world. Her box is 1 around her place; the wall's left face is at x 10, so she stops at x 9 (after 1.27 s) and
+// keeps going down at 7.07 a second: the slide. The field ends at y 20; kept 1 inside (vein.settings) she ends at 18.
+
+bundle WalledWalk by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "vss.Walk"
+    need "vss.Blocked"
+
+    mark #Hero
+
+    shard Feet from *vss.Walk.Feet.!Walk
+    shard Walls from *vss.Blocked.Walls.!Blocking
+    shard Edge from *vss.Blocked.Walls.!Fence { tune margin = 0.0 }
+
+    shard World {
+        run once {
+            let hero = spawn()
+            attach $Position to hero { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Paces to hero { walk: 10.0 }
+            attach $Steer to hero { x: 1.0, y: 1.0 }
+            attach $Box to hero { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            mark hero #Hero #Fenced
+
+            let wall = spawn()
+            attach $Position to wall { x: 11.0, y: 0.0, z: 0.0 }
+            attach $Box to wall { left: -1.0, top: -50.0, right: 1.0, bottom: 50.0 }
+            mark wall #Solid
+
+            let field = spawn()
+            attach $Fence to field { left: -5.0, top: -5.0, right: 100.0, bottom: 20.0 }
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var stage = 0
+        var bad = 0
+        SF near(got: float, want: float, slack: float, words: string) {
+            let off = got - want
+            if off <= slack and off >= 0.0 - slack { do print("ok   " + words + ": \(got)") } else {
+                do print("FAIL " + words + ": \(got), wanted \(want) (within \(slack))")
+                bad += 1
+            }
+        }
+        each tick as t {
+            clock += t.delta
+            let slack = 15.0 * t.delta
+            if stage == 0 and clock >= 1.0 {
+                stage = 1
+                target $Position #Hero as h {
+                    do near(h.Position.x, 7.0710678 * clock, slack, "Walk: free ground, x")
+                    do near(h.Position.y, 7.0710678 * clock, slack, "Walk: free ground, y")
+                }
+            }
+            if stage == 1 and clock >= 2.0 {
+                stage = 2
+                target $Position #Hero as h {
+                    do near(h.Position.x, 9.0, 0.0001, "Walk + Blocked: stopped at the wall's face")
+                    do near(h.Position.y, 7.0710678 * clock, slack, "Walk + Blocked: and slides down it at her pace")
+                }
+            }
+            if stage == 2 and clock >= 4.0 {
+                stage = 3
+                target $Position #Hero as h {
+                    do near(h.Position.x, 9.0, 0.0001, "still at the wall")
+                    do near(h.Position.y, 18.0, 0.0001, "Fence: kept `margin` inside the field's edge (vein.settings)")
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

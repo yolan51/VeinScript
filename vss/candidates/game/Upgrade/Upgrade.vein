@@ -1,0 +1,79 @@
+// vss/candidates/game/Upgrade/Upgrade.vein — CANDIDATE (VSS shard factory, 2026-12-09).
+//
+//   shard Shop from *vss.Upgrade.Shop.!Upgrade
+//   attach $Level to kunai { level: 0 }   attach $Price to kunai { coins: 500 }
+//   attach $Next to kunai { level: 1, top: 10 }
+//   emit @Used { who: account, what: kunai }      → kunai is level 1, 500 coins left the account's $Purse, @Upgraded
+//
+// The registry has what a thing costs to MAKE money (@Produced, @Sold: vss.Till) and nothing for spending it on
+// getting better: a skill's next rank, a passive's next step, a tower's next tier. The game this was written for (a
+// survivors game: 12 skills of 10 ranks, 21 passives of 20, each rank priced in gold and, later, gems) wrote the same
+// five lines four times: at the ceiling? can pay? take it, add one, save.
+//
+// The ideas: the price of the NEXT level is data on the thing (the registry's $Price in coins; $Next says which level
+// that price buys, its gems and the ceiling), written by whoever knows the game's price list (a curve, a table), so a price that has not caught up with the level sells
+// nothing. Buying is the registry's @Used by someone with a $Purse; a second currency is the buyer's $Gems. A thing
+// that cannot be bought for a reason of the game's own is #Withheld. Every "no" is the registry's @Refused in words
+// the copier sets. One sale a frame: the price of the next has to be written first.
+
+bundle Upgrade by vss {
+
+    publicator Shop {
+        shared("The level on sale: `level` is the $Level its $Price buys, `gems` what it costs besides, `top` the highest there is (0: no ceiling).")
+        shape $Next { level: int = 1, gems: int = 0, top: int = 0 }
+
+        shared("A second currency held, rarer than $Purse's coins; many gains add up.")
+        shape $Gems { held: int folds sum = 0 }
+
+        shared("Not for sale now, whatever the buyer holds: the game marks it, and unmarks it.")
+        mark #Withheld
+
+        shared("`who` bought `what` its next level, now `level`, for `coins` and `gems`.")
+        event @Upgraded { who: Entity, what: Entity, level: int, coins: int = 0, gems: int = 0 }
+
+        shared("Copy it: @Used on a thing with $Price, $Next and $Level takes the price from the user's $Purse (and $Gems) and adds a level.")
+        shard Upgrade {
+            tune("@Refused why, at the ceiling.")
+            var full: string = "max"
+            tune("@Refused why, when the buyer cannot pay.")
+            var poor: string = "cost"
+            tune("@Refused why, for a #Withheld thing.")
+            var withheld: string = "withheld"
+
+            var busy: bool = false
+
+            each tick { busy = false }
+
+            hear @Used as u {
+                target $Price $Next $Level on u.what as t {
+                    let next = t.Level.level + 1
+                    if t.Next.top > 0 and next > t.Next.top {
+                        emit @Refused { who: u.who, what: u.what, why: full }
+                    } else if t carries #Withheld {
+                        emit @Refused { who: u.who, what: u.what, why: withheld }
+                    } else if t.Next.level == next and not busy {
+                        var coins = 0
+                        var gems = 0
+                        var purse = false
+                        target $Purse on u.who as p {
+                            coins = p.Purse.coins
+                            purse = true
+                        }
+                        target $Gems on u.who as g { gems = g.Gems.held }
+                        if purse and coins >= t.Price.coins and gems >= t.Next.gems {
+                            busy = true
+                            target $Purse on u.who as p { p.Purse.coins -= t.Price.coins }
+                            if t.Next.gems > 0 {
+                                target $Gems on u.who as g { g.Gems.held -= t.Next.gems }
+                            }
+                            t.Level.level = next
+                            emit @Upgraded { who: u.who, what: u.what, level: next, coins: t.Price.coins, gems: t.Next.gems }
+                        } else {
+                            emit @Refused { who: u.who, what: u.what, why: poor }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

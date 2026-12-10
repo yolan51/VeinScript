@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.SpikedPath]
+# The NEW candidate Shot, at its Shots copy: every shot strikes twice as hard (the copy says 1.0), so the spikes'
+# 5 is 10 and the hunter's 20 hp last two strikes. At 1.0 it would take four.
+Shots.force = 2.0

@@ -1,0 +1,5 @@
+# The project's values (D21). The line is asserted by the program: delete it and its checks FAIL.
+[vsscomp.SelfFiring]
+# The NEW candidate AutoCast, at its Casting copy: every cooldown is halved (the copy says 1.0), so the bolt's 1 s is
+# half a second: three bolts by 1.0 s and the brute (30 hp) dead by 1.5 s. At 1.0 the third would leave at 2 s.
+Casting.haste = 0.5

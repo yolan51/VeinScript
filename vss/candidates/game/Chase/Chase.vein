@@ -1,0 +1,107 @@
+// vss/candidates/game/Chase/Chase.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Hunt from *vss.Chase.Hunt.!Chase { tune plane = "xy" }
+//   attach $Chaser to monster { speed: 480.0, reach: 500.0 }      mark hero #Quarry
+//
+// vss.Pursue + vss.Seek already send a body after another: Pursue writes a $Motion, Seek walks to it. Three things
+// make that pair wrong for a horde on a 2D map. They measure in 3D, and a 2D host draws by z, so a monster drawn
+// behind the hero is "far" from her and is walked through z toward her. Pursue takes the FIRST living body of
+// another side, not the nearest. And every pursuer needs a $Team, a $Health quarry, a $Motion and a $Speed, where
+// a horde needs one number: how fast.
+//
+// The ideas: a chaser walks straight at the nearest #Quarry, measured on the copy's plane only. Its own numbers are
+// data ($Chaser): its speed, how near it stops (`keep`), how near counts as in reach (`reach`). The shard keeps its
+// heading and its gap there too, so the game can face it and time its attack without measuring again, and says what
+// it is doing with marks: #Holding, #InReach. A body that must stand (winding up a blow, frozen) is #Rooted by
+// whoever roots it. `pace` on the body is for whoever slows it. What stops it at a wall is a blocker's business.
+
+bundle Chase by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every outside name is written in full.
+
+    publicator Hunt {
+        shared("Walks at the nearest #Quarry: `speed` a second (times `pace`), stops inside `keep`, is #InReach inside `reach`.")
+        shape $Chaser {
+            speed: float = 4.0
+            keep: float = 0.0
+            reach: float = 0.0
+            pace: float = 1.0
+            // The shard's own, for whoever faces it or times its blow: heading (length 1) and distance to its quarry.
+            dx: float = 0.0
+            dy: float = 0.0
+            gap: float = 0.0
+        }
+
+        shared("What chasers go for. The nearest living one is chosen, each frame.")
+        mark #Quarry
+        shared("Stands where it is: a copied Chase neither moves nor turns it.")
+        mark #Rooted
+        shared("Its quarry is nearer than its `keep`: it stands.")
+        mark #Holding
+        shared("Its quarry is nearer than its `reach`.")
+        mark #InReach
+
+        shared("Copy it: each living $Chaser that is not #Rooted steps toward the nearest living #Quarry on the copy's plane.")
+        shard Chase {
+            tune("The plane distances are measured and steps taken on: \"xy\" (a 2D game) or \"xz\" (a 3D floor).")
+            var plane: string = "xy"
+            tune("Multiplies every chaser's speed: 0.0 freezes the horde.")
+            var pace: float = 1.0
+
+            each tick as t {
+                target $Position $Chaser not #Rooted not #Dead as c {
+                    var cy = c.Position.y
+                    if plane == "xz" { cy = c.Position.z }
+                    var found = false
+                    var best = 0.0
+                    var tx = 0.0
+                    var ty = 0.0
+                    target $Position #Quarry not #Dead as q {
+                        var qy = q.Position.y
+                        if plane == "xz" { qy = q.Position.z }
+                        let ex = q.Position.x - c.Position.x
+                        let ey = qy - cy
+                        let d = ex * ex + ey * ey
+                        if not found or d < best {
+                            found = true
+                            best = d
+                            tx = ex
+                            ty = ey
+                        }
+                    }
+                    if found {
+                        let gap = *Vein.Math.Roots.sqrt(best)
+                        var hx = c.Chaser.dx
+                        var hy = c.Chaser.dy
+                        if gap > 0.0 {
+                            hx = tx / gap
+                            hy = ty / gap
+                        }
+                        var after = gap
+                        if gap < c.Chaser.keep {
+                            if not (c carries #Holding) { mark c #Holding }
+                        } else {
+                            if c carries #Holding { unmark c #Holding }
+                            // Never past its quarry: the last step is the gap itself.
+                            var step = c.Chaser.speed * c.Chaser.pace * pace * t.delta
+                            if step > gap { step = gap }
+                            if step > 0.0 {
+                                c.Position.x += hx * step
+                                if plane == "xz" { c.Position.z += hy * step } else { c.Position.y += hy * step }
+                                after = gap - step
+                            }
+                        }
+                        c.Chaser.dx = hx
+                        c.Chaser.dy = hy
+                        c.Chaser.gap = after
+                        if after < c.Chaser.reach {
+                            if not (c carries #InReach) { mark c #InReach }
+                        } else if c carries #InReach { unmark c #InReach }
+                    } else {
+                        if c carries #Holding { unmark c #Holding }
+                        if c carries #InReach { unmark c #InReach }
+                    }
+                }
+            }
+        }
+    }
+}

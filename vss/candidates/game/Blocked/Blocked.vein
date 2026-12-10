@@ -1,0 +1,112 @@
+// vss/candidates/game/Blocked/Blocked.vein — CANDIDATE (VSS shard factory, 2026-12-09, for SyrupSurvivorsV2).
+//
+//   shard Walls from *vss.Blocked.Walls.!Blocking { tune plane = "xy" }
+//   shard Edge from *vss.Blocked.Walls.!Fence { tune margin = 50.0 }
+//   attach $Box to hero { left: -57.5, top: 0.0, right: 62.5, bottom: 123.75 }      // from its $Position
+//   attach $Box to gate { left: -181.0, top: -106.0, right: 138.0, bottom: 252.0 }   mark gate #Solid
+//   attach $Fence to level { right: 19200.0, bottom: 6480.0 }                        mark hero #Fenced
+//
+// A drawn thing is rarely solid where its picture is centred: a character is solid at its feet, a gate at its
+// stones, a tree at its trunk. The registry's $Collider is half-extents CENTRED on the place, so a game with such
+// art moves every place to the middle of the solid part and draws the picture off-centre, or writes its own test.
+// And every map has an edge: a clamp written by hand in each game's move shard.
+//
+// The ideas: a $Box is four offsets from the place, so the solid part sits anywhere under the picture and can change
+// (a gate that crumbles swaps its $Box, nothing else). Anything with a $Box that is not #Solid is put back outside
+// every #Solid $Box, the shallow way: walking into a wall stops at its face, walking along it slides. A $Fence is an
+// area as data; what is #Fenced keeps its whole $Box inside it. Both run in `settled`, after every mover of the
+// frame has moved, so no mover has to know about walls (vss.Walk, vss.Seek and a game's own steps all compose).
+//
+// A $Box is also what other templates measure by (vss.Shot's bullets, a pickup's reach), and those are not bodies:
+// a bullet must MEET a wall, not be slid around it. What is #Ghost has a $Box and is never moved by a solid.
+
+bundle Blocked by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every outside name is written in full.
+
+    publicator Walls {
+        shared("Its solid part: four offsets from its $Position on the copy's plane (left and top are usually negative).")
+        shape $Box { left: float = -0.5, top: float = -0.5, right: float = 0.5, bottom: float = 0.5 }
+
+        shared("An area on the copy's plane, in world units: what is #Fenced stays inside it.")
+        shape $Fence { left: float = 0.0, top: float = 0.0, right: float = 100.0, bottom: float = 100.0 }
+
+        shared("Kept inside every $Fence (its whole $Box, less the copy's margin).")
+        mark #Fenced
+
+        shared("Has a $Box that no #Solid moves: a bullet, a swing, a spirit. It can still be measured against one.")
+        mark #Ghost
+
+        shared("Copy it: in settled, each $Box that is not #Solid or #Ghost is put back outside every #Solid $Box, the shallow way.")
+        shard Blocking {
+            tune("The plane boxes lie on: \"xy\" (a 2D game) or \"xz\" (a 3D floor). A $Box's top and bottom are the second letter.")
+            var plane: string = "xy"
+            tune("Boxes this much inside each other (world units) are still left alone: 0.0 is exact.")
+            var give: float = 0.0
+
+            settled {
+                target $Position $Box #Solid as s {
+                    let sl = s.Position.x + s.Box.left
+                    let sr = s.Position.x + s.Box.right
+                    var sy = s.Position.y
+                    if plane == "xz" { sy = s.Position.z }
+                    let st = sy + s.Box.top
+                    let sb = sy + s.Box.bottom
+                    target $Position $Box not #Solid not #Ghost not #Dead as m {
+                        var my = m.Position.y
+                        if plane == "xz" { my = m.Position.z }
+                        // How far it must go each way to be out: all four above `give` means it is inside.
+                        let goLeft = m.Position.x + m.Box.right - sl
+                        let goRight = sr - (m.Position.x + m.Box.left)
+                        let goUp = my + m.Box.bottom - st
+                        let goDown = sb - (my + m.Box.top)
+                        if goLeft > give and goRight > give and goUp > give and goDown > give {
+                            var across = goRight
+                            if goLeft < goRight { across = 0.0 - goLeft }
+                            var along = goDown
+                            if goUp < goDown { along = 0.0 - goUp }
+                            if *Vein.Math.Scalars.abs(across) <= *Vein.Math.Scalars.abs(along) {
+                                m.Position.x += across
+                            } else if plane == "xz" {
+                                m.Position.z += along
+                            } else {
+                                m.Position.y += along
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        shared("Copy it: in settled, each #Fenced $Box is put back inside every $Fence, `margin` from its edges.")
+        shard Fence {
+            tune("The plane the fences lie on: \"xy\" or \"xz\".")
+            var plane: string = "xy"
+            tune("How far inside the fence's edges a box is kept (world units).")
+            var margin: float = 0.0
+
+            settled {
+                target $Fence as f {
+                    let l = f.Fence.left + margin
+                    let r = f.Fence.right - margin
+                    let t = f.Fence.top + margin
+                    let b = f.Fence.bottom - margin
+                    target $Position $Box #Fenced as m {
+                        // Worked out in locals and written once. The far edges first, so a box too big for the
+                        // fence ends against its left and top.
+                        var x = m.Position.x
+                        if x + m.Box.right > r { x = r - m.Box.right }
+                        if x + m.Box.left < l { x = l - m.Box.left }
+                        var y = m.Position.y
+                        if plane == "xz" { y = m.Position.z }
+                        if y + m.Box.bottom > b { y = b - m.Box.bottom }
+                        if y + m.Box.top < t { y = t - m.Box.top }
+                        if not (x == m.Position.x) { m.Position.x = x }
+                        if plane == "xz" {
+                            if not (y == m.Position.z) { m.Position.z = y }
+                        } else if not (y == m.Position.y) { m.Position.y = y }
+                    }
+                }
+            }
+        }
+    }
+}

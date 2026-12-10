@@ -1,0 +1,104 @@
+// Blocked: boxes are put back outside what is #Solid, the shallow way, and #Fenced ones stay inside the $Fence.
+//   veinc run vss/candidates/game/Blocked/tests/walls.vein --ticks 20
+// The wall is a box from x 10 to 14, y 0 to 20. Ann's solid part hangs below her place (0..2 wide, 0..3 down): put at
+// 9 5 her box reaches x 11, 1 inside the wall's left face, so she is set back to x 8. Bo is 1 inside its top face
+// from above (y -2, box bottom +3 reaches 1): set to y -3, x kept — that is the slide. Cy overlaps nothing. Di is
+// #Dead inside it and is left. Eve is another #Solid inside it: solids do not push solids. Fay has no $Box.
+// The fence is 0..100 by 0..50 with margin 5: Gus at 99 49 (box -1..1, -1..1) is kept at 94 44; Hal at -20 -20 at
+// 6 6; Ivy is not #Fenced and stays outside. Jo is #Ghost, with a box, inside the wall: left there.
+bundle WallsTest by vsstest {
+    need "vss.Blocked"
+    need "Vein.Console"
+
+    mark #Ann
+    mark #Bo
+    mark #Cy
+    mark #Di
+    mark #Eve
+    mark #Fay
+    mark #Gus
+    mark #Hal
+    mark #Ivy
+    mark #Jo
+
+    shard Walls from *vss.Blocked.Walls.!Blocking
+    shard Edge from *vss.Blocked.Walls.!Fence { tune margin = 5.0 }
+
+    shard Seed {
+        run once {
+            let wall = spawn()
+            attach $Position to wall { x: 12.0, y: 10.0, z: 0.0 }
+            attach $Box to wall { left: -2.0, top: -10.0, right: 2.0, bottom: 10.0 }
+            mark wall #Solid
+            let ann = spawn()
+            attach $Position to ann { x: 9.0, y: 5.0, z: 0.0 }
+            attach $Box to ann { left: 0.0, top: 0.0, right: 2.0, bottom: 3.0 }
+            mark ann #Ann
+            let bo = spawn()
+            attach $Position to bo { x: 11.0, y: -2.0, z: 0.0 }
+            attach $Box to bo { left: 0.0, top: 0.0, right: 2.0, bottom: 3.0 }
+            mark bo #Bo
+            let cy = spawn()
+            attach $Position to cy { x: 7.9, y: 5.0, z: 0.0 }
+            attach $Box to cy { left: 0.0, top: 0.0, right: 2.0, bottom: 3.0 }
+            mark cy #Cy
+            let di = spawn()
+            attach $Position to di { x: 11.0, y: 5.0, z: 0.0 }
+            attach $Box to di { left: 0.0, top: 0.0, right: 2.0, bottom: 3.0 }
+            mark di #Di #Dead
+            let eve = spawn()
+            attach $Position to eve { x: 12.0, y: 5.0, z: 0.0 }
+            attach $Box to eve { }
+            mark eve #Eve #Solid
+            let fay = spawn()
+            attach $Position to fay { x: 12.0, y: 12.0, z: 0.0 }
+            mark fay #Fay
+
+            let field = spawn()
+            attach $Fence to field { left: 0.0, top: 0.0, right: 100.0, bottom: 50.0 }
+            let gus = spawn()
+            attach $Position to gus { x: 99.0, y: 49.0, z: 0.0 }
+            attach $Box to gus { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            mark gus #Gus #Fenced
+            let hal = spawn()
+            attach $Position to hal { x: -20.0, y: -20.0, z: 0.0 }
+            attach $Box to hal { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            mark hal #Hal #Fenced
+            let ivy = spawn()
+            attach $Position to ivy { x: 300.0, y: 300.0, z: 0.0 }
+            attach $Box to ivy { }
+            mark ivy #Ivy
+            let jo = spawn()
+            attach $Position to jo { x: 12.0, y: 15.0, z: 0.0 }
+            attach $Box to jo { left: -1.0, top: -1.0, right: 1.0, bottom: 1.0 }
+            mark jo #Jo #Ghost
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        SF at(x: float, y: float, wx: float, wy: float, words: string) {
+            let ex = x - wx
+            let ey = y - wy
+            if ex * ex + ey * ey < 0.000001 { do print("ok   " + words + ": \(x) \(y)") } else {
+                do print("FAIL " + words + ": \(x) \(y), wanted \(wx) \(wy)")
+                bad += 1
+            }
+        }
+        each tick as t {
+            if t.frame == 5 {
+                target $Position #Ann as p { do at(p.Position.x, p.Position.y, 8.0, 5.0, "into a face: set back to it, its box hanging below its place") }
+                target $Position #Bo as p { do at(p.Position.x, p.Position.y, 11.0, -3.0, "the shallow way: out by the top, x kept (the slide)") }
+                target $Position #Cy as p { do at(p.Position.x, p.Position.y, 7.9, 5.0, "not touching: left alone") }
+                target $Position #Di as p { do at(p.Position.x, p.Position.y, 11.0, 5.0, "the dead are left where they fell") }
+                target $Position #Eve as p { do at(p.Position.x, p.Position.y, 12.0, 5.0, "a solid does not push a solid") }
+                target $Position #Fay as p { do at(p.Position.x, p.Position.y, 12.0, 12.0, "no $Box: walks through") }
+                target $Position #Gus as p { do at(p.Position.x, p.Position.y, 94.0, 44.0, "fence: kept `margin` inside the far edges") }
+                target $Position #Hal as p { do at(p.Position.x, p.Position.y, 6.0, 6.0, "fence: brought in from outside the near edges") }
+                target $Position #Ivy as p { do at(p.Position.x, p.Position.y, 300.0, 300.0, "not #Fenced: free") }
+                target $Position #Jo as p { do at(p.Position.x, p.Position.y, 12.0, 15.0, "#Ghost: a box no solid moves") }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

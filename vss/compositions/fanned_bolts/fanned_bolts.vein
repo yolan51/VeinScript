@@ -1,0 +1,99 @@
+// vss/compositions/fanned_bolts — a mage whose bolt grew: a fan of three, and an echo a quarter second later.
+//
+//   veinc run vss/compositions/fanned_bolts/fanned_bolts.vein --ticks 200
+//
+// Every rule is a copied shard:
+//   - the candidate AutoCast fires her "bolt" (1 s, free) at the nearest enemy;
+//   - the NEW candidate Volley spreads each aim by the bolt's $Volley: a fan of 3 (fan 2) and one echo;
+//   - the earlier candidates Shot, Wounds and Mortality fly the bolts, land them and say the brute died, by her.
+// The game's own lines are the world and TWO links: a @Cast is aimed (@VolleyAim), and each @Shoot of "bolt" is a $Shot
+// of 10 toward its point. With vein.settings' 5-degree fan all three bolts hit: 30 at the cast, 30 at the echo,
+// and the brute (60) is dead before 0.6 s. Without the settings (12 degrees) only the middle bolt hits and it lives.
+
+bundle FannedBolts by vsscomp {
+    need "Vein.Core"
+    need "Vein.Console"
+    need "Vein.Math"
+    need "vss.AutoCast"
+    // Her bolt is free, but AutoCast reads a caster's $Reserve: without vss.Reserve linked the compiled program does
+    // not build (COMPILER-LIMITS L9). The interpreter does not mind.
+    need "vss.Reserve"
+    need "vss.Volley"
+    need "vss.Shot"
+    need "vss.Blocked"
+    need "vss.Wounds"
+    need "vss.Mortality"
+
+    mark #Mage
+
+    shard Casting from *vss.AutoCast.Arts.!AutoCast
+    shard Volleys from *vss.Volley.Pattern.!Volley
+    shard Shots from *vss.Shot.Flight.!Shot
+    shard Hurt from *vss.Wounds.Blows.!Wounds
+    shard Deaths from *vss.Mortality.Death.!Mortality
+
+    shard World {
+        run once {
+            let mage = spawn()
+            attach $Position to mage { x: 0.0, y: 0.0, z: 0.0 }
+            attach $Health to mage { hp: 20.0, max: 20.0 }
+            attach $Team to mage { side: 1 }
+            mark mage #Mage
+            let bolt = spawn()
+            attach $Skill to bolt { owner: mage, key: "bolt", cooldown: 1.0, range: 50.0 }
+            attach $Volley to bolt { fan: 2, echo: 1 }
+
+            let brute = spawn()
+            attach $Position to brute { x: 20.0, y: 0.0, z: 0.0 }
+            attach $Box to brute { left: -3.0, top: -3.0, right: 3.0, bottom: 3.0 }
+            attach $Health to brute { hp: 60.0, max: 60.0 }
+            attach $Team to brute { side: 2 }
+        }
+
+        // Link 1: what AutoCast fires is aimed, and Volley spreads it.
+        hear @Cast as c {
+            emit @VolleyAim { caster: c.caster, skill: c.skill, key: c.key, x: c.x, y: c.y }
+        }
+
+        // Link 2: a piece of "bolt" is a shot from the caster toward the piece's point, 100 a second.
+        hear @Shoot as s {
+            if s.key == "bolt" {
+                target $Position $Team on s.caster as m {
+                    let dx = s.x - m.Position.x
+                    let dy = s.y - m.Position.y
+                    let far = sqrt(dx * dx + dy * dy)
+                    if far > 0.0 {
+                        let b = spawn()
+                        attach $Position to b { x: m.Position.x, y: m.Position.y, z: 0.0 }
+                        attach $Box to b { left: -0.5, top: -0.5, right: 0.5, bottom: 0.5 }
+                        attach $Shot to b { vx: dx / far * 100.0, vy: dy / far * 100.0, power: 10.0 * s.power, side: m.Team.side, owner: m, range: 60.0 }
+                    }
+                }
+            }
+        }
+    }
+
+    shard Checks {
+        var clock = 0.0
+        var bad = 0
+        var casts = 0
+        var pieces = 0
+        var died = -1.0
+        var byMage = false
+        hear @Cast as c { casts += 1 }
+        hear @Shoot as s { pieces += 1 }
+        hear @Died as d {
+            died = clock
+            target $Health #Mage on d.killer as m { byMage = true }
+        }
+        each tick as t {
+            clock += t.delta
+            if clock >= 0.9 {
+                if casts == 1 and pieces == 6 { do print("ok   AutoCast + Volley: one cast, six bolts (a fan of 3, and its echo)") } else { do print("FAIL \(casts) casts, \(pieces) bolts") bad += 1 }
+                if died > 0.3 and died < 0.6 { do print("ok   Volley (fanAngle from vein.settings) + Shot + Wounds: all six hit, the brute died at \(died) s") } else { do print("FAIL the brute died at \(died)") bad += 1 }
+                if byMage { do print("ok   Mortality: and she is named as its killer") } else { do print("FAIL no killer, or not her") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
