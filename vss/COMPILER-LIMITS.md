@@ -177,3 +177,21 @@ Workaround used: the composition posts `body: "who=Ann"` and reads `r.body`, so 
   `emit @X { n: q.Quest.slain + 1 }` says n = 2 — the read sees the pending write. Written as if §4 held, vss.Quest
   first said "2 of 1 slain". Workaround in vss/candidates/game/Quest/Quest.vein: `let now = q.Quest.slain + 1` BEFORE
   the write. Not a compiler bug as far as RULES 13 goes; the §4 item may be out of date (owner decision, not changed).
+- (2026-12-10T1236Z) A `Mark` cannot be a setting: `tune` takes a number, a percent, a string or true/false only
+  (VS0356), and no built-in makes a Mark from text. This is the documented rule, not a bug, but it is why a
+  peer-message script template (one copy per peer, `tune peer = #Ann`) cannot be written: the peer would have to be a
+  string, and `@Message.from` / `@Send.to` take a Mark. Repro:
+  ```vein
+  bundle M by you {
+      mark #Ann
+      shard S {
+          tune("Who.")
+          var peer: Mark = #Ann
+          each tick as t { if t.frame == 1 { do *Vein.Console.Io.print("peer \(peer)") } }
+      }
+  }
+  ```
+  ```
+  m.vein:5:26: error VS0356: Setting 'peer' needs a literal starting value — a number, a percent, a string or true/false (`var speed: float = 5.0`). …
+  ```
+  An owner question (a Mark literal as a setting's value, or a Mark from text), not something the factory changes.

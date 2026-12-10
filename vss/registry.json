@@ -1433,6 +1433,7 @@
     "2026-12-08T1836Z": "vss/check-all.sh: ALL PASS (129 checks, 98 runs: 31 candidate bundle files, 71 tests, 27 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection).",
     "2026-12-09T0040Z": "vss/check-all.sh: ALL PASS (133 checks, 101 runs: 32 candidate bundle files, 73 tests, 28 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures (ConsoleLauncher, ConsoleProbe x4, Lsp x2, NetHttp, StdlibProtection).",
     "2026-12-09T0633Z": "vss/check-all.sh: ALL PASS (137 checks, 104 runs: 33 candidate bundle files, 75 tests, 29 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures.",
-    "2026-12-09T1836Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs: 34 candidate bundle files, 77 tests, 30 compositions). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures (main added 6 tests)."
+    "2026-12-09T1836Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs: 34 candidate bundle files, 77 tests, 30 compositions). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures (main added 6 tests).",
+    "2026-12-10T1236Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs, unchanged: no file added). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added."
   }
 }
