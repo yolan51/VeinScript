@@ -8,7 +8,7 @@
 //   - the NEW candidate Keep holds what the game says to keep and writes it once per burst (0.1 s: vein.settings).
 // The game's own lines: on @Upgraded keep the rank and the coins and price the next rank (rank x 40); on @Kept put
 // a value back. Once the file has been read (it holds this program's last run), the account is given 200 coins and
-// the blade is rank 0. Two ranks are bought in two frames
+// the blade is rank 0. Once that start has been written, two ranks are bought in two frames
 // (40, then 80): ONE write, holding 2 keys. Then the blade and the purse are set to nothing, as a new run finds
 // them, and the file is read: the blade is rank 2 again and 80 coins are left.
 
@@ -101,11 +101,14 @@ bundle KeptShop by vsscomp {
                     b.Price.coins = 40
                 }
             }
-            if t0 >= 0 and frame == t0 + 8 {
+            // The buys wait until the start's own write has landed (by about t0 + 10). On a first run there is no
+            // file, so the coins read at frame 1 (0) are a change, written 0.1 s later: buying at t0 + 8 split the
+            // burst in two on a fresh checkout and passed only when an earlier run had left the file.
+            if t0 >= 0 and frame == t0 + 20 {
                 step = 1
                 do buy()
             }
-            if t0 >= 0 and frame == t0 + 9 { do buy() }
+            if t0 >= 0 and frame == t0 + 21 { do buy() }
             if t0 >= 0 and frame == t0 + 40 {
                 target $Purse #Account as a {
                     let c = a.Purse.coins
