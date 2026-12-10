@@ -12,7 +12,8 @@
 //   - getting away ends the game through the earlier Ending's data: one $Ending, so the Rout of the side the hero left
 //     (HeroDown) and its Finale (Lost) add no second end, and Lost answers every later line in MyVeinTest's words;
 //   - the earlier candidates Menu, Turns, Remedy, Status, Wounds, Mortality, Rout and Ending.
-// The Keyboard shard stands in for a person (a check runs with no stdin): it emits the lines a player would type.
+// The Keyboard, a copy of the earlier candidate Typist, stands in for a person (a check runs with no stdin): it types
+// the lines a player would, from its `lines` setting.
 
 bundle FledSlime by vsscomp {
     need "Vein.Core"
@@ -27,6 +28,7 @@ bundle FledSlime by vsscomp {
     need "vss.Wounds"
     need "vss.Mortality"
     need "vss.Remedy"
+    need "vss.Typist"
 
     mark #Hero
     mark #Slime
@@ -83,18 +85,7 @@ bundle FledSlime by vsscomp {
 
     // A person at the keyboard, one line every half second (60 frames a second): a blow, a word that is no choice,
     // then "4" until the hero is away, then two lines after the end.
-    shard Keyboard {
-        each tick as t {
-            if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "1" } }
-            if t.frame == 100 { emit *Vein.Console.Io.@Input { text: "3" } }
-            if t.frame == 130 { emit *Vein.Console.Io.@Input { text: "4" } }
-            if t.frame == 160 { emit *Vein.Console.Io.@Input { text: "4" } }
-            if t.frame == 190 { emit *Vein.Console.Io.@Input { text: "4" } }
-            if t.frame == 220 { emit *Vein.Console.Io.@Input { text: "4" } }
-            if t.frame == 250 { emit *Vein.Console.Io.@Input { text: "4" } }
-            if t.frame == 280 { emit *Vein.Console.Io.@Input { text: "1" } }
-        }
-    }
+    shard Keyboard from *vss.Typist.Keys.!Typist { tune lines = "1;3;4;4;4;4;4;1"  tune first = 70 }
 
     shard Story {
         var frame = 0

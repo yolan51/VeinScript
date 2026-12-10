@@ -11,7 +11,8 @@
 //   - "1" is an Attack action owned by the hero: the game's one rule of its own turns its @Used into a @Strike;
 //   - the earlier candidates Melee (the slime bites every second), Wounds, Mortality and Bounty fight, kill and pay.
 // When the slime dies the game unmarks Attack's #Usable: the menu stops offering it, and a "1" is refused.
-// The Keyboard shard stands in for a person (a check runs with no stdin): it emits the lines a player would type.
+// The Keyboard, a copy of the earlier candidate Typist, stands in for a person (a check runs with no stdin): it types
+// the lines a player would, from its `lines` setting.
 
 bundle TypedSlime by vsscomp {
     need "Vein.Core"
@@ -22,6 +23,7 @@ bundle TypedSlime by vsscomp {
     need "vss.Wounds"
     need "vss.Mortality"
     need "vss.Bounty"
+    need "vss.Typist"
 
     mark #Hero
     mark #Slime
@@ -80,19 +82,10 @@ bundle TypedSlime by vsscomp {
         }
     }
 
-    // A person at the keyboard, one line every second or so (60 frames a second).
-    shard Keyboard {
-        each tick as t {
-            if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "1" } }
-            if t.frame == 100 { emit *Vein.Console.Io.@Input { text: "run" } }
-            if t.frame == 130 { emit *Vein.Console.Io.@Input { text: "2" } }
-            if t.frame == 190 { emit *Vein.Console.Io.@Input { text: "1" } }
-            if t.frame == 220 { emit *Vein.Console.Io.@Input { text: "2" } }
-            if t.frame == 250 { emit *Vein.Console.Io.@Input { text: "2" } }
-            if t.frame == 280 { emit *Vein.Console.Io.@Input { text: "1" } }
-            if t.frame == 310 { emit *Vein.Console.Io.@Input { text: "1" } }
-        }
-    }
+    // A person at the keyboard, one line a half-second (60 frames a second), with one longer pause: the earlier
+    // candidate Typist has one fixed gap, so the pause is where one copy ends and the second begins.
+    shard Opening from *vss.Typist.Keys.!Typist { tune lines = "1;run;2"  tune first = 70 }
+    shard Keyboard from *vss.Typist.Keys.!Typist { tune lines = "1;2;2;1;1"  tune first = 190 }
 
     shard Story {
         var killer = ""

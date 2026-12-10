@@ -1387,7 +1387,13 @@
         "prompt: string = \"> \" — what an echoed line starts with"
       ],
       "compositions": [
-        "vss/compositions/scripted_tavern"
+        "vss/compositions/scripted_tavern",
+        "vss/compositions/typed_slime",
+        "vss/compositions/fled_slime",
+        "vss/compositions/glanced_slime",
+        "vss/compositions/turned_slime",
+        "vss/compositions/ended_slime",
+        "vss/compositions/farewell_menu"
       ],
       "tests": [
         "vss/candidates/console/Typist/tests/types.vein",

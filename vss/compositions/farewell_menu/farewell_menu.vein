@@ -13,7 +13,8 @@
 //     RPGConsole's quit branch does.
 // RPGConsole's "1 New Game" and "2 Continue" only print a line and show the menu again; they are left out, since a
 // choice nobody answers would read as a menu that works.
-// The Keyboard shard stands in for a person (a check runs with no stdin). Its "3" at frame 80 comes after the quit,
+// The Keyboard, a copy of the earlier candidate Typist, stands in for a person (a check runs with no stdin). Its "3"
+// at frame 80 comes after the quit,
 // so it must never be read: the run ends at frame 61, and frame 150 is the watchdog.
 
 bundle FarewellMenu by vsscomp {
@@ -22,6 +23,7 @@ bundle FarewellMenu by vsscomp {
     need "vss.Menu"
     need "vss.Status"
     need "vss.Leave"
+    need "vss.Typist"
 
     mark #Hero
 
@@ -50,14 +52,7 @@ bundle FarewellMenu by vsscomp {
     }
 
     // A person at the keyboard.
-    shard Keyboard {
-        each tick as t {
-            if t.frame == 20 { emit *Vein.Console.Io.@Input { text: "3" } }
-            if t.frame == 40 { emit *Vein.Console.Io.@Input { text: "9" } }
-            if t.frame == 60 { emit *Vein.Console.Io.@Input { text: "4" } }
-            if t.frame == 80 { emit *Vein.Console.Io.@Input { text: "3" } }
-        }
-    }
+    shard Keyboard from *vss.Typist.Keys.!Typist { tune lines = "3;9;4;3"  tune first = 20  tune gap = 20 }
 
     shard Story {
         var shown = 0

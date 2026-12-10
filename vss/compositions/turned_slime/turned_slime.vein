@@ -12,7 +12,8 @@
 //     turn the hero takes, after the blow lands (a slime the blow killed does not bite), and not for a refused use;
 //   - the earlier candidates Menu (typed keys → @Used, prints every @Refused), Remedy (the potion), Wounds, Mortality
 //     and Bounty (the 15 gold).
-// The Keyboard shard stands in for a person (a check runs with no stdin): it emits the lines a player would type.
+// The Keyboard, a copy of the earlier candidate Typist, stands in for a person (a check runs with no stdin): it types
+// the lines a player would, from its `lines` setting.
 
 bundle TurnedSlime by vsscomp {
     need "Vein.Core"
@@ -24,6 +25,7 @@ bundle TurnedSlime by vsscomp {
     need "vss.Wounds"
     need "vss.Mortality"
     need "vss.Bounty"
+    need "vss.Typist"
 
     mark #Hero
     mark #Slime
@@ -67,17 +69,7 @@ bundle TurnedSlime by vsscomp {
     }
 
     // A person at the keyboard, one line every half second (60 frames a second).
-    shard Keyboard {
-        each tick as t {
-            if t.frame == 70 { emit *Vein.Console.Io.@Input { text: "1" } }
-            if t.frame == 100 { emit *Vein.Console.Io.@Input { text: "run" } }
-            if t.frame == 130 { emit *Vein.Console.Io.@Input { text: "2" } }
-            if t.frame == 160 { emit *Vein.Console.Io.@Input { text: "2" } }
-            if t.frame == 190 { emit *Vein.Console.Io.@Input { text: "1" } }
-            if t.frame == 220 { emit *Vein.Console.Io.@Input { text: "1" } }
-            if t.frame == 250 { emit *Vein.Console.Io.@Input { text: "1" } }
-        }
-    }
+    shard Keyboard from *vss.Typist.Keys.!Typist { tune lines = "1;run;2;2;1;1;1"  tune first = 70 }
 
     shard Story {
         var killer = ""
