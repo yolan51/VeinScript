@@ -41,6 +41,14 @@ template's bundle and that bundle's own `need`s, so the repro above, as `!T` in 
 needs switched off it fails with exactly this VS0234). A `.vein` that writes `shard Mine from *vss.Lib.P.!T` still
 gets the error, and the template's own check is still silent.
 
+**2026-12-11 — closed for a hand-written `from` too.** `TemplateExpand` gives the copier a `need` for the template's
+bundle and each of its needs (top level and inside publicators), as `VssFile` does; the copier's own names are still
+found first, so hooks work. `VssTests.A_hand_written_from_carries_the_template_s_needs_too`. In the same change a
+copied builder finds its own bundle's needed shapes (`A_copy_brings_its_template_s_builder_with_the_shapes_its_bundle_needs`)
+and an enum of a needed shape reads (`A_copy_reads_an_enum_its_template_s_shape_declares`). The corpus is unchanged
+by it (every file, every diagnostic). Asked for by the owner to make harvested faculties reusable with no word or
+`need` declared (VeinAtlas docs/HARVESTER.md).
+
 ## L2. `ExecutionModel` sees no field of a shape its bundle does not declare (2026-12-02)
 
 `veinc exec vss/candidates/game/Seek/Seek.vein` lists `writes -#Moving` and nothing else: the `m.Position.x = …`

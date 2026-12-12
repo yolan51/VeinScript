@@ -54,12 +54,13 @@ public class VssTests : IDisposable
         return Write("game/game.vss", lines);
     }
 
-    private static List<string> Run(string path)
+    private static List<string> Run(string path, int frames = 0)
     {
         var game = VeinGame.Open(path, VeinRuntime.Interpreter);
         var printed = new List<string>();
         game.Printed += (line, _) => printed.Add(line);
         Assert.True(game.Start(), string.Join("\n", game.Diagnostics));
+        for (int i = 0; i < frames; i++) game.Step(1.0 / 60);
         return printed;
     }
 
@@ -73,6 +74,82 @@ public class VssTests : IDisposable
         // `sqrt` resolves in the copy although nothing in game.vss needs Vein.Math: the composition carries Lib's needs.
         string game = Project("// a comment, then a blank line\n\n!Root   // the root of x\n");
         Assert.Equal("root 2", Assert.Single(Run(game)));
+    }
+
+    [Fact]
+    public void A_hand_written_from_carries_the_template_s_needs_too()
+    {
+        // L1, closed: the same copy written in a .vein with no `need` line — not Lib's, not Vein.Math — resolves `sqrt`.
+        Write("lib/Lib/Lib.vein", Roots);
+        Write("game/.veinproj", "{ \"Bundles\": [ \"../lib\" ] }");
+        string game = Write("game/game.vein", "bundle Game by you {\n    shard R from *t.Lib.P.!Root\n}\n");
+        Assert.DoesNotContain(Check(game), d => d.Severity == Severity.Error);
+        Assert.Equal("root 2", Assert.Single(Run(game)));
+    }
+
+    [Fact]
+    public void A_copy_brings_its_template_s_builder_with_the_shapes_its_bundle_needs()
+    {
+        // The builder includes $Tint, Vein.Graphics's: Lib needs Graphics, the copier needs nothing. Its parameters are
+        // Plot's two and Tint's four — six, not two (VS0204 "takes 2, got 6" before).
+        Write("lib/Lib/Lib.vein", """
+            bundle Lib by t {
+                need "Vein.Graphics"
+                publicator P {
+                    shared("A plot of land.")
+                    shape $Plot { col: int, row: int }
+                    shared("A plot, tinted.")
+                    mark #Plot
+                    shared("Makes a tinted plot.")
+                    builder Plot { $Plot $Tint   mark #Plot }
+                    shared("Copy it: sows one plot and says its tint.")
+                    shard Sow {
+                        run once { bring Plot(1, 2, 0.25, 0.5, 0.75, 1.0) }
+                        hear *Vein.Time.Clock.@Ticked as k {
+                            if k.frame == 2 {
+                                target $Plot #Plot as p { emit *Vein.Console.Io.@Print { text: "plot " + p.Plot.row + " red " + p.Tint.r } }
+                            }
+                        }
+                    }
+                }
+            }
+            """);
+        Write("game/.veinproj", "{ \"Bundles\": [ \"../lib\" ] }");
+        string game = Write("game/game.vein", "bundle Game by you {\n    shard S from *t.Lib.P.!Sow\n}\n");
+        Assert.DoesNotContain(Check(game), d => d.Severity == Severity.Error);
+        Assert.Equal("plot 2 red 0.25", Assert.Single(Run(game, frames: 3)));
+    }
+
+    [Fact]
+    public void A_copy_reads_an_enum_its_template_s_shape_declares()
+    {
+        Write("lib/Lib/Lib.vein", """
+            bundle Lib by t {
+                publicator P {
+                    shared("Where a match is.")
+                    shape $Match {
+                        enum Phase { Planning, Fighting }
+                        phase: Phase = Phase.Planning
+                    }
+                    shared("Copy it: starts a match and says its phase.")
+                    shard Start {
+                        run once {
+                            let m = spawn()
+                            attach $Match to m { phase: Phase.Fighting }
+                        }
+                        hear *Vein.Time.Clock.@Ticked as k {
+                            if k.frame == 2 {
+                                target $Match as m { if m.Match.phase == Phase.Fighting { emit *Vein.Console.Io.@Print { text: "fighting" } } }
+                            }
+                        }
+                    }
+                }
+            }
+            """);
+        Write("game/.veinproj", "{ \"Bundles\": [ \"../lib\" ] }");
+        string game = Write("game/game.vein", "bundle Game by you {\n    shard S from *t.Lib.P.!Start\n}\n");
+        Assert.DoesNotContain(Check(game), d => d.Severity == Severity.Error);
+        Assert.Equal("fighting", Assert.Single(Run(game, frames: 3)));
     }
 
     [Fact]

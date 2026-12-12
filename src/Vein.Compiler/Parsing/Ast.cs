@@ -206,6 +206,10 @@ public sealed record ShardDecl(string Name, IReadOnlyList<Node> Members, SourceS
 
     /// `shard Guard group 8 { … }` (D33): the group every hear of it runs in, unless the hear names its own. Null: 5.
     public int? Group { get; init; }
+
+    /// D27: a copy made by `shard X from *A.B.P.!T` — the template's bundle (`A.B`). A builder or enum the copier does
+    /// not have is looked up there, so the copy reads as it did where it was written. Null: written here.
+    public string? CopiedFrom { get; init; }
 }
 
 /// ShardView — output assembly. Mostly `hear` handlers that accumulate fragments (HTML/JS) into

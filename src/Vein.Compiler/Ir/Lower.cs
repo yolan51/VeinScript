@@ -222,6 +222,20 @@ public sealed partial class Lower
     //
     // A method rather than a local of LowerBundle so the tooling scope (Lower.Signatures.cs) runs the
     // SAME pass — what `?` and hover resolve against is what binding resolves against.
+    /// The enums inside the shared shapes of every bundle this one needs, by name, unless it declares one of that
+    /// name itself. A copy needs its template's bundle (D27, D39), so `Phase.Planning` reads in the copy as it did
+    /// where it was written — where it used to name nothing (VS0431).
+    private void NeededEnums()
+    {
+        if (_needed.Count == 0) return;
+        foreach (var kv in Index.Shapes)
+        {
+            var parts = kv.Key.Split('.');
+            if (parts.Length < 3 || !_needed.Contains(parts[0] + "." + parts[1], StringComparer.Ordinal)) continue;
+            foreach (var en in kv.Value.Members.OfType<EnumDecl>()) _enums.TryAdd(en.Name, en.Cases);
+        }
+    }
+
     private void CollectDecls(IEnumerable<Decl> ms)
     {
         foreach (var m in ms)
@@ -316,6 +330,7 @@ public sealed partial class Lower
         var shards = new List<IrShard>();
 
         CollectDecls(bundle.Members);
+        NeededEnums();
 
         // `publicator` is flattened here (its members are already Exported) — HIR is identical whether
         // or not the AST retained the grouping.
@@ -1943,7 +1958,8 @@ public sealed partial class Lower
                     IEnumerable<Decl> All(IEnumerable<Decl> ms) => ms.SelectMany(m => m is PublicatorDecl p ? All(p.Members) : new[] { m });
                     var funcs = new Dictionary<string, FuncDecl>(StringComparer.Ordinal);
                     foreach (var f in All(bundle.Members).OfType<FuncDecl>()) funcs.TryAdd(f.Name, f);
-                    scope = (funcs, bundle.Members.OfType<NeedDecl>().Select(n => n.Key).ToList());
+                    // Its needs where Lower collects them: the top level and inside publicators (AppResolver.Needs).
+                    scope = (funcs, AppResolver.Needs(bundle).Select(n => n.Key).ToList());
                 }
             }
         }
@@ -3722,6 +3738,17 @@ public sealed partial class Lower
             if (kv.Key.StartsWith(bundlePrefix, StringComparison.Ordinal) &&
                 kv.Key.EndsWith("." + name, StringComparison.Ordinal))
                 return (kv.Key, kv.Value.Members.OfType<FieldDecl>().ToList());
+        // A shape of a bundle the OWNER needs (`builder Plot { $Plot $Position $Image }` where $Image is Vein.Graphics's):
+        // the builder means what it meant where it was written, though the bundle bringing it never needed that bundle.
+        if (OwnerScope(ownerKey[..secondDot]) is { } scope)
+        {
+            var hits = Index.Shapes.Where(kv =>
+            {
+                var parts = kv.Key.Split('.');
+                return parts.Length >= 3 && parts[^1] == name && scope.Needs.Contains(parts[0] + "." + parts[1]);
+            }).ToList();
+            if (hits.Count == 1) return (hits[0].Key, hits[0].Value.Members.OfType<FieldDecl>().ToList());
+        }
         // The owner's builder names a registry word it never declared (`builder Sheep { $Name $Health … }`, D36): the
         // bundle bringing it reads the registry's, as the owner did.
         return RegistryWord(Index.Shapes, name) is { } word ? (word.Key, word.Value.Members.OfType<FieldDecl>().ToList()) : null;

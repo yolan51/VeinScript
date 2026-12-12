@@ -1,4 +1,5 @@
 using Vein.Compiler.Diagnostics;
+using Vein.Compiler.Lexing;
 
 namespace Vein.Compiler.Parsing;
 
@@ -12,6 +13,9 @@ namespace Vein.Compiler.Parsing;
 /// <para><b>A COPY READS AS ITS NEW BUNDLE.</b> The copied body's bare names resolve in the bundle that wrote `from` —
 /// so a template reaches its library's shared shapes, builders and events through that bundle's `need`, and calls
 /// HOOKS the using bundle defines (`documentText()`): that is how a library asks the app for its part.</para>
+/// <para><b>ITS NEEDS COME ALONG.</b> The copy needs the template's bundle and every bundle that bundle needs, as a
+/// `.vss` line does (D39) — so its bare names resolve in the copy as they did where it was written, with no `need`
+/// line repeated (closes COMPILER-LIMITS L1). The copier's own names are still looked up first: hooks keep working.</para>
 /// <para><b>SLOTS.</b> A template view's widget marked `slot Content` takes the fill `Content { … }` as children, after
 /// its own. A view the template places with `socket !Item` comes along from the same publicator when the using
 /// bundle has none of that name.</para>
@@ -32,6 +36,20 @@ public static class TemplateExpand
 
         var result = new List<Decl>();
         var imported = new List<(string Publicator, BundleDecl Owner)>();
+        var needed = members.OfType<NeedDecl>().Concat(members.OfType<PublicatorDecl>().SelectMany(p => p.Members.OfType<NeedDecl>()))
+            .Select(n => NeedKey(n)).ToHashSet(StringComparer.Ordinal);
+        var carried = new List<Decl>();
+        // The template's bundle and the bundles IT needs, once each, unless this bundle already needs them (D39).
+        void Carry(string ownerKey, BundleDecl? source, SourceSpan at)
+        {
+            if (ownerKey == Key(bundle)) return;
+            int dot = ownerKey.IndexOf('.');
+            var own = new NeedDecl(ownerKey[..dot], ownerKey[(dot + 1)..], null, at);
+            if (needed.Add(NeedKey(own))) carried.Add(own);
+            if (source is null) return;
+            foreach (var n in source.Members.OfType<NeedDecl>().Concat(source.Members.OfType<PublicatorDecl>().SelectMany(p => p.Members.OfType<NeedDecl>())))
+                if (n.Alias is null && NeedKey(n) != Key(bundle) && needed.Add(NeedKey(n))) carried.Add(n with { Span = at });
+        }
         foreach (var m in members)
         {
             if (m is not TemplateUseDecl use) { result.Add(m); continue; }
@@ -60,6 +78,7 @@ public static class TemplateExpand
                         (slots.Count == 0 ? "." : $" — its slots are {string.Join(", ", slots)}."), fill.Span);
                 result.Add(view with { Name = use.Name, Body = Fill(view.Body, use.Fills), Span = use.Span, Shared = false, Exported = false, Doc = null });
                 imported.Add((publicator, source!));
+                Carry(ownerKey, source, use.Span);
             }
             else
             {
@@ -70,9 +89,11 @@ public static class TemplateExpand
                     continue;
                 }
                 result.Add(shard with { Name = use.Name, Members = Tuned(shard, use, diag).Concat(use.Extra.Where(x => x is not TuneSet)).ToList(),
-                    Span = use.Span, Shared = false, Exported = false, Doc = null });
+                    Span = use.Span, Shared = false, Exported = false, Doc = null, CopiedFrom = ownerKey });
+                Carry(ownerKey, source, use.Span);
             }
         }
+        result.InsertRange(0, carried);
 
         // The views a copied view places by socket, from its publicator, when this bundle has none of that name.
         for (bool more = true; more;)
@@ -108,6 +129,8 @@ public static class TemplateExpand
     }
 
     private static string Key(BundleDecl b) => (b.Author ?? "local") + "." + b.Name;
+
+    private static string NeedKey(NeedDecl n) => (n.Author ?? "local") + "." + n.Bundle;
 
     private static string? Named(Decl d) => d switch { ShardDecl s => s.Name, ViewOnDecl v => v.Name, _ => null };
 
