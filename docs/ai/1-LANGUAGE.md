@@ -1269,7 +1269,8 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
 - Example: `vss/compositions/pit_walkers_vss` (the `.vein` form is `vss/compositions/pit_walkers`). Tests:
   `src/Vein.Tests/VssTests.cs`, `ConnectomeTests.cs`.
 - **`veinc connectome <file> --faculty [!A !B …] [--json]`** (VeinContract facts, 2026-12-12): the facts of a
-  faculty made of those templates (none named: the ones written in that file or folder, project or not). It shows:
+  faculty made of those templates (none named: for a file, every shard written in it, shared or not, so a developer's
+  own faculty counts; for a folder, the templates under it). It shows:
   - what it consumes (events from outside), emits, and says to itself;
   - what it modifies (per shape) and writes, with the fields it writes with no fold (where another writer clashes);
   - what it gives, takes, needs and refuses;

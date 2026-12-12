@@ -120,6 +120,27 @@ public class FacultyFactsTests : IDisposable
     }
 
     [Fact]
+    public void A_developer_s_own_faculty_counts_though_its_shard_is_neither_shared_nor_in_a_publicator()
+    {
+        string file = WriteFile("Fishing.vein", """
+            bundle Fishing by me {
+                shape $Bag { fish: int = 0 }
+                event @Caught { weight: float }
+                shard Fishing {
+                    hear @Caught as c {
+                        target $Bag as b { b.Bag.fish += 1 }
+                    }
+                }
+            }
+            """);
+        var f = FacultyFacts.For(file, Array.Empty<string>());
+        Assert.Equal(new[] { "*me.Fishing.!Fishing" }, f.Templates);
+        Assert.Equal(new[] { "@Caught" }, f.Consumes);
+        Assert.Equal(new[] { "$Bag" }, f.Modifies);
+        Assert.Equal(1, Assert.Single(f.Runs).Commits);
+    }
+
+    [Fact]
     public void The_json_is_plain_data_with_its_format_and_evidence()
     {
         var f = FacultyFacts.For(Trade(""), new[] { "Trader" });

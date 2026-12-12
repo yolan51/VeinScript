@@ -48,9 +48,11 @@ public static class FacultyFacts
     }
 
     /// The faculty made of `templates` (a path `*a.B.P.!T`, or `!T` / `T` when one template visible from `path` has that
-    /// name); none named: every template visible from `path` whose file is `path` itself (or under it, for a folder).
+    /// name); none named: for a file, every shard written in it, shared or not (`Connectome.Shards`: a developer's own
+    /// faculty counts, not only templates); for a folder, every template written under it.
     public static Facts For(string path, IReadOnlyList<string> templates)
     {
+        if (templates.Count == 0 && File.Exists(path)) return Of(Connectome.Shards(path));
         var all = Connectome.For(path, includeSeed: true).Templates;
         var chosen = new List<Connectome.Entry>();
         var unknown = new List<string>();

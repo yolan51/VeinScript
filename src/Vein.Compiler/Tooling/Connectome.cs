@@ -110,6 +110,38 @@ public static class Connectome
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    /// Every shard written in `file`, shared or not, in a publicator or at the top of its bundle: a developer's own
+    /// faculty, which no `.vss` can list (`FacultyFacts` on a file). A top-level shard's path has no publicator
+    /// (`*me.Fishing.!Fishing`). The shapes other bundles declare are known, as in `For`.
+    public static IReadOnlyList<Entry> Shards(string file)
+    {
+        string full = System.IO.Path.GetFullPath(file);
+        var index = BundleIndex.For(System.IO.Path.GetDirectoryName(full));
+        var outside = new Dictionary<string, List<FieldDecl>>(StringComparer.Ordinal);
+        foreach (var shape in index.Shapes.Values) outside.TryAdd(shape.Name, shape.Members.OfType<FieldDecl>().ToList());
+        IReadOnlyList<BundleDecl> bundles;
+        try { bundles = BundleLoader.Load(full, new DiagnosticBag()).Bundles; }
+        catch (IOException) { return Array.Empty<Entry>(); }
+        catch (UnauthorizedAccessException) { return Array.Empty<Entry>(); }
+
+        var entries = new List<Entry>();
+        foreach (var bundle in bundles)
+        {
+            var model = ExecutionModel.Analyze(bundle, outside);
+            string author = bundle.Author ?? "local";
+            var placed = bundle.Members.OfType<ShardDecl>().Select(s => (Publicator: (string?)null, Shard: s))
+                .Concat(bundle.Members.OfType<PublicatorDecl>().SelectMany(p => p.Members.OfType<ShardDecl>().Select(s => ((string?)p.Name, s))));
+            foreach (var (publicator, shard) in placed)
+            {
+                var at = new SymbolLocation(shard.Span.File is { Length: > 0 } f && System.IO.Path.IsPathRooted(f) ? f : full, shard.Span.Line, shard.Span.Col);
+                var t = new VssFile.Template(author, bundle.Name, publicator ?? "", shard.Name, shard.Doc, at);
+                var entry = Describe(t, shard, model.UnitsOf(shard.Name).ToList());
+                entries.Add(publicator is null ? entry with { Path = $"*{author}.{bundle.Name}.!{shard.Name}", Publicator = "" } : entry);
+            }
+        }
+        return entries;
+    }
+
     private static Entry Describe(VssFile.Template t, ShardDecl? shard, IReadOnlyList<ExecUnit> units)
     {
         var settings = (shard?.Members.OfType<VarDecl>() ?? Enumerable.Empty<VarDecl>())
