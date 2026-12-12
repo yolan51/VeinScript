@@ -200,10 +200,48 @@ VeinTera's load test (`../VeinTera/tests/crowd.sh`), after its monsters, its wal
 one thread, the sims printing exactly what they did before: **100 players 30.9 → 24.1 ms, 200 players 69.4 → 39.8
 ms**. 200 now fits a 20 Hz server; what is left of the frame is no longer "who is near".
 
+## Targets that update (2026-12-11)
+
+A compiled `target` always kept its population between frames — but behind ONE counter that any attach, detach,
+mark, unmark or destroy anywhere moved. A single `#Flag` on one identity threw every target away, and each was
+rebuilt by testing every live identity. 100,000 identities, two shards on `$Pos #Mob`, one unrelated identity
+toggling a mark no target reads: **45.8 → 60.9 ms a frame**; the profiler put 14 ms in one shard's rebuild and
+8.9 ms in a one-identity shard that rescanned all 100,000 to find its one.
+
+Now (`Vein.Runtime.SECS/VeinQuery.cs`, `VeinWorld.Query`): the backend emits one `VeinQuery` per distinct target
+(every shape, every mark, every `not` mark — the 3-mark limit and the per-identity `Has`/`not` tests in the loop
+are gone; two shards with the same target share one). Each structural change stamps the type it touched and logs
+(identity, type). A target is still right while nothing it reads was stamped; otherwise the logged identities are
+re-tested and merged into its sorted list in one pass, or, past an eighth of the population, it is rebuilt from the
+smallest set it requires. Order stays ascending by id, so `Index` and every output are unchanged (check-backend:
+79 programs, both runtimes, 1 and 4 threads).
+
+`tools/check-churn.sh` (`samples/bench_churn.vein`: two shards walking N identities, one of them `not #Hit`, K
+identities flipping `#Hit` a frame), Release, µs a frame, this machine busy with other work (± ~15%); the 100,000 and 1,000,000 rows are from the run after the merge fix below:
+
+| identities | changes a frame | before | after |
+|---|---|---|---|
+| 1,000 | 0 / 1 / 10 / 100 | 277 / 425 / 444 / 386 | 229 / 325 / 266 / 355 |
+| 10,000 | 0 / 1 / 100 / 1,000 | 4,258 / 5,083 / 4,931 / 5,215 | 2,401 / 2,095 / 2,160 / 4,585 |
+| 100,000 | 0 / 1 / 1,000 / 10,000 | 33,700 / 60,900 / 61,083 / 66,816 | 29,750 / 36,050 / 29,216 / 73,216 |
+| 1,000,000 | 0 / 1 / 10,000 / 100,000 | 380,000 / 590,300 / 772,600 / 757,900 | 357,200 / 333,500 / 417,100 / 791,100 |
+
+- **A few changes a frame cost what none cost**; before, one change cost a full rescan per target (+50–80% at
+  100,000 and 1,000,000).
+- **When a tenth of everyone changes every frame, nothing is won** (both rebuild or merge everything; equal within
+  the noise). That is the ceiling of this approach, and the reason archetypes were not built: what is left of the
+  frame is running the bodies and folding (`check-perf.sh`), not deciding who qualifies.
+- The first version updated with an insert per change: 10,000 changes into a million ids took 2.28 s a frame — one
+  merge pass per commit replaced it.
+
+What VeinScript does NOT do (measured as not where the time goes, or not safe): archetype storage, bitsets, SIMD
+bodies, routing events by payload, fusing nested `on` targets (already one lookup each).
+
 ## Reproduce
 
 ```
 bash tools/check-scale.sh                               # the standard sizes
 bash tools/check-scale.sh 100x100:messages 100x100:ticks
 bash tools/check-near.sh                                # scan against on near: 250, 1000, 2000 bodies
+BEFORE=<other checkout> bash tools/check-churn.sh       # what a mark change costs targets, 1k–1M identities
 ```

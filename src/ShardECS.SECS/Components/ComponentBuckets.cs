@@ -120,6 +120,16 @@ public sealed class ComponentBuckets : IComponentStore
         finally { b.Lock.ExitReadLock(); }
     }
 
+    /// How many entities carry T — the size of its bucket, so a query can start from the smallest one.
+    public int Count<T>() where T : IComponent
+    {
+        if (!_buckets.TryGetValue(typeof(T), out var raw)) return 0;
+        var b = (TypeBucket<T>)raw;
+        b.Lock.EnterReadLock();
+        try { return b.Components.Count; }
+        finally { b.Lock.ExitReadLock(); }
+    }
+
     // ── entity destroy (removes from all buckets) ──────────────────────────────
 
     internal IReadOnlyList<Type> DestroyEntity(int entityId)

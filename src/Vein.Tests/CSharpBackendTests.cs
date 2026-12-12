@@ -94,7 +94,8 @@ public class CSharpBackendTests
             "  shape $H { hp: int folds sum }\n" +
             "  shard S { each tick { target $H #Live as self { self.H.hp -= 1 } } }");
 
-        Assert.Contains("foreach (var __e0 in World.Query<H, Marks.Live>())", code);
+        Assert.Contains("foreach (var __e0 in World.Query(__VeinQueries.Q0))", code);
+        Assert.Contains("public static readonly global::Vein.Runtime.SECS.VeinQuery Q0 = new(\"$H|#Live\"", code);
         Assert.Contains("var __snap_self_H = World.Get<H>(__e0);", code);
         Assert.Contains("var self_H = __snap_self_H;", code);    // struct copy — free, and no allocation
         Assert.Contains("World.Contribute(__e0, __snap_self_H, self_H);", code);
@@ -103,17 +104,18 @@ public class CSharpBackendTests
     [Fact]
     public void A_multi_component_target_filters_the_rest_and_contributes_every_one()
     {
-        // Several components are an AND, and `World.Query<T>` indexes on one — so the first drives the
-        // loop and the rest are per-entity tests. Emitting only the first was not a missing feature but a
+        // Several components are an AND. Emitting only the first was not a missing feature but a
         // disagreement: the loop visited identities lacking $S, and the body then referenced a `self_S`
-        // that was never declared, so the generated C# did not compile at all.
+        // that was never declared, so the generated C# did not compile at all. Every shape is now part of the
+        // one query the world keeps (VeinQuery), so no identity is tested for $S again in the loop.
         var (code, notes) = Emit(
             "  shape $H { hp: int folds sum }\n" +
             "  shape $S { sp: int folds sum }\n" +
             "  shard M { each tick { target $H $S #Live as self { self.H.hp -= 1\n      self.S.sp -= 2 } } }");
 
-        Assert.Contains("foreach (var __e0 in World.Query<H, Marks.Live>())", code);
-        Assert.Contains("if (!World.Has<S>(__e0)) continue;", code);
+        Assert.Contains("foreach (var __e0 in World.Query(__VeinQueries.Q0))", code);
+        Assert.Contains("w.Has<H>(id) && w.Has<S>(id) && w.MarkedAs<Marks.Live>(id)", code);
+        Assert.DoesNotContain("if (!World.Has<S>(__e0)) continue;", code);
 
         // Both components are bound AND both are handed back: writing back only the queried one would
         // drop the other's deltas, which a `folds sum` field would then silently under-count.
@@ -182,7 +184,8 @@ public class CSharpBackendTests
 
         Assert.Contains("public struct Enemy : IVeinComponent<Enemy>", code);       // the shape
         Assert.Contains("public readonly struct Enemy : IIdentityTag { }", code);   // the mark
-        Assert.Contains("World.Query<Enemy, Marks.Enemy>()", code);                 // and both at once
+        Assert.Contains("VeinQuery.Needs<Enemy>(), global::Vein.Runtime.SECS.VeinQuery.Needs<Marks.Enemy>()", code);   // and both at once
+        Assert.Contains("w.Has<Enemy>(id) && w.MarkedAs<Marks.Enemy>(id)", code);
     }
 
     [Fact]

@@ -43,12 +43,6 @@ public sealed class VeinWorld
     /// unit in a phase can observe a half-changed world.
     private readonly List<Action> _commands = new();
 
-    /// Bumped whenever the set of entities, marks, or COMPONENTS changes — anything a `Query<T>(marks)`
-    /// matches on, since any of the three can invalidate a cached query. Structural changes are deferred
-    /// to commit, so within a phase this never moves — which is exactly what makes caching a query safe
-    /// for the whole phase.
-    private int _structuralVersion;
-
     /// Where `@Print` goes. Settable so a test can capture it.
     public TextWriter Out { get; set; } = Console.Out;
 
@@ -82,8 +76,7 @@ public sealed class VeinWorld
     public int Spawn()
     {
         int id = _secs.CreateEntity();
-        _alive.Add(id);
-        _structuralVersion++;
+        _alive.Add(id);   // carries nothing yet, so no query can change: nothing to stamp
         return id;
     }
 
@@ -102,7 +95,7 @@ public sealed class VeinWorld
     /// matches on component PRESENCE, so the cache must be invalidated when the component actually
     /// arrives, not when the attach was requested.
     public void Attach<T>(int entity, T component) where T : struct, IVeinComponent<T> =>
-        Defer(() => { _structuralVersion++; _secs.Add(entity, component); Attached<T>(entity); PlaceChanged<T>(); });
+        Defer(() => { _secs.Add(entity, component); Stamp(typeof(T), entity); Attached<T>(entity); PlaceChanged<T>(); });
 
     /// `unattach $C from e`. DEFERRED, like every other structural change and like the interpreter's own
     /// `RemoveComponent` — applied at the commit point so no unit in the phase sees a half-changed world.
@@ -118,7 +111,7 @@ public sealed class VeinWorld
             var owned = Collections is { } rules && CollectionHost?.ShapeOf(typeof(T)) is { } shape
                 ? rules.Owned(CollectionHost, entity, shape) : null;
             _secs.Remove<T>(entity);
-            _structuralVersion++;
+            Stamp(typeof(T), entity);
             PlaceChanged<T>();
             if (owned is not null) foreach (long id in owned) DestroyNow((int)id);
         });
@@ -137,7 +130,7 @@ public sealed class VeinWorld
     {
         bool isNew = !_secs.Has<T>(entity);
         _secs.Add(entity, component);
-        if (isNew) _structuralVersion++;
+        if (isNew) Stamp(typeof(T), entity);
         PlaceChanged<T>();
     }
 
@@ -161,10 +154,10 @@ public sealed class VeinWorld
     // A zero-field struct allocates nothing, and `where T : struct` satisfies the `new()` AddIdentity wants.
 
     public void MarkAs<T>(int entity) where T : struct, IIdentityTag
-    { _secs.AddIdentity<T>(entity); _structuralVersion++; }
+    { _secs.AddIdentity<T>(entity); Stamp(typeof(T), entity); }
 
     public void UnmarkAs<T>(int entity) where T : struct, IIdentityTag
-    { _secs.RemoveIdentity<T>(entity); _structuralVersion++; }
+    { _secs.RemoveIdentity<T>(entity); Stamp(typeof(T), entity); }
 
     public bool MarkedAs<T>(int entity) where T : struct, IIdentityTag => _secs.HasIdentity<T>(entity);
 
@@ -201,7 +194,7 @@ public sealed class VeinWorld
             ? rules.Owned(host, entity, null) : null;
         _alive.Remove(entity);
         // Marks go with the entity: they are components now, so DestroyEntity takes them too.
-        _secs.DestroyEntity(entity);
+        foreach (var type in _secs.DestroyEntityTypes(entity)) Stamp(type, entity);
 
         // SECS returns a destroyed id to a pool and hands it out again; EntityStore's ids are
         // monotonic and never reused, so there a stale id is inert while here it could alias a NEW
@@ -209,7 +202,6 @@ public sealed class VeinWorld
         // restores monotonicity with no bookkeeping and no cost on the hot path: CreateEntity pops
         // the pool first, so this call takes back exactly the id just freed and drops it.
         _secs.CreateEntity();
-        _structuralVersion++;
         Places?.Moved();
         if (Collections is { } r && CollectionHost is { } h)
         {
@@ -240,56 +232,170 @@ public sealed class VeinWorld
     }
 
     // ---- queries ---------------------------------------------------------
+    //
+    // A `target` keeps its population between frames and is TOLD what changed, rather than being thrown
+    // away and rebuilt whenever anything anywhere changed (docs/PERF.md, "Targets that update").
+    //
+    // Every structural change STAMPS the type it touched — a shape attached or detached, a mark given or
+    // taken, every type a destroyed identity carried — and logs (identity, type). A query is still right while
+    // none of the types it reads was stamped after it was last brought up to date; when some were, only the
+    // identities logged against those types since then are looked at again, and each goes in or out of the
+    // sorted list. One `#Flag` toggled a frame used to rescan every `$Pos #Mob` holder; it now costs nothing
+    // to a target that does not read `#Flag`, and one re-test to a target that does.
+    //
+    // Structural changes are deferred to the commit point, so within a phase no stamp moves and a query
+    // cannot change underneath it — which is what makes the cache correct rather than merely fast.
+    //
+    // The result is a materialised array, ascending by id, so a body may spawn, mark or destroy mid-iteration
+    // with no dying-entity bookkeeping — the same guarantee EntityStore.Query gives, in the same order.
 
-    /// Concurrent: workers sharing a phase ask for queries at once (P4).
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), (int Version, int[] Ids)> _queryCache = new();
+    /// The clock that orders stamps and the log: one tick per structural change.
+    private long _clock;
 
-    /// Every entity carrying component T and all of `marks`, ascending by id.
-    ///
-    /// Cached per (component, marks) and invalidated by the structural version. Structural changes are
-    /// deferred to the commit point, so a query cannot change underneath a phase — which is what makes
-    /// the cache correct rather than merely fast. Without it, every system re-scanned every live entity
-    /// every frame.
-    ///
-    /// The result is a materialised array, so a body may spawn, mark or destroy mid-iteration with no
-    /// dying-entity bookkeeping — the same guarantee EntityStore.Query gives.
-    /// One overload per mark count, because `ComponentBuckets` is generic-only — there is no
-    /// `Has(int, Type)`, so the tag has to be a type parameter to be testable at all. Filtering stays
-    /// INSIDE the query rather than in the emitted loop: the cache then holds the finished list, and a
-    /// frame that changes nothing structural pays nothing. Moving it to the loop would turn each tag
-    /// into a locked lookup per entity per frame. Same reason SECS spells its own `AddIdentity<T1…T4>`
-    /// this way.
-    public int[] Query<T>() where T : struct, IVeinComponent<T> =>
-        Cached<T>("", static (w, id) => true);
+    /// For each component or mark type, the clock of the last change to who carries it.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Type, long> _stamps = new();
+
+    /// (identity, type) per change, in clock order: entry i has clock `_logStart + i + 1`. Cleared when it
+    /// grows past `MaxLog`; a query last brought up to date before that is rebuilt.
+    private readonly List<(int Entity, Type Type)> _log = new();
+    private long _logStart;
+    private const int MaxLog = 1 << 16;
+
+    /// Who carries `type` changed for `entity`. Every structural write in this class goes through here.
+    private void Stamp(Type type, int entity)
+    {
+        if (_log.Count >= MaxLog) { _log.Clear(); _logStart = _clock; }
+        _clock++;
+        _stamps[type] = _clock;
+        _log.Add((entity, type));
+    }
+
+    /// Concurrent: workers sharing a phase ask for queries at once (P4). Keyed by the query object itself —
+    /// the backend emits one per distinct target, so two shards with the same target share one population.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<VeinQuery, Population> _populations = new();
+
+    private sealed class Population
+    {
+        public readonly object Gate = new();
+        public long At = -1;                       // the clock Ids was last right at (Volatile: read without the lock)
+        public int[] Ids = Array.Empty<int>();     // ascending; never changed once handed out — replaced
+    }
+
+    /// Every entity the query matches, ascending by id.
+    public int[] Query(VeinQuery q)
+    {
+        var pop = _populations.GetOrAdd(q, static _ => new Population());
+        // Without the lock: At is written AFTER Ids and read BEFORE it, with barriers, so a worker that sees the
+        // new clock sees the new array too — on ARM as on x86.
+        long at = Volatile.Read(ref pop.At);
+        if (at >= 0 && !Stale(q, at)) return Volatile.Read(ref pop.Ids);
+        lock (pop.Gate)
+        {
+            if (pop.At >= 0 && !Stale(q, pop.At)) return pop.Ids;
+            var ids = (pop.At < _logStart ? null : Update(q, pop)) ?? Rebuild(q);
+            Volatile.Write(ref pop.Ids, ids);
+            Volatile.Write(ref pop.At, _clock);
+            return ids;
+        }
+    }
+
+    private bool Stale(VeinQuery q, long at)
+    {
+        foreach (var t in q.Reads)
+            if (_stamps.TryGetValue(t, out long s) && s > at) return true;
+        return false;
+    }
+
+    /// Re-test only the identities logged against a type the query reads since `pop.At`, and merge the answers into
+    /// the sorted list in ONE pass — an insert per change was a copy of the list per change: 10,000 changes into a
+    /// million ids moved 40 GB a frame. Null when so many changed that a rebuild is cheaper.
+    private int[]? Update(VeinQuery q, Population pop)
+    {
+        int from = (int)(pop.At - _logStart);   // log entries after pop.At
+        var seen = new HashSet<int>();
+        int limit = Math.Max(64, pop.Ids.Length / 8);
+        for (int i = from; i < _log.Count; i++)
+        {
+            var (entity, type) = _log[i];
+            if (!q.ReadsType(type) || !seen.Add(entity)) continue;
+            if (seen.Count > limit) return null;
+        }
+        var changed = seen.ToArray();
+        Array.Sort(changed);
+        var old = pop.Ids;
+        var merged = new List<int>(old.Length + changed.Length);
+        int o = 0;
+        foreach (int entity in changed)
+        {
+            while (o < old.Length && old[o] < entity) merged.Add(old[o++]);
+            if (o < old.Length && old[o] == entity) o++;          // re-decided below
+            if (_alive.Contains(entity) && q.Match(this, entity)) merged.Add(entity);
+        }
+        while (o < old.Length) merged.Add(old[o++]);
+        return merged.ToArray();
+    }
+
+    /// From the smallest set the query requires — the interpreter seeds the same way (EntityStore.Query).
+    private int[] Rebuild(VeinQuery q)
+    {
+        IEnumerable<int> seed = _alive;
+        int best = int.MaxValue;
+        foreach (var s in q.Seeds)
+        {
+            int n = s.Count(this);
+            if (n < best) { best = n; seed = s.Ids(this); }
+        }
+        var ids = new List<int>();
+        foreach (int id in seed)
+            if (_alive.Contains(id) && q.Match(this, id)) ids.Add(id);
+        ids.Sort();
+        return ids.ToArray();
+    }
+
+    internal int CountOf<T>() where T : IComponent => _secs.Count<T>();
+    internal IEnumerable<int> IdsOf<T>() where T : IComponent => _secs.Query<T>();
+
+    // The typed forms, for engine-side C# and the backend's own helpers. One overload per mark count, because
+    // `ComponentBuckets` is generic-only — there is no `Has(int, Type)`. A target in a program uses the
+    // `VeinQuery` its backend emitted instead, which carries any number of shapes, marks and `not` marks.
+    public int[] Query<T>() where T : struct, IVeinComponent<T> => Query(Q<T>.Of);
 
     public int[] Query<T, M1>() where T : struct, IVeinComponent<T> where M1 : struct, IIdentityTag =>
-        Cached<T>(typeof(M1).Name, static (w, id) => w._secs.HasIdentity<M1>(id));
+        Query(Q<T, M1>.Of);
 
     public int[] Query<T, M1, M2>() where T : struct, IVeinComponent<T>
         where M1 : struct, IIdentityTag where M2 : struct, IIdentityTag =>
-        Cached<T>(typeof(M1).Name + "|" + typeof(M2).Name,
-                  static (w, id) => w._secs.HasIdentity<M1>(id) && w._secs.HasIdentity<M2>(id));
+        Query(Q<T, M1, M2>.Of);
 
     public int[] Query<T, M1, M2, M3>() where T : struct, IVeinComponent<T>
         where M1 : struct, IIdentityTag where M2 : struct, IIdentityTag where M3 : struct, IIdentityTag =>
-        Cached<T>(typeof(M1).Name + "|" + typeof(M2).Name + "|" + typeof(M3).Name,
-                  static (w, id) => w._secs.HasIdentity<M1>(id) && w._secs.HasIdentity<M2>(id)
-                                 && w._secs.HasIdentity<M3>(id));
+        Query(Q<T, M1, M2, M3>.Of);
 
-    /// The shared body: scan live ids ascending, keep those carrying the component and passing `tags`.
-    /// `key` names the tag set — nested type names, so it cannot collide with a component's.
-    private int[] Cached<T>(string key, Func<VeinWorld, int, bool> tags) where T : struct, IVeinComponent<T>
+    private static class Q<T> where T : struct, IVeinComponent<T>
     {
-        var cacheKey = (typeof(T), key);
-        if (_queryCache.TryGetValue(cacheKey, out var hit) && hit.Version == _structuralVersion) return hit.Ids;
-
-        var result = new List<int>();
-        foreach (int id in _alive)
-            if (_secs.Has<T>(id) && tags(this, id)) result.Add(id);
-
-        var ids = result.ToArray();
-        _queryCache[cacheKey] = (_structuralVersion, ids);
-        return ids;
+        public static readonly VeinQuery Of = new(typeof(T).FullName!, [VeinQuery.Needs<T>()], [],
+            static (w, id) => w.Has<T>(id));
+    }
+    private static class Q<T, M1> where T : struct, IVeinComponent<T> where M1 : struct, IIdentityTag
+    {
+        public static readonly VeinQuery Of = new(typeof(T).FullName + "|#" + typeof(M1).FullName,
+            [VeinQuery.Needs<T>(), VeinQuery.Needs<M1>()], [],
+            static (w, id) => w.Has<T>(id) && w.MarkedAs<M1>(id));
+    }
+    private static class Q<T, M1, M2> where T : struct, IVeinComponent<T>
+        where M1 : struct, IIdentityTag where M2 : struct, IIdentityTag
+    {
+        public static readonly VeinQuery Of = new(typeof(T).FullName + "|#" + typeof(M1).FullName + "|#" + typeof(M2).FullName,
+            [VeinQuery.Needs<T>(), VeinQuery.Needs<M1>(), VeinQuery.Needs<M2>()], [],
+            static (w, id) => w.Has<T>(id) && w.MarkedAs<M1>(id) && w.MarkedAs<M2>(id));
+    }
+    private static class Q<T, M1, M2, M3> where T : struct, IVeinComponent<T>
+        where M1 : struct, IIdentityTag where M2 : struct, IIdentityTag where M3 : struct, IIdentityTag
+    {
+        public static readonly VeinQuery Of = new(
+            typeof(T).FullName + "|#" + typeof(M1).FullName + "|#" + typeof(M2).FullName + "|#" + typeof(M3).FullName,
+            [VeinQuery.Needs<T>(), VeinQuery.Needs<M1>(), VeinQuery.Needs<M2>(), VeinQuery.Needs<M3>()], [],
+            static (w, id) => w.Has<T>(id) && w.MarkedAs<M1>(id) && w.MarkedAs<M2>(id) && w.MarkedAs<M3>(id));
     }
 
     // ---- the fold rule ---------------------------------------------------

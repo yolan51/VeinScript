@@ -290,6 +290,7 @@ public sealed partial class CSharpBackend : IVeinBackend
         // `hear @Woven` would be dropped and a woven farm would never be dressed.
         _weaving.Clear();
         _weavingEvents.Clear();
+        _queries.Clear();
         _weaveCount = 0;
         if (UsesWeaving(module))
             foreach (var t in WeavingEvents())
@@ -305,6 +306,7 @@ public sealed partial class CSharpBackend : IVeinBackend
         EmitEntryPoint(sb, module);
         EmitWeaving(sb);
         EmitCollections(sb);
+        EmitQueries(sb);
 
         // The comparer for `ordered by`, emitted only when used and identical to the interpreter's
         // EntityStore.OrderKey: numbers numerically, strings ORDINALLY — never by culture, or the two
@@ -1578,6 +1580,42 @@ public sealed partial class CSharpBackend : IVeinBackend
     /// The activation works on a COPY, and hands the copy plus its snapshot back at the end. That is what
     /// makes a frame order-independent: reads inside the body see the body's own pending writes, every
     /// other unit still sees the committed value, and the fold reconciles them afterwards.
+    /// The program's targets, one `VeinQuery` each, by their sorted shapes, marks and `not` marks — emitted
+    /// together in `__VeinQueries` so two shards asking the same thing share one population.
+    private readonly Dictionary<string, (string Field, string Decl)> _queries = new(StringComparer.Ordinal);
+
+    private string QueryFor(IReadOnlyList<string> shapes, IReadOnlyList<string> marks, IReadOnlyList<string> excluded)
+    {
+        var sh = shapes.Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var mk = marks.Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var ex = excluded.Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        string key = string.Join("|", sh.Select(x => "$" + x).Concat(mk.Select(x => "#" + x)).Concat(ex.Select(x => "!#" + x)));
+        if (_queries.TryGetValue(key, out var have)) return "__VeinQueries." + have.Field;
+        string field = "Q" + _queries.Count;
+        // Fully qualified: a program may name a shape `$Type` (samples/ui_widgets.vein does) or `$VeinQuery`.
+        const string vq = "global::Vein.Runtime.SECS.VeinQuery";
+        var needs = sh.Select(x => $"{vq}.Needs<{Ident(x)}>()").Concat(mk.Select(x => $"{vq}.Needs<Marks.{Ident(x)}>()"));
+        var excludes = ex.Select(x => $"typeof(Marks.{Ident(x)})");
+        var tests = sh.Select(x => $"w.Has<{Ident(x)}>(id)")
+            .Concat(mk.Select(x => $"w.MarkedAs<Marks.{Ident(x)}>(id)"))
+            .Concat(ex.Select(x => $"!w.MarkedAs<Marks.{Ident(x)}>(id)"));
+        string decl = $"    public static readonly {vq} {field} = new(\"{Escape(key)}\", " +
+                      $"new[] {{ {string.Join(", ", needs)} }}, new global::System.Type[] {{ {string.Join(", ", excludes)} }}, " +
+                      $"static (w, id) => {string.Join(" && ", tests)});";
+        _queries[key] = (field, decl);
+        return "__VeinQueries." + field;
+    }
+
+    private void EmitQueries(StringBuilder sb)
+    {
+        if (_queries.Count == 0) return;
+        sb.AppendLine();
+        sb.AppendLine("internal static class __VeinQueries");
+        sb.AppendLine("{");
+        foreach (var (_, q) in _queries) sb.AppendLine(q.Decl);
+        sb.AppendLine("}");
+    }
+
     private void EmitTarget(StringBuilder sb, IrLoop loop, int depth)
     {
         string pad = new string(' ', depth * 4);
@@ -1621,20 +1659,6 @@ public sealed partial class CSharpBackend : IVeinBackend
         var comps = q.Components.Select(Ident).ToList();
         string comp = comps[0];
 
-        // Marks are TYPE ARGUMENTS now, not strings: `Query<Health, Marks.Enemy>()`. A mistyped mark stops
-        // compiling instead of matching nothing, and the filter stays inside the query, so the cache holds
-        // the finished list rather than re-testing every tag per entity per frame.
-        //
-        // VeinWorld carries an overload per mark count, because `ComponentBuckets` is generic-only — there
-        // is no `Has(int, Type)` to loop over. Three covers every query in the samples; beyond that the
-        // note is honest rather than emitting something that will not compile.
-        if (q.Tags.Count > 3)
-        {
-            _notes.Add($"target on {q.Tags.Count} marks not emitted — VeinWorld.Query has overloads for up " +
-                       "to 3. Add another overload, or split the query.");
-            return;
-        }
-        string marks = q.Tags.Count == 0 ? "" : ", " + string.Join(", ", q.Tags.Select(t => "Marks." + Ident(t)));
 
         // Every loop gets its OWN entity variable and its own component locals, keyed by the BINDING the
         // source gave it. Sharing one `__e` and one `self_<Comp>` meant a nested query redeclared both in
@@ -1700,15 +1724,21 @@ public sealed partial class CSharpBackend : IVeinBackend
         }
         else
         {
-            sb.AppendLine($"{pad}foreach (var {entVar} in World.Query<{comp}{marks}>(){order})");
+            // The whole target — every shape, every mark, every `not` mark — is ONE query the world keeps and
+            // updates as identities change (VeinQuery, docs/PERF.md): nothing about who qualifies is re-tested in
+            // the loop, and any number of marks is fine.
+            sb.AppendLine($"{pad}foreach (var {entVar} in World.Query({QueryFor(q.Components, q.Tags, q.Excluded)}){order})");
             sb.AppendLine(pad + "{");
         }
-        foreach (var c in comps.Skip(1))
-            sb.AppendLine($"{pad}    if (!World.Has<{c}>({entVar})) continue;");
-        // `not #Hidden` (D25): skipped BEFORE the counter, as the interpreter's Query never yields it — the two
-        // runtimes agree on `Index`.
-        foreach (var t in q.Excluded)
-            sb.AppendLine($"{pad}    if (World.MarkedAs<Marks.{Ident(t)}>({entVar})) continue;");
+        if (q.On is not null)
+        {
+            foreach (var c in comps.Skip(1))
+                sb.AppendLine($"{pad}    if (!World.Has<{c}>({entVar})) continue;");
+            // `not #Hidden` (D25): skipped BEFORE the counter, as the interpreter's Query never yields it — the two
+            // runtimes agree on `Index`.
+            foreach (var t in q.Excluded)
+                sb.AppendLine($"{pad}    if (World.MarkedAs<Marks.{Ident(t)}>({entVar})) continue;");
+        }
         sb.AppendLine($"{pad}    {_indexVar}++;");
 
         // Two struct copies per component, both free. `Get` returns by value, and assigning it again gives

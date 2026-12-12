@@ -1,0 +1,49 @@
+// bench_churn.vein — the measurement program behind tools/check-churn.sh. Not a teaching sample.
+//     veinc run samples/bench_churn.vein --ticks 3     (prints nothing on purpose)
+//
+// It measures what a MARK CHANGE costs the targets around it. N identities carry `$Pos #Mob`; two shards
+// walk them every frame (one of them skips `not #Hit`); a third flips `#Hit` on K of them a frame, found by
+// id with `on`, so finding them costs nothing and what is timed is what the change does to everyone else.
+//
+// Before targets kept their populations up to date (docs/PERF.md, "Targets that update"), one change
+// anywhere made every target scan every identity again. tools/check-churn.sh rewrites N and K (the two
+// `repeat` counts and the `% 1000`) and times frames, as tools/check-perf.sh does.
+
+bundle BenchChurn by you {
+
+    shape $Pos { x: int folds sum }
+    shape $Turn { n: int }
+
+    shard Spawn {
+        run once {
+            repeat 1000 {
+                let e = spawn()
+                attach $Pos to e { x: 0 }
+                mark e #Mob
+            }
+            let c = spawn()
+            attach $Turn to c { n: 0 }
+        }
+    }
+
+    shard Move  { each tick { target $Pos #Mob not #Hit as s { s.Pos.x += 1 } } }
+    shard Count { each tick { target $Pos #Mob as s { s.Pos.x += 2 } } }
+
+    shard Churn {
+        each tick {
+            target $Turn as c {
+                c.Turn.n += 1
+                repeat 10 as i {
+                    let id = (c.Turn.n * 7919 + i * 104729) % 1000 + 1
+                    target $Pos on id as p {
+                        if p carries #Hit {
+                            unmark p #Hit
+                        } else {
+                            mark p #Hit
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

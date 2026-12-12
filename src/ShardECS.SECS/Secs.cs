@@ -166,12 +166,19 @@ public sealed class Secs
     /// strips all components, fires <c>OnRemoved</c> tracker callbacks at tick-end,
     /// and returns the ID to the pool so it can be reused by <see cref="CreateEntity"/>.
     /// </summary>
-    public void DestroyEntity(int id)
+    public void DestroyEntity(int id) => DestroyEntityTypes(id);
+
+    /// <summary>
+    /// <see cref="DestroyEntity(int)"/>, returning the component and tag types the entity carried — so a
+    /// caller that caches queries can forget only the ones those types touch.
+    /// </summary>
+    public IReadOnlyList<Type> DestroyEntityTypes(int id)
     {
         IReadOnlyList<Type> removedTypes = _world.Store.DestroyEntity(id);
         foreach (var type in removedTypes)
             _world.Trackers.ReportRemovedByType(type, id);
         _idPool.Push(id);
+        return removedTypes;
     }
 
     /// <summary>
@@ -264,6 +271,9 @@ public sealed class Secs
     /// <summary>Returns the IDs of all entities that currently own a component of type <typeparamref name="T"/>.</summary>
     public IEnumerable<int> Query<T>() where T : IComponent =>
         _world.Store.Query<T>();
+
+    /// <summary>How many entities own a component (or carry a tag) of type <typeparamref name="T"/>.</summary>
+    public int Count<T>() where T : IComponent => _world.Store.Count<T>();
 
     // ── identity tag API ──────────────────────────────────────────────────────
     //
