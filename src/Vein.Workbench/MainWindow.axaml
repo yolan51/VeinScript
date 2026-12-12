@@ -306,6 +306,9 @@
         <TabItem Header="Chain">
           <local:ChainPanel Name="Chain" />
         </TabItem>
+        <TabItem Header="Words">
+          <local:WordsPanel Name="Words" />
+        </TabItem>
       </TabControl>
     </Grid>
   </DockPanel>

@@ -79,4 +79,85 @@ public class VocabTests : IDisposable
         Assert.Contains("`$Speed` (Vein.Registry)", text);
         Assert.Contains("## Why none of these does", text);
     }
+
+    // ---- everything a project can write, and .vein/WORDS.md ---------------------------------------------
+
+    /// A project with one bundle folder of its own, holding a shared builder and a variant of it.
+    private string KitProject()
+    {
+        string dir = Path.Combine(_dir, "game");
+        Directory.CreateDirectory(Path.Combine(dir, "kit"));
+        File.WriteAllText(Path.Combine(dir, ".veinproj"), """{ "Bundles": ["kit"] }""");
+        File.WriteAllText(Path.Combine(dir, "kit", "Kit.vein"), """
+            bundle Kit by me {
+                publicator Api {
+                    shared("What a pick-up is worth, and the sound it makes.")
+                    shape $Prize { value: int = 1, sound: string = "ping.wav" }
+                    shared("Something a player picks up.")
+                    mark #Coin
+                    shared("A coin on the ground.")
+                    builder Coin { $Prize   mark #Coin }
+                    shared("A coin worth five.")
+                    builder BigCoin from Coin { value = 5 }
+                }
+            }
+            """);
+        return dir;
+    }
+
+    [Fact]
+    public void Everything_lists_builders_in_binding_order_with_what_they_give_and_the_need_they_take()
+    {
+        var all = VocabCatalog.LoadEverything(KitProject());
+
+        var coin = Assert.Single(all, e => e.Kind == "builder" && e.Name == "Coin");
+        Assert.Equal("&Coin(value: int = 1, sound: string = \"ping.wav\")", coin.Head);
+        Assert.Equal("gives #Coin", coin.Detail);
+        Assert.Equal(VocabCatalog.ThisProject, coin.Source);
+        Assert.Equal("need \"me.Kit\"", coin.Use);
+
+        // A variant: the fixed slot is gone, as `bring BigCoin(…)` takes it.
+        var big = Assert.Single(all, e => e.Kind == "builder" && e.Name == "BigCoin");
+        Assert.Equal("&BigCoin(sound: string = \"ping.wav\")", big.Head);
+        Assert.Contains("from Coin", big.Detail);
+    }
+
+    [Fact]
+    public void A_registry_word_needs_nothing_and_a_stdlib_member_names_its_need()
+    {
+        var all = VocabCatalog.LoadEverything(_dir);
+        var health = Assert.Single(all, e => e.Kind == "shape" && e.Name == "Health" && e.Owner == "Vein.Registry");
+        Assert.Equal(VocabCatalog.Registry, health.Source);
+        Assert.Null(health.Use);
+
+        var print = Assert.Single(all, e => e.Kind == "fn" && e.Name == "print" && e.Owner == "Vein.Console");
+        Assert.Equal(VocabCatalog.Stdlib, print.Source);
+        Assert.Equal("need \"Vein.Console\"", print.Use);
+        Assert.Equal("fn print(text: string)", print.Head);
+
+        Assert.Contains(all, e => e.Kind == "format" && e.Name == "Csv" && e.Source == VocabCatalog.BuiltIn && e.Use is null);
+        Assert.DoesNotContain(VocabCatalog.Load(_dir), e => e.Kind is "builder" or "fn" or "format");   // words stay words
+    }
+
+    [Fact]
+    public void Words_md_reads_registry_then_stdlib_then_the_project_and_is_rewritten_only_when_it_changes()
+    {
+        string dir = KitProject();
+        string file = Assert.IsType<string>(VocabCatalog.WriteProject(dir));
+        Assert.Equal(Path.Combine(dir, VocabCatalog.ProjectFile), file);
+
+        string text = File.ReadAllText(file);
+        int registry = text.IndexOf("## Registry — no `need`", StringComparison.Ordinal);
+        int stdlib = text.IndexOf("## stdlib", StringComparison.Ordinal);
+        int project = text.IndexOf("## this project", StringComparison.Ordinal);
+        int builtIn = text.IndexOf("## built in", StringComparison.Ordinal);
+        Assert.True(registry >= 0 && registry < stdlib && stdlib < project && project < builtIn, text[..Math.Min(400, text.Length)]);
+        Assert.Contains("### me.Kit — `need \"me.Kit\"`", text);
+        Assert.Contains("- `&Coin(value: int = 1, sound: string = \"ping.wav\")` · gives #Coin — A coin on the ground.", text);
+
+        var written = File.GetLastWriteTimeUtc(file);
+        File.SetLastWriteTimeUtc(file, written.AddMinutes(-5));
+        VocabCatalog.WriteProject(dir);
+        Assert.Equal(written.AddMinutes(-5), File.GetLastWriteTimeUtc(file));   // same words: not rewritten
+    }
 }

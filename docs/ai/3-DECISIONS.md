@@ -134,9 +134,8 @@ These come from the owner, each after a concrete case. They override convenience
 - **A shared builder that carries its bundle's PRIVATE mark**, brought by another bundle that also names that mark:
   the bring's mark lands under the bringer's name (D32 stage 2 renames by bundle, and the bring is inlined in the
   bringer). Share a mark a shared builder puts on what it builds.
-- **A shared builder's `$Shape` includes resolve where it is BROUGHT** (VeinGenesis NOTES N4): `builder Plot { $Plot
-  $Position … }` fails in a bundle that brings it (VS0210, then VS0204). Kits qualify another bundle's shape in a shared
-  builder (`*Vein.Transform.Spatial.$Position`); the fix is to resolve the includes in the declaring bundle.
+- *(Closed 2026-12-11.)* A shared builder's `$Shape` includes now resolve in the declaring bundle and the bundles it
+  needs (`FindOwnedShape` through `OwnerScope`), so a bundle that brings it no longer gets VS0210 then VS0204.
 - **Attaching a shape the bundle cannot see is silent** (VeinGenesis NOTES N5): `attach $Owner to s { ownerId: b }`
   without `need "Vein.Core"` compiles, and the field reads empty.
 - **A stdlib shape no code uses is not in the running world** (D34): its declaration is inlined only where code
@@ -155,9 +154,8 @@ These come from the owner, each after a concrete case. They override convenience
   owner for now), recipes (a `.vss` naming a `.vss`), view templates, the editors (VS Code grammar, the language
   server, the Workbench) and packing a `.vss` project are not built. Only 6 shard templates exist, so a `.vss` has
   little to name: the shard factory (`vss/`) and promoting kit shards to templates grow it.
-- **A hand-written `from` copy still loses its template's `need`s** (vss/COMPILER-LIMITS L1): a template's bare
-  name its own bundle resolves is VS0234 in a copier that does not need the same bundle. A `.vss` carries them; a
-  `.vein` does not, and the template's own check is silent.
+- *(Closed 2026-12-11.)* A hand-written `from` copy carries its template's `need`s, as a `.vss` line does
+  (`TemplateExpand.Carry`); an enum of a needed bundle's shape reads in the copy (`Lower.NeededEnums`).
 - **`ExecutionModel` alone sees no field of a shape its bundle does not declare** (found 2026-12-02): `veinc exec`
   and the Workbench report no reads or writes of registry or needed shapes, so no conflicts on them either. The
   Connectome passes those shapes in (`Analyze(bundle, outside)`); the two existing callers do not yet.

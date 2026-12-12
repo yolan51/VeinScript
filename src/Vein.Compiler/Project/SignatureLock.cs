@@ -237,7 +237,7 @@ public sealed class SignatureLock
     {
         var entries = ById(Parse(currentText.Split('\n')));
         foreach (var e in accepted) entries[e.Id] = e;
-        return Render(entries.Values, currentText.Contains("\r\n") ? "\r\n" : "\n");
+        return Render(entries.Values, currentText.Contains("\r\n") ? "\r\n" : "\n", PackageLines(currentText));
     }
 
     private static SignatureLock FromText(string path, string text) => new(path, ById(Parse(text.Split('\n'))));
@@ -326,14 +326,30 @@ public sealed class SignatureLock
         return list;
     }
 
-    public static string Render(IEnumerable<LockEntry> entries, string newline = "\n")
+    public static string Render(IEnumerable<LockEntry> entries, string newline = "\n", IEnumerable<string>? packages = null)
     {
         var sb = new StringBuilder();
         foreach (var h in Header) sb.Append(h).Append(newline);
         sb.Append(newline);
         foreach (var e in entries.OrderBy(e => e.Line, StringComparer.Ordinal)) sb.Append(e.Line).Append(newline);
+        var pins = (packages ?? Array.Empty<string>()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        if (pins.Count > 0)
+        {
+            sb.Append(newline);
+            foreach (var c in PackageComment.Split('\n')) sb.Append(c).Append(newline);
+            foreach (var p in pins) sb.Append(p).Append(newline);
+        }
         return sb.ToString();
     }
+
+    /// Written above the `package` lines, only when there are some, so a lock without packages reads as it always did.
+    public const string PackageComment =
+        "# Packages, pinned: `package <Id> <Version> sha256:<hash>`. `veinc restore` installs exactly these and refuses a\n" +
+        "# package whose bytes changed; `veinc restore --update` moves them. Written by restore, never by compiling.";
+
+    /// The `package …` lines of a lock's text, kept as they are through every rewrite (LibraryPackage owns them).
+    public static IReadOnlyList<string> PackageLines(string text) =>
+        text.Split('\n').Select(l => l.TrimEnd('\r').Trim()).Where(l => l.StartsWith("package ", StringComparison.Ordinal)).ToList();
 
     /// A type as the lock spells it: `list<int>`, `Entity?`, or `infer` when none was declared.
     public static string TypeText(TypeRef? t) =>
@@ -575,7 +591,7 @@ public sealed class SignatureLock
         if (result is null) return null;
 
         string newline = text.Contains("\r\n") ? "\r\n" : "\n";
-        byte[] bytes = new UTF8Encoding(false).GetBytes(Render(entries.Values, newline));
+        byte[] bytes = new UTF8Encoding(false).GetBytes(Render(entries.Values, newline, PackageLines(text)));
         fs.SetLength(0);
         fs.Position = 0;
         fs.Write(bytes, 0, bytes.Length);

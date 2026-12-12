@@ -4,11 +4,11 @@ using Vein.Compiler.Tooling;
 
 /// `veinc vocab` — the shared vocabulary, searched before anyone declares a new word (D32 stage 3):
 ///
-///   veinc vocab                          every shared shape, mark and event this project can reach
+///   veinc vocab                          every shared shape, mark, event, builder, function and format this project can reach
 ///   veinc vocab movement                 the words about movement — by name, meaning or field, best first (--all: past 20)
 ///   veinc vocab health --json            the same, as JSON (a catalogue page is built from it)
 ///   veinc vocab --registry --json        the registry's words alone: the words.json the registry service publishes
-///   veinc vocab gate <dir> [--propose]   before publishing: every word the bundles in <dir> share is the
+///   veinc vocab gate <dir> [--propose] [--resolver[-strict]]   before publishing: every word the bundles in <dir> share is the
 ///                                        registry's or asked for, or it blocks (exit 1)
 ///   veinc vocab propose '$Shield' "Damage soaked before health." "hp: float = 0.0" [--why "…"]
 ///                                        asks for a word nobody has: to the Registry service when VEIN_REGISTRY
@@ -28,17 +28,19 @@ static class VocabCommand
         bool json = rest.Remove("--json");
         bool every = rest.Remove("--all");
         bool registryOnly = rest.Remove("--registry");   // the registry's words alone (D36): what the registry service publishes
-        var all = VocabCatalog.Load(dir);
-        if (registryOnly) all = all.Where(e => e.Owner == Vein.Compiler.Ir.Vocabulary.RegistryBundle).ToList();
-
-        if (rest.Count > 0 && rest[0] == "propose") return Propose(rest.Skip(1).ToList(), all, dir);
+        if (rest.Count > 0 && rest[0] == "propose") return Propose(rest.Skip(1).ToList(), VocabCatalog.Load(dir), dir);
         if (rest.Count > 0 && rest[0] == "gate") return Gate(rest.Skip(1).ToList());
+
+        // Words, and the builders, functions and formats beside them: what a file can write.
+        var all = VocabCatalog.LoadEverything(dir);
+        if (registryOnly) all = all.Where(e => e.Owner == Vein.Compiler.Ir.Vocabulary.RegistryBundle).ToList();
 
         var found = VocabCatalog.Search(all, rest);
         if (json)
             Console.WriteLine(JsonSerializer.Serialize(found.Select(e => new
             {
                 kind = e.Kind, name = e.Name, owner = e.Owner, key = e.Key, meaning = e.Meaning, fields = e.Fields, fieldsText = string.Join(", ", e.Fields), standard = e.Standard,
+                source = e.Source, use = e.Use, head = e.Head, detail = e.Detail,
             }), new JsonSerializerOptions { WriteIndented = true }));
         else if (found.Count == 0)
             Console.WriteLine($"No word for \"{string.Join(" ", rest)}\". Ask for one: veinc vocab propose '$Name' \"what it means\" \"field: type = default\" …");
@@ -113,6 +115,8 @@ static class VocabCommand
     private static int Gate(List<string> rest)
     {
         bool proposeAll = rest.Remove("--propose");
+        bool strict = rest.Remove("--resolver-strict");
+        bool resolver = rest.Remove("--resolver") || strict;
         string folder = Path.GetFullPath(rest.FirstOrDefault() ?? Directory.GetCurrentDirectory());
         var all = VocabCatalog.Load(folder);
         var owners = Directory.EnumerateFiles(folder, "*.vein", SearchOption.AllDirectories)
@@ -146,9 +150,65 @@ static class VocabCommand
                 blocked++;
             }
         }
+        if (resolver)
+        {
+            var (w, b) = ResolverGate(all.Where(e => owners.Contains(e.Owner) && e.Owner != registry && !e.Standard).ToList(), strict);
+            warned += w; blocked += b;
+        }
         Console.WriteLine(blocked > 0 ? $"{blocked} word(s) block publishing{(RegistryClient.Service() is null ? " (set VEIN_REGISTRY to see what is asked for)" : "")}"
                                       : $"publishable{(warned > 0 ? $", {warned} warning(s)" : "")}");
         return blocked > 0 ? 1 : 0;
+    }
+
+    /// `--resolver`: discover before declare, at the gate. Each shape, event or mark about to be published is compared with
+    /// what the atlas already holds in PUBLIC checkouts (`veinatlas resolve duplicates`), its own bundle's copies aside. A
+    /// reusable or partly compatible one is a warning (the owner's rule: notes, never errors; `--resolver-strict` makes
+    /// "reusable" block). No atlas installed: said once, and the gate goes on without it.
+    private static (int Warned, int Blocked) ResolverGate(IReadOnlyList<VocabCatalog.Entry> words, bool strict)
+    {
+        if (ResolveCommand.Tool() is not { } atlas)
+        {
+            Console.WriteLine("  (no VeinAtlas: --resolver compared nothing; set VEIN_ATLAS or build Desktop/VeinAtlas)");
+            return (0, 0);
+        }
+        int warned = 0, blocked = 0;
+        foreach (var word in words.Where(w => w.Kind is "shape" or "event" or "mark"))
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(atlas) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false };
+            foreach (var a in new[] { "--public", "--json", "resolve", "duplicates", word.Kind, word.Sigiled }.Concat(word.Fields).Concat(new[] { "--describe", word.Meaning ?? "", "--limit", "5" }))
+                psi.ArgumentList.Add(a);
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            p.StandardInput.Close();
+            var errTask = p.StandardError.ReadToEndAsync();
+            string output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            JsonElement root;
+            try { root = JsonDocument.Parse(output).RootElement; }
+            catch (JsonException) { Console.WriteLine($"  (atlas could not compare {word.Sigiled}: {errTask.Result.Trim()})"); continue; }
+            string outcome = root.GetProperty("outcome").GetString() ?? "";
+            var others = root.GetProperty("candidates").EnumerateArray()
+                .Where(c => c.GetProperty("hit").GetProperty("decl").GetProperty("bundle").GetString() != word.Owner)
+                .Select(c => (Name: c.GetProperty("hit").GetProperty("decl").GetProperty("qualifiedName").GetString(),
+                              Verdict: c.TryGetProperty("compat", out var cp) && cp.ValueKind == JsonValueKind.Object ? cp.GetProperty("verdict").GetString()
+                                     // A mark has no fields to compare: the same name in another bundle is the one thing to see.
+                                     : word.Kind == "mark" && c.GetProperty("hit").GetProperty("decl").GetProperty("name").GetString() == word.Name ? "compatible" : null))
+                .Where(c => c.Verdict is "compatible" or "superset" or "subset" or "partial")
+                .ToList();
+            if (others.Count == 0) continue;
+            bool reusable = others.Any(o => o.Verdict is "compatible" or "superset");
+            string list = string.Join(", ", others.Take(3).Select(o => $"{o.Name} ({o.Verdict})"));
+            if (reusable && strict)
+            {
+                Console.WriteLine($"  BLOCK  {word.Sigiled} ({word.Owner}) exists already: {list} — reuse it (veinatlas resolve contract …)");
+                blocked++;
+            }
+            else
+            {
+                Console.WriteLine($"  atlas  {word.Sigiled} ({word.Owner}) {(reusable ? "may be" : "is partly")} {list}");
+                warned++;
+            }
+        }
+        return (warned, blocked);
     }
 
     private static IReadOnlyList<RegistryClient.Pending> Unanswered(string service, string? error)

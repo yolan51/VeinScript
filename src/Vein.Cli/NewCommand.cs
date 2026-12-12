@@ -41,6 +41,7 @@ internal static class NewCommand
                     Console.Error.WriteLine($"created bundle {name} at {dir}");
                     Console.Error.WriteLine($"  main: {main}");
                     Console.Error.WriteLine($"  folders: {string.Join(", ", ProjectScaffold.BundleFolders)}");
+                    WordsQuiet(dir);
                     return 0;
                 }
                 case "app":
@@ -49,6 +50,7 @@ internal static class NewCommand
                     Console.Error.WriteLine($"created app {name} at {dir}");
                     Console.Error.WriteLine($"  manifest: {app}");
                     Console.Error.WriteLine($"  principal bundle: {Path.Combine(dir, name)}");
+                    WordsQuiet(dir);
                     return 0;
                 }
                 case "scratch":
@@ -59,6 +61,7 @@ internal static class NewCommand
                     Console.Error.WriteLine($"  main: {main}");
                     if (LibraryPackage.Packages(dir) is { Count: > 0 } packages)
                         Console.Error.WriteLine($"  packages: {string.Join(", ", packages.Select(p => p.Id))} (veinc restore if the feed lacked them)");
+                    WordsQuiet(dir);
                     return 0;
                 }
                 case "format":
@@ -93,5 +96,15 @@ internal static class NewCommand
             Console.Error.WriteLine($"new error: {ex.Message}");
             return 1;
         }
+    }
+
+    /// The new project's first .vein/WORDS.md — on stderr like the rest of what `new` says.
+    private static void WordsQuiet(string dir)
+    {
+        try
+        {
+            if (Vein.Compiler.Tooling.VocabCatalog.WriteProject(dir) is { } file) Console.Error.WriteLine($"  words: {file} (what this project can use)");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
     }
 }

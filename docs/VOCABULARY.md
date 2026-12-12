@@ -123,7 +123,8 @@ become private to Vein.Desktop. A state only one game has (`#Watered`) is that g
 ## Finding a word, and asking for one
 
 ```
-veinc vocab                      every shared shape, mark and event the project reaches, with its meaning and fields
+veinc vocab                      every shared shape, mark, event, builder, function and format the project reaches
+veinc words                      the same as .vein/WORDS.md, by source (Registry, stdlib, each package, the project)
 veinc vocab movement             the words about movement — by name, meaning or field (by stem: movement, moving, mover)
 veinc vocab health --json        the same as JSON, for a catalogue page
 veinc vocab propose '$Stamina' "Points a runner spends to sprint." "points: float = 100.0"
@@ -131,10 +132,20 @@ veinc vocab propose '$Stamina' "Points a runner spends to sprint." "points: floa
 
 Search first: a bundle that reuses a word speaks with every bundle that does. A shape that copies one under another
 name (`$MyHealth`, `$Health2`) is VS0411, against the core shapes and genesis.Core's. A word nobody has is ASKED for:
-`propose` writes `vocabulary/proposals/<Name>.md` in the vocabulary's repo (VeinGenesis) with the meaning, the
+`propose` asks the Registry service when `VEIN_REGISTRY` names one, else writes `vein-registry/proposals/<Name>.md` with the meaning, the
 fields and the nearest words there are, and the proposer says why none of them does. It is accepted by declaring it
 in genesis.Core with its `shared("…")` meaning. A word grows by fields at the end, each with a default (rule 4, built
 2026-11-11: AppLinker links the wider declaration with the narrower).
+
+### What a project can use, written into it (2026-12-12)
+
+`.vein/WORDS.md` lists everything the project can write, grouped by where it comes from: the Registry (no `need`), the
+stdlib, each package, other bundle folders, the project's own shared words, the built-in formats. Under each bundle is the
+`need` line it takes. Builders show their parameters in binding order, as `bring X ?` writes them, with the marks they
+give. `veinc words` writes it, and so do `veinc new`, `restore`, `add` and `remove`, so it always matches what is installed.
+The Workbench's **Words** tab is the same list, searched as you type; double-click writes a word at the cursor with its
+`need`. The file tree's **📖 registry** node opens `Registry.vein`. VeinHarvester does not write this file: its accepted
+words reach `Registry.vein` (`veinatlas words publish`), and from there every project's list.
 
 ## Adding to the vocabulary
 

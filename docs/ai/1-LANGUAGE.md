@@ -9,7 +9,7 @@
 > Every complete program below passes `veinc check`. When this file and your instincts disagree, this
 > file wins. When this file and the compiler disagree, the compiler wins — say so and show the error.
 >
-> First written 2026-10-16; §17 brings it to 2026-12-02. For a fact this file does
+> First written 2026-10-16; §17 brings it to 2026-12-11. For a fact this file does
 > not settle, trust in order: `src/Vein.Compiler/Lexing/Lexer.cs` (the keywords) → `samples/` (every file is
 > compile-tested) → `samples/LANGUAGE-TOUR.vein` → the other docs. File extension: `.vein` (and `.vss`, a list of
 > templates: §17.18).
@@ -759,9 +759,12 @@ principal.
 - **Compiled** — C# on an ECS runtime (`veinc emit`, or JIT-compiled in a host), ~14–25× faster. The
   backend never emits silently-wrong code: anything it cannot compile is a **note**, and a host then
   runs the program on the interpreter (`game.RuntimeNote` says why). **Not compiled yet**: `@Fetch` and `@Console` (`@Listen`/`@Link`/`@Send` DO compile,
-  carried out by the host), list element assignment and list growth, `target` with more than 3 marks, and the built-ins `here pick
+  carried out by the host), list element assignment and list growth, and the built-ins `here pick
   toJson fromJson args now sort remove slice env`.
 - Both are held equal by `tools/check-backend.sh` (diffs program output) and parity tests.
+- Compiled, a `target` keeps its population between frames and is updated per identity when a shape or mark it
+  reads changes (any number of shapes, marks and `not` marks; docs/PERF.md "Targets that update"). Nothing to write
+  differently: a mark change no target reads costs no target anything.
 - Compiled DOES carry: a needed library's events (linked into one program, both ways), `@Print`,
   `@PlaySound`, `@Quit` and the files (`@ReadFile`/`@WriteFile` → `@FileLoaded`/`@FileWritten`/`@FileMissing`).
 - Compiled `weave` and `toText` (D23) run through the interpreter's own Weaver and writer, so reading, naming,
@@ -1068,8 +1071,11 @@ veinc vocab gate kits/      before publishing: every shared word is the registry
 - **samples/three_devs/** is the picture: three developers, three bundles, each file only what its author made — the
   registry's words undeclared, the others' shared words by one `need` each, ann's builder brought by cat (`bring
   Sheep(…)`), ben's wolves hunting sheep ben never spawns.
-- `veinc vocab [words]` lists every shared shape, mark and event a project reaches; a search matches names, meanings and
-  fields by stem. Search before you declare a shape.
+- `veinc vocab [words]` lists every shared shape, mark, event, builder, function and format a project reaches; a search
+  matches names, meanings and fields by stem. Search before you declare a shape.
+- **In a project, read `.vein/WORDS.md` first** (2026-12-12): everything it can write, by source, with the `need` line
+  each bundle takes and each builder's parameters in binding order. `veinc words` rewrites it; `new`, `restore`, `add` and
+  `remove` do too. The Workbench's Words tab is the same list, searchable.
 - `$MyHealth`, `$Health2`, `$HealthData` are VS0411: a copy of a vocabulary word that no kit reads.
 - A word nobody has: `veinc vocab propose` asks the Registry service when `VEIN_REGISTRY` names it (Desktop/VeinRegistry;
   key in `VEIN_REGISTRY_KEY`), else writes `vein-registry/proposals/<Name>.md`, with the nearest words; say why none of
@@ -1235,7 +1241,11 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
   - It becomes `bundle PitWalkers by you` (the file's name, PascalCase) holding `shard Seek from *vss.Seek.Travel.!Seek`
     for each line. The copy is named after its template.
   - The bundle needs each template's bundle AND that bundle's own `need`s, so a template's bare names resolve in the
-    copy (a hand-written `from` does not do this).
+    copy. Since 2026-12-11 a hand-written `shard X from *A.B.P.!T` does the same: no `need` line is repeated.
+- **A copy reads as its template did** (2026-12-11, closes COMPILER-LIMITS L1): besides the carried needs, a builder the
+  template `bring`s finds the shapes its own bundle needs (`builder Plot { $Plot $Tint }` where `$Tint` is
+  Vein.Graphics's — it was VS0204 "takes 2, got 6"), and an enum declared in a shape of a needed bundle reads
+  (`Phase.Planning`, VS0431 before). The copier's own names are still found first: hooks keep working.
 - **Values** go in `vein.settings` as `[you.PitWalkers]` then `Seek.pace = 2.0`. There is no `tune` in a `.vss`.
 - **New code** goes in `shards/` (shards and fns) and `publicators/` (its own marks and events) beside the `.vss`:
   the fragments every bundle has. A fragment cannot `need`; it reaches what the templates' bundles reach, the

@@ -12,7 +12,11 @@ if (args.Length > 0 && args[0] is "add" or "remove" or "restore" or "packages") 
 
 // `veinc vocab [words…]` — the shared vocabulary, searched; `veinc vocab propose …` asks for a new word (D32).
 if (args.Length > 0 && args[0] == "vocab") return VocabCommand.Run(args);
+// `veinc words` — .vein/WORDS.md: everything this project can write, by where it comes from.
+if (args.Length > 0 && args[0] == "words") return WordsCommand.Run(args);
 if (args.Length > 0 && args[0] == "keys") return KeysCommand.Run(args);
+// `veinc resolve …` — VeinResolver: what to reuse before declaring (runs VeinAtlas's `veinatlas resolve`).
+if (args.Length > 0 && args[0] == "resolve") return ResolveCommand.Run(args);
 
 // `veinc lsp` — the editor protocol over stdio, what the VS Code extension starts (docs/EDITORS.md). Its
 // stdout IS the protocol, so nothing else may print there; `--log <file>` records the traffic.
@@ -25,7 +29,7 @@ if (args.Length > 0 && args[0] == "lsp")
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: veinc <add|remove|restore|packages|lsp|vocab> …   or   veinc <new|check|lock|settings|connectome|test|tokens|ast|ir|render|serve|run|build|emit|graph|events|flow|formats|scaffold|symbols|exec> <file.vein|file.vss> [arg]");
+    Console.Error.WriteLine("usage: veinc <add|remove|restore|packages|lsp|vocab|words|resolve> …   or   veinc <new|check|lock|settings|connectome|test|tokens|ast|ir|render|serve|run|build|emit|graph|events|flow|formats|scaffold|symbols|exec> <file.vein|file.vss> [arg]");
     return 2;
 }
 

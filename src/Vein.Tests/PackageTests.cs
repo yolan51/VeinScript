@@ -89,4 +89,113 @@ public class PackageTests : IDisposable
         project.Save(Project);
         Assert.Equal(new[] { ("Vein.Tests", "0.1.0-*") }, LibraryPackage.Packages(Project));
     }
+
+    [Theory]
+    [InlineData("0.1.0-dev.9", "0.1.0-dev.10")]           // numbers by value, not by text
+    [InlineData("0.1.0-dev.20261115200637", "0.1.0")]     // a pre-release comes before its release
+    [InlineData("0.9.0", "0.10.0")]
+    [InlineData("1.0.0-alpha", "1.0.0-alpha.1")]
+    [InlineData("1.0.0-alpha.1", "1.0.0-beta")]
+    public void Versions_are_ordered_by_semver(string older, string newer)
+    {
+        Assert.True(LibraryPackage.CompareVersions(older, newer) < 0, $"{older} < {newer}");
+        Assert.True(LibraryPackage.CompareVersions(newer, older) > 0);
+        Assert.Equal(0, LibraryPackage.CompareVersions(newer + "+abc", newer));   // build metadata does not order
+    }
+
+    [Fact]
+    public void The_newest_by_semver_wins_where_text_order_would_not()
+    {
+        string feed = Path.Combine(_dir, "semverfeed");
+        Directory.CreateDirectory(feed);
+        foreach (string version in new[] { "0.9.0", "0.10.0" })
+        {
+            using var zip = ZipFile.Open(Path.Combine(feed, $"Vein.Tests.{version}.nupkg"), ZipArchiveMode.Create);
+            zip.CreateEntryFromFile(typeof(PackageTests).Assembly.Location, "lib/net8.0/Vein.Tests.dll");
+        }
+        Assert.Equal("0.10.0", LibraryPackage.Find("Vein.Tests", "*", new[] { feed })?.Version);
+    }
+
+    /// A feed with Vein.Tests whose nuspec depends on Some.Tool (as Vein.Bundles.Rpg's depends on Core and Game).
+    private string FeedWithDependency(string name = "depfeed")
+    {
+        string feed = Path.Combine(_dir, name);
+        Directory.CreateDirectory(feed);
+        using (var zip = ZipFile.Open(Path.Combine(feed, "Vein.Tests.1.0.0.nupkg"), ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(typeof(PackageTests).Assembly.Location, "lib/net8.0/Vein.Tests.dll");
+            using var w = new StreamWriter(zip.CreateEntry("Vein.Tests.nuspec").Open());
+            w.Write("""
+                <?xml version="1.0" encoding="utf-8"?>
+                <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>
+                  <id>Vein.Tests</id><version>1.0.0</version>
+                  <dependencies><group targetFramework="net8.0"><dependency id="Some.Tool" version="1.0.0" /></group></dependencies>
+                </metadata></package>
+                """);
+        }
+        using (var other = ZipFile.Open(Path.Combine(feed, "Some.Tool.1.0.0.nupkg"), ZipArchiveMode.Create))
+            other.CreateEntryFromFile(typeof(Xunit.Assert).Assembly.Location, "lib/net8.0/Some.Tool.dll");
+        return feed;
+    }
+
+    [Fact]
+    public void A_packages_own_dependencies_are_restored_too()
+    {
+        string feed = FeedWithDependency();
+        Assert.Equal(new[] { ("Some.Tool", "1.0.0") }, LibraryPackage.DependenciesOf(Path.Combine(feed, "Vein.Tests.1.0.0.nupkg"), "Vein.Tests"));
+        LibraryPackage.SetPackage(Project, "Vein.Tests", "*");
+        var restored = LibraryPackage.Restore(Project, feed);
+        Assert.Equal(new[] { "Vein.Tests", "Some.Tool" }, restored.Select(r => r.Id));
+        var dep = restored[1];
+        Assert.Equal("Vein.Tests", dep.RequiredBy);
+        Assert.Contains("no VeinScript bundles", dep.Problem);   // followed, and said plainly what it is
+    }
+
+    [Fact]
+    public void Restore_pins_each_package_and_a_locked_project_ignores_a_newer_feed()
+    {
+        LibraryPackage.SetPackage(Project, "Vein.Tests", "0.1.0-*");
+        Assert.Equal("0.1.0-dev.20260202000000", LibraryPackage.Restore(Project, Feed)[0].Version);
+        var pin = LibraryPackage.Pins(Project)["Vein.Tests"];
+        Assert.Equal("0.1.0-dev.20260202000000", pin.Version);
+        Assert.Equal(LibraryPackage.Sha256Of(Path.Combine(Feed, "Vein.Tests.0.1.0-dev.20260202000000.nupkg")), pin.Sha);
+
+        // A newer build lands in the feed: the locked project stays where it was.
+        using (var zip = ZipFile.Open(Path.Combine(Feed, "Vein.Tests.0.1.0-dev.20260303000000.nupkg"), ZipArchiveMode.Create))
+            zip.CreateEntryFromFile(typeof(PackageTests).Assembly.Location, "lib/net8.0/Vein.Tests.dll");
+        Assert.Equal("0.1.0-dev.20260202000000", LibraryPackage.Restore(Project, Feed)[0].Version);
+
+        // --update moves the pin.
+        Assert.Equal("0.1.0-dev.20260303000000", LibraryPackage.Restore(Project, Feed, update: true)[0].Version);
+        Assert.Equal("0.1.0-dev.20260303000000", LibraryPackage.Pins(Project)["Vein.Tests"].Version);
+    }
+
+    [Fact]
+    public void A_package_whose_bytes_changed_under_its_pin_is_refused()
+    {
+        LibraryPackage.SetPackage(Project, "Vein.Tests", "0.2.0");
+        Assert.Null(LibraryPackage.Restore(Project, Feed)[0].Problem);
+        // Same name and version, other bytes: someone re-packed 0.2.0.
+        string file = Path.Combine(Feed, "Vein.Tests.0.2.0.nupkg");
+        using (var zip = ZipFile.Open(file, ZipArchiveMode.Update))
+            zip.CreateEntry("extra.txt");
+        var again = LibraryPackage.Restore(Project, Feed)[0];
+        Assert.Null(again.Library);
+        Assert.Contains("refused", again.Problem);
+    }
+
+    [Fact]
+    public void Rewriting_the_lock_keeps_its_package_lines()
+    {
+        LibraryPackage.SetPackage(Project, "Vein.Tests", "0.2.0");
+        LibraryPackage.Restore(Project, Feed);
+        string lockFile = Path.Combine(Project, SignatureLock.FileName);
+        string before = File.ReadAllText(lockFile);
+        string pin = Assert.Single(SignatureLock.PackageLines(before));
+        string after = SignatureLock.Accepting(before, SignatureLock.Parse(new[] { "event a.B.C.Hit { who: Entity }" }));
+        Assert.Contains(pin, after);
+        Assert.Contains("event a.B.C.Hit", after);
+        // A lock with no packages reads as it always did: no package comment.
+        Assert.DoesNotContain("Packages, pinned", SignatureLock.Render(SignatureLock.Parse(new[] { "event a.B.C.Hit { who: Entity }" })));
+    }
 }

@@ -54,6 +54,9 @@ public sealed class FormatCatalog
         ("KeyValue", "values in parameter order, or name=value; a record per line or per ;", "Goblin 30; Orc hp=50 x=9"),
     };
 
+    /// The four formats every program has with no `need`: name, what it reads, an example (`veinc vocab`, WORDS.md).
+    public static IEnumerable<(string Name, string Label, string Example)> BuiltInFormats => BuiltIns;
+
     /// What a built-in format reads, in one line with an example — for a hover on `loom<Csv>`. Null for
     /// any other name.
     public static string? DescribeBuiltIn(string name) =>

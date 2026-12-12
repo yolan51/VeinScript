@@ -70,6 +70,7 @@ public partial class MainWindow : Window
     private DnaPanel _dnaPanel = null!;
     private AtlasPanel _atlasPanel = null!;
     private ChainPanel _chainPanel = null!;
+    private WordsPanel _wordsPanel = null!;
     private ScrollViewer _execPanel = null!;
     private Grid _topCols = null!;
     private Grid _mainRows = null!;
@@ -145,6 +146,7 @@ public partial class MainWindow : Window
     private const int TabDna = 15;
     private const int TabAtlas = 16;
     private const int TabChain = 17;
+    private const int TabWords = 18;
 
     private ComboBox _runConfigs = null!;
     private TextBlock _runHint = null!;
@@ -187,6 +189,9 @@ public partial class MainWindow : Window
         _atlasPanel.Open = (file, line) => { if (!GoTo(file, line, 1)) SetStatus($"Cannot open {file}"); return Task.CompletedTask; };
         WireAtlasNotice();
         _chainPanel = this.FindControl<ChainPanel>("Chain")!;
+        // Words: everything the project can write (VocabCatalog), read when the tab is shown; double-click writes one.
+        _wordsPanel = this.FindControl<WordsPanel>("Words")!;
+        _wordsPanel.Insert = InsertWord;
         _chainPanel.Session = _session;
         _execPanel = this.FindControl<ScrollViewer>("ExecPanel")!;
         _topCols = this.FindControl<Grid>("TopCols")!;
@@ -204,6 +209,7 @@ public partial class MainWindow : Window
             if (_bottomPanel.SelectedIndex == TabDna) _dnaPanel.Update(_currentPath);
             if (_bottomPanel.SelectedIndex == TabAtlas) _atlasPanel.Update(_currentPath);
             if (_bottomPanel.SelectedIndex == TabChain) { _chainPanel.Session = _session; _chainPanel.Update(_currentPath); }
+            if (_bottomPanel.SelectedIndex == TabWords) _wordsPanel.Update(WordsDir);
         };
         _statusBar = this.FindControl<TextBlock>("StatusBar")!;
         _bundleInspector = this.FindControl<Border>("BundleInspector")!;
@@ -2156,6 +2162,7 @@ public partial class MainWindow : Window
         }
 
         AddStdlibNode();
+        AddRegistryNode();
         AddLibrariesNode(root);
         RestoreTreeState(expanded, selected);
     }
@@ -2214,6 +2221,8 @@ public partial class MainWindow : Window
             SetStatus(mine?.Problem ?? $"Added {id} {mine?.Version} — its bundles are `need`-able now.");
             if (_rootFolder is not null) PopulateProjectTree(_rootFolder);
             if (_bottomPanel.SelectedIndex == TabTune) _tunePanel.Update(RunPath);
+            VocabCatalog.WriteProject(project);   // .vein/WORDS.md follows what is installed, as `veinc add` keeps it
+            if (_bottomPanel.SelectedIndex == TabWords) _wordsPanel.Update(project);
         }
         catch (Exception ex) { SetStatus($"Could not add {id}: {ex.Message}"); }
     }
@@ -2280,6 +2289,46 @@ public partial class MainWindow : Window
             node.Items.Add(new TreeViewItem { Header = Path.GetFileName(file), Tag = file });
 
         if (node.Items.Count > 0) _projectTree.Items.Add(node);
+    }
+
+    /// 📖 registry — the words every bundle may use with no declaration and no `need` (D36), beside the stdlib. Reading
+    /// them before declaring a shape is the rule (VS0424/VS0425 say so after the fact); this puts them one click away.
+    private void AddRegistryNode()
+    {
+        string folder = Path.Combine(FindRepoRoot(), Vocabulary.RegistryFolder);
+        if (!Directory.Exists(folder)) return;
+        var node = new TreeViewItem { Header = "📖 registry", IsExpanded = false };
+        foreach (string file in Directory.EnumerateFiles(folder, "*.vein").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            node.Items.Add(new TreeViewItem { Header = Path.GetFileName(file), Tag = file });
+        if (node.Items.Count > 0) _projectTree.Items.Add(node);
+    }
+
+    /// The folder whose words the Words tab lists: the project, else the open file's folder.
+    private string? WordsDir => ProjectDir ?? _rootFolder ?? (_currentPath is { } p ? Path.GetDirectoryName(p) : null);
+
+    /// A word from the Words tab, written at the cursor. Its bundle's `need` first when the file lacks it (NeedEdit, the
+    /// same placement completion uses), then the word: a builder as `bring X ?`, expanded at once by the `?` key's own
+    /// code, so its parameters arrive as that key writes them.
+    private void InsertWord(VocabCatalog.Entry e)
+    {
+        if (_currentPath is null && string.IsNullOrEmpty(_editor.Text)) { SetStatus("Open a .vein file to write a word into."); return; }
+        int caret = _editor.CaretOffset;
+        if (e.Use is not null && NeedEdit.For(_editor.Text, e.Owner) is var (at, needText))
+        {
+            _editor.Document.Insert(at, needText);
+            if (at <= caret) caret += needText.Length;
+        }
+        string text = e.Kind switch
+        {
+            "builder" => "bring " + e.Name + " ?",
+            "fn" => e.Name + "()",
+            _ => e.Sigiled,
+        };
+        _editor.Document.Insert(caret, text);
+        _editor.CaretOffset = caret + text.Length;
+        if (e.Kind == "builder") TryExpandOnQuestion();
+        else SetStatus($"{e.Sigiled} — {e.Source}{(e.Use is null ? "" : " · " + e.Use)}");
+        _editor.Focus();
     }
 
     private bool TryBuildSemanticTree(string root, string appFile)

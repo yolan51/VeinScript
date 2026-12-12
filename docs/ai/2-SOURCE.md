@@ -16,7 +16,7 @@ The repo's own rules are in `CLAUDE.md` (never recursive deletes; build, test an
 | Project | Lines | What it is |
 |---|---|---|
 | `src/Vein.Compiler` | ~40k | the whole language: lexer, parser, lowering, checks, IR, **the interpreter**, the **C# backend**, project files, editor tooling, the LSP |
-| `src/Vein.Runtime.SECS` | 2k | what COMPILED programs run on: `VeinWorld.cs` (phases, commit, events, folds, threads, profiler) |
+| `src/Vein.Runtime.SECS` | 2k | what COMPILED programs run on: `VeinWorld.cs` (phases, commit, events, folds, threads, profiler); `VeinQuery.cs` (one per distinct `target`, emitted in `__VeinQueries`: its population is kept and updated per changed identity, docs/PERF.md "Targets that update") |
 | `src/ShardECS.SECS`, `ShardECS.Contracts` | 4k | the vendored ECS storage `VeinWorld` sits on |
 | `src/Vein.Jit` | 0.3k | `VeinBuild`: emit C#, compile it with Roslyn in-process (what a host uses) |
 | `src/Vein.Hosting` | 2.5k | engine-neutral hosting: `VeinGame` (open, step, input, entities, models, mirrors), interpreter or compiled runtime; `VeinRules` (kits answering a request, D34) |
@@ -73,7 +73,7 @@ When the interpreter and the compiled runtime must agree, the rule lives in one 
 | which units may run on a worker | `Ir/Lanes.cs` (P3/P6 of `docs/MULTITHREADING.md`) |
 | keyed marks (D37) | `Parser.TryParseDoc` (`keyed`, contextual) and `opens` beside `carries`; `OpensExpr`; `Lower.KeyedIssuer`/`NotGivenHere`/`CheckKeyedSecrets`, `mark h.from` → `MarkShard(h.from.key)`; `Project/KeysFile.cs` (vein.keys, VEIN_KEYS, constant-time `Opens`); runtime call `Opens` in `Interp` and `VeinWorld.Opens`; `Vein.Cli/KeysCommand.cs` |
 | the registry (D36): ambient words, one memory | `vein-registry/Registry.vein`; `Lower.UsedHits`/`RegistryWord`/`IsRegistryCopy`/`CheckRegistryCopies`; `BundleIndex.IsRegistryRoot`; `Vein.Hosting/StdlibCache` unpacks it; converging shared events `Lower.MergedShared`/`EventsFit` (VS0426); the service client `Tooling/RegistryClient` (veinc vocab propose/gate, LSP `vein.proposeToRegistry`); the service is the sibling repo VeinRegistry |
-| the vocabulary, searched and proposed (D32 stage 3) | `Tooling/VocabCatalog.cs` (`veinc vocab`, `Vein.Cli/VocabCommand.cs`); the game bundle is `Vocabulary.GameBundle` |
+| the vocabulary, searched and proposed (D32 stage 3) | `Tooling/VocabCatalog.cs` (`veinc vocab`, `Vein.Cli/VocabCommand.cs`); the game bundle is `Vocabulary.GameBundle`. `LoadEverything` adds builders (via `Signatures`), functions and formats; `RenderProject`/`WriteProject` write `.vein/WORDS.md` (`veinc words`, `Vein.Cli/WordsCommand.cs`, and after `new`/`restore`/`add`/`remove`); the Workbench's Words tab is `Vein.Workbench/WordsPanel.cs` |
 | who is near, `on near(who, r)` (D35) | `Ir/PlaceGrid.cs` — fed by `EntityStore.Places` and the compiled `VeinWorld.Places` (set by generated `__Places`) |
 
 Anything else that both runtimes do is written twice; `tools/check-backend.sh` is what keeps the two equal.
@@ -144,6 +144,7 @@ colour in all three (Workbench: a named colour in the `.xshd`, matched by role n
 | `bash tools/check-corpus.sh` | every `.vein` in every repo listed in `corpus.txt` (sibling folders, `../VeinTera` …; a missing one is skipped) still checks | 5 min |
 | `bash tools/check-hearer-order.sh` | which programs depend on hearer order (runs each twice) | long |
 | `bash tools/check-perf.sh` | interpreter and compiled speed on `samples/bench_folds.vein` | 5 min |
+| `bash tools/check-churn.sh` | what a mark change costs compiled targets, 1k–1M identities (`samples/bench_churn.vein`; `BEFORE=<checkout>` compares) | 10 min |
 | `dotnet test src/Vein.Jit.Tests` | Roslyn compilation of emitted C# | |
 
 To show a behaviour change is only what you meant, copy `src/Vein.Cli/bin/Debug/net8.0` aside BEFORE the change and
