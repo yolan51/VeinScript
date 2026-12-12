@@ -123,6 +123,31 @@ public class AtlasClientTests
             "--capability", "consume bait", "--capability", "reel in a fish", "--yes" }, a);
     }
 
+    // `resolve card Trading` as veinatlas wrote it on 2026-12-12 (descriptions and texts trimmed).
+    private const string CardJson = """
+        {"id":"fac:c320d286068d6992","name":"Trading","domain":"economy","status":"tested","description":"A sale between two owners.",
+         "computed":"vein-faculty-facts/1 by veinc 0.1.0-dev","consumes":["@TradeRequested"],"emits":["@Refused","@Sold"],"modifies":["$Owner","$Purse"],
+         "gives":[],"takes":[],"refuses":[],"unfolded":["$Owner.ownerId"],"destroys":false,"runs":["hear @TradeRequested, group 5, one commit"],"maxCommits":1,
+         "guarantees":[{"name":"a buyer who can pay gets the item","state":"tested","verifiedBy":"tests/pays_owner.vein","text":"…"},
+                       {"name":"the exchange is atomic","state":"claimed","text":"…"}],
+         "targets":["interpreter ✓","csharp ✓"],"problems":[],"truncated":false}
+        """;
+
+    [Fact]
+    public void A_faculty_card_reads_facts_marked_as_the_compiler_s_and_guarantees_with_their_state()
+    {
+        var lines = AtlasClient.ParseCard(CardJson);
+        Assert.StartsWith("Trading  ·  economy  ·  tested", lines[0]);
+        Assert.Contains(lines, l => l.Contains("consumes") && l.Contains("@TradeRequested") && l.EndsWith("(compiler)"));
+        Assert.Contains(lines, l => l.Contains("modifies") && l.Contains("$Owner · $Purse"));
+        Assert.Contains(lines, l => l.Contains("one commit"));
+        Assert.Contains(lines, l => l.Contains("✓ a buyer who can pay") && l.Contains("tests/pays_owner.vein"));
+        Assert.Contains(lines, l => l.Contains("· the exchange is atomic") && l.Contains("claimed: no test"));
+        Assert.Contains(lines, l => l.Contains("interpreter ✓ · csharp ✓"));
+        Assert.Equal(new[] { "--public", "--json", "resolve", "card", "fac:1", "--level", "0" }, AtlasClient.CardArgs("fac:1"));
+        Assert.Equal("fac:9", AtlasClient.ParseIntent("""{"faculties":[{"name":"T","kind":"contract (tested)","about":"","why":"","id":"fac:9"}],"capabilities":[]}""").Faculties[0].Id);
+    }
+
     [Fact]
     public async Task A_tool_that_does_not_answer_in_time_is_killed_and_said_to_have_timed_out()
     {

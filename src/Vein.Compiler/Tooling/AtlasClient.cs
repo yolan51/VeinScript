@@ -119,7 +119,9 @@ public static class AtlasClient
             Str(d, "visibility"), Str(d, "access"));
     }
 
-    public sealed record Faculty(string Name, string Kind, string About, string Why);
+    /// A faculty that may already do it. `Id`: its contract (`fac:…`), whose card `CardArgs` asks for; empty for an owner's
+    /// faculties.json entry, which has no contract.
+    public sealed record Faculty(string Name, string Kind, string About, string Why, string Id = "");
     public sealed record Capability(string Need, string Status, IReadOnlyList<Hit> Candidates);
     public sealed record Intent(IReadOnlyList<Faculty> Faculties, IReadOnlyList<Capability> Capabilities);
 
@@ -127,13 +129,54 @@ public static class AtlasClient
     {
         var root = JsonDocument.Parse(json).RootElement;
         var faculties = root.TryGetProperty("faculties", out var f)
-            ? f.EnumerateArray().Select(x => new Faculty(Str(x, "name"), Str(x, "kind"), Str(x, "about"), Str(x, "why"))).ToList()
+            ? f.EnumerateArray().Select(x => new Faculty(Str(x, "name"), Str(x, "kind"), Str(x, "about"), Str(x, "why"), Str(x, "id"))).ToList()
             : new List<Faculty>();
         var caps = root.TryGetProperty("capabilities", out var c)
             ? c.EnumerateArray().Select(x => new Capability(Str(x, "need"), Str(x, "status"),
                 x.TryGetProperty("candidates", out var cs) ? cs.EnumerateArray().Select(ParseHit).OfType<Hit>().ToList() : new List<Hit>())).ToList()
             : new List<Capability>();
         return new Intent(faculties, caps);
+    }
+
+    /// `--public --json resolve card <fac:id> --level 0`: a faculty's VeinContract card (VeinAtlas docs/VEINCONTRACT.md).
+    public static IReadOnlyList<string> CardArgs(string id) =>
+        new[] { "--public", "--json", "resolve", "card", id, "--level", "0" };
+
+    /// A faculty's card as lines: what it consumes, emits and modifies and how it runs (the compiler's), its guarantees
+    /// each with its state (from its test), the runtimes it ran on, and any problem the contract has.
+    public static IReadOnlyList<string> ParseCard(string json)
+    {
+        var d = JsonDocument.Parse(json).RootElement;
+        var lines = new List<string> { $"{Str(d, "name")}  ·  {Str(d, "domain")}  ·  {Str(d, "status")}   {Str(d, "id")}" };
+        if (Str(d, "description") is { Length: > 0 } about) lines.Add("  " + about);
+        IEnumerable<string> List(string key) => d.TryGetProperty(key, out var a) && a.ValueKind == JsonValueKind.Array
+            ? a.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : x.ToString())
+            : Enumerable.Empty<string>();
+        void Line(string label, IEnumerable<string> items, string by)
+        {
+            var list = items.ToList();
+            if (list.Count > 0) lines.Add($"  {label,-10} {string.Join(" · ", list)}   ({by})");
+        }
+        if (Str(d, "computed").Length == 0) lines.Add("  (no computed facts: no VeinScript template to compute them from)");
+        Line("consumes", List("consumes"), "compiler");
+        Line("emits", List("emits"), "compiler");
+        Line("modifies", List("modifies"), "compiler");
+        Line("gives", List("gives"), "compiler");
+        Line("takes", List("takes").Concat(Bool(d, "destroys") ? new[] { "destroys identities" } : Array.Empty<string>()), "compiler");
+        Line("refuses", List("refuses"), "compiler");
+        foreach (var r in List("runs")) lines.Add($"  {"runs",-10} {r}   (compiler)");
+        if (List("unfolded").ToList() is { Count: > 0 } unfolded)
+            lines.Add($"  {"no fold",-10} {string.Join(" · ", unfolded)}: another writer of one identity clashes   (compiler)");
+        if (d.TryGetProperty("guarantees", out var gs) && gs.ValueKind == JsonValueKind.Array)
+            foreach (var g in gs.EnumerateArray())
+            {
+                string state = Str(g, "state");
+                lines.Add($"  {"guarantee",-10} {(state == "tested" ? "✓" : state == "failing" ? "✗" : "·")} {Str(g, "name")}" +
+                          (Str(g, "verifiedBy") is { Length: > 0 } t ? $"   ({state}: {t})" : "   (claimed: no test)"));
+            }
+        Line("targets", List("targets"), "run");
+        foreach (var p in List("problems").Take(3)) lines.Add("  problem    " + p);
+        return lines;
     }
 
     /// A contract as the Resolver tab shows it: plain lines, facts first (the compiler's), then people's words, then use.

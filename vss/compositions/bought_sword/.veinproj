@@ -1,0 +1,4 @@
+{
+  "Principal": "bought_sword.vein",
+  "Bundles": [ "../../candidates/game", "../../candidates/economy" ]
+}

@@ -1,0 +1,59 @@
+// Trading: a buyer with enough coins gets the item and its owner gets the price — both, in the one answer.
+//   veinc run vss/candidates/economy/Trading/tests/pays_owner.vein --ticks 5
+bundle PaysOwner by vsstest {
+    need "vss.Trading"
+    need "Vein.Console"
+
+    mark #Seller
+    mark #Buyer
+    mark #Sword
+
+    shard Trade from *vss.Trading.Exchange.!Trader
+
+    shard Seed {
+        run once {
+            let seller = spawn()
+            attach $Purse to seller { coins: 1 }
+            mark seller #Seller
+            let buyer = spawn()
+            attach $Purse to buyer { coins: 8 }
+            mark buyer #Buyer
+            let sword = spawn()
+            attach $Item to sword { kind: "sword" }
+            attach $Price to sword { coins: 5 }
+            attach $Owner to sword { ownerId: seller }
+            mark sword #Sword
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Purse #Buyer as b {
+                    target $Item #Sword as s { emit @TradeRequested { buyer: b, item: s } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var sold = 0
+        var paid = 0
+        var refused = 0
+        hear @Sold as s { sold += 1  paid += s.coins }
+        hear @Refused as r { refused += 1 }
+        each tick as t {
+            if t.frame == 3 {
+                var bad = 0
+                target $Purse #Buyer as b {
+                    if b.Purse.coins == 3 { do print("ok   the buyer paid 5 (8 - 5)") } else { do print("FAIL buyer holds \(b.Purse.coins)") bad += 1 }
+                    target $Owner #Sword as s {
+                        if s.Owner.ownerId == b { do print("ok   the sword is the buyer's now") } else { do print("FAIL the sword did not change owner") bad += 1 }
+                    }
+                }
+                target $Purse #Seller as s {
+                    if s.Purse.coins == 6 { do print("ok   the owner got the 5 (1 + 5)") } else { do print("FAIL seller holds \(s.Purse.coins)") bad += 1 }
+                }
+                if sold == 1 and paid == 5 and refused == 0 { do print("ok   one @Sold for 5 coins, no @Refused") } else { do print("FAIL sold \(sold) paid \(paid) refused \(refused)") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

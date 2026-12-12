@@ -1,0 +1,54 @@
+// vss/candidates/economy/Trading/Trading.vein — CANDIDATE (VSS shard factory, 2026-12-12; the VeinContract demo).
+//
+//   shard Trade from *vss.Trading.Exchange.!Trader
+//
+// The registry has every word a sale between two owners needs — $Item, its $Price, its $Owner, a $Purse that folds
+// (sum), @Sold and @Refused — and nothing that moves an item from one owner to another for coins. Till sells to a
+// store (no buyer), Remedy uses a carried thing; ShardStore's economy.Vendors.Shop.@Buy buys a vendor's stock. A
+// player handing a sword to another for coins is written by hand every time.
+//
+// The ideas: the request is one event, @TradeRequested { buyer, item }. Everything else is the registry's. The whole
+// answer is one hear, so one commit: either the coins move AND the item changes owner, or @Refused says why and
+// nothing moves. Every refusal names its reason: "no price" (the item has no $Owner or $Price), "own" (the buyer
+// already owns it), "no purse" (buyer or owner has none: coins never vanish into nobody), "funds".
+
+bundle Trading by vss {
+
+    publicator Exchange {
+        shared("A buyer asks to buy an item: its $Price moves from the buyer's $Purse to its $Owner's, and it becomes the buyer's.")
+        event @TradeRequested { buyer: Entity, item: Entity }
+
+        // On @TradeRequested: the item's $Price goes from the buyer's $Purse to its owner's and its $Owner becomes the buyer,
+        // then @Sold { at: the old owner }; or @Refused { why } with "no price", "own", "no purse" or "funds", and nothing moves.
+        shared("Copy it: sells an item to whoever asks with @TradeRequested, for its $Price, from purse to purse; else @Refused.")
+        shard Trader {
+            hear @TradeRequested as r {
+                if not (r.item carries $Owner $Price) {
+                    emit @Refused { who: r.buyer, what: r.item, why: "no price" }
+                }
+                target $Owner $Price on r.item as it {
+                    let seller = it.Owner.ownerId
+                    let price = it.Price.coins
+                    if seller == r.buyer {
+                        emit @Refused { who: r.buyer, what: r.item, why: "own" }
+                    } else {
+                        if not (r.buyer carries $Purse) or not (seller carries $Purse) {
+                            emit @Refused { who: r.buyer, what: r.item, why: "no purse" }
+                        } else {
+                            target $Purse on r.buyer as b {
+                                if b.Purse.coins < price {
+                                    emit @Refused { who: r.buyer, what: r.item, why: "funds" }
+                                } else {
+                                    b.Purse.coins -= price
+                                    target $Purse on seller as s { s.Purse.coins += price }
+                                    it.Owner.ownerId = r.buyer
+                                    emit @Sold { kind: "trade", qty: 1, coins: price, at: seller }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

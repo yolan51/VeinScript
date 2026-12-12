@@ -1,0 +1,58 @@
+// Trading: a buyer who cannot pay is refused with "funds", and nothing moves — no coins, no owner change.
+//   veinc run vss/candidates/economy/Trading/tests/refuses_poor.vein --ticks 5
+bundle RefusesPoor by vsstest {
+    need "vss.Trading"
+    need "Vein.Console"
+
+    mark #Seller
+    mark #Buyer
+    mark #Sword
+
+    shard Trade from *vss.Trading.Exchange.!Trader
+
+    shard Seed {
+        run once {
+            let seller = spawn()
+            attach $Purse to seller { coins: 1 }
+            mark seller #Seller
+            let buyer = spawn()
+            attach $Purse to buyer { coins: 2 }
+            mark buyer #Buyer
+            let sword = spawn()
+            attach $Item to sword { kind: "sword" }
+            attach $Price to sword { coins: 5 }
+            attach $Owner to sword { ownerId: seller }
+            mark sword #Sword
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Purse #Buyer as b {
+                    target $Item #Sword as s { emit @TradeRequested { buyer: b, item: s } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var sold = 0
+        var why = ""
+        hear @Sold as s { sold += 1 }
+        hear @Refused as r { why = r.why }
+        each tick as t {
+            if t.frame == 3 {
+                var bad = 0
+                if why == "funds" and sold == 0 { do print("ok   refused with \"funds\", nothing sold") } else { do print("FAIL why '\(why)' sold \(sold)") bad += 1 }
+                target $Purse #Buyer as b {
+                    if b.Purse.coins == 2 { do print("ok   the buyer keeps 2") } else { do print("FAIL buyer holds \(b.Purse.coins)") bad += 1 }
+                }
+                target $Purse #Seller as s {
+                    if s.Purse.coins == 1 { do print("ok   the owner keeps 1") } else { do print("FAIL seller holds \(s.Purse.coins)") bad += 1 }
+                    target $Owner #Sword as w {
+                        if w.Owner.ownerId == s { do print("ok   the sword is still the owner's") } else { do print("FAIL the sword changed owner") bad += 1 }
+                    }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

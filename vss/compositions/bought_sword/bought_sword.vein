@@ -1,0 +1,79 @@
+// vss/compositions/bought_sword — a hunter is paid for a wolf and spends it on a sword, assembled from copied shards.
+//
+//   veinc run vss/compositions/bought_sword/bought_sword.vein --ticks 8
+//
+// The ideas (VeinContract's demo, VeinAtlas docs/VEINCONTRACT.md):
+//   - the candidate Mortality says the wolf is dead and who killed it ($Struck);
+//   - the candidate Bounty pays the killer the wolf's $Bounty, into their $Purse;
+//   - the candidate Trading sells the smith's sword to the hunter for its $Price, from purse to purse;
+//   - three faculties that never name each other meet only in the registry's words: @Died, $Purse, $Owner.
+//
+// What this file writes is only the story: who is worth what, when the hunter asks, what is printed.
+
+bundle BoughtSword by vsscomp {
+    need "Vein.Console"
+    need "vss.Mortality"
+    need "vss.Bounty"
+    need "vss.Trading"
+
+    mark #Hunter
+    mark #Smith
+    mark #Wolf
+    mark #Sword
+
+    shard Death from *vss.Mortality.Death.!Mortality
+    shard Pay from *vss.Bounty.Reward.!Bounty
+    shard Trade from *vss.Trading.Exchange.!Trader
+
+    shard Story {
+        run once {
+            let hunter = spawn()
+            attach $Purse to hunter { coins: 2 }
+            mark hunter #Hunter
+            let smith = spawn()
+            attach $Purse to smith { coins: 0 }
+            mark smith #Smith
+            let wolf = spawn()
+            attach $Health to wolf { hp: 0.0 }
+            attach $Struck to wolf { striker: hunter }
+            attach $Bounty to wolf { coins: 7 }
+            mark wolf #Wolf
+            let sword = spawn()
+            attach $Item to sword { kind: "sword" }
+            attach $Price to sword { coins: 8 }
+            attach $Owner to sword { ownerId: smith }
+            mark sword #Sword
+        }
+        // The wolf dies in the first frame's settled; by frame 3 the bounty is in the hunter's purse: then the hunter asks.
+        each tick as t {
+            if t.frame == 3 {
+                target $Purse #Hunter as h {
+                    target $Item #Sword as s { emit @TradeRequested { buyer: h, item: s } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var sold = 0
+        var refused = ""
+        hear @Sold as s { sold += 1 }
+        hear @Refused as r { refused = r.why }
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                target $Purse #Hunter as h {
+                    if h.Purse.coins == 1 { do print("ok   the hunter was paid 7 for the wolf and spent 8 on the sword (2 + 7 - 8)") } else { do print("FAIL hunter holds \(h.Purse.coins)") bad += 1 }
+                    target $Owner #Sword as s {
+                        if s.Owner.ownerId == h { do print("ok   the sword is the hunter's") } else { do print("FAIL the sword is not the hunter's") bad += 1 }
+                    }
+                }
+                target $Purse #Smith as s {
+                    if s.Purse.coins == 8 { do print("ok   the smith got the 8") } else { do print("FAIL smith holds \(s.Purse.coins)") bad += 1 }
+                }
+                if sold == 1 and refused == "" { do print("ok   one sale, nothing refused") } else { do print("FAIL sold \(sold) refused '\(refused)'") bad += 1 }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

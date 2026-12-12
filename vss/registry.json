@@ -1948,6 +1948,102 @@
       ],
       "differsFrom": "vss.Hazard strikes whoever stands on ground; vss.Wounds lands one strike. Afflict keeps conditions ON a body after the hit: timers, the strongest of each kept, a freeze built from chills with an immunity after it, and a charge that goes off later or at death. It moves nothing and multiplies nothing itself: taken and pace are data the game multiplies by.",
       "reason": "Faculty for SyrupSurvivorsV2's monster statuses (COMBAT 6.3): the rank-10 keys detonate, shared burn and the freezes need them, and every action game with burning or freezing writes the same counters. Tests: 19 ok; frozen_wolf: 4 ok with Chase, Shot, Wounds. Both print the same lines compiled as interpreted."
+    },
+    {
+      "bundle": "vss.Trading",
+      "shard": "*vss.Trading.Exchange.!Trader",
+      "path": "vss/candidates/economy/Trading/Trading.vein",
+      "status": "candidate",
+      "run": "2026-12-12T1600Z",
+      "uses": [
+        "$Item, $Price, $Owner (registry): what is sold, for how much, whose",
+        "$Purse (registry, folds sum): both sides of the payment",
+        "@Sold { kind, qty, coins, at } (registry): said once per trade, at the old owner",
+        "@Refused { who, what, why } (registry): no price, own, no purse, funds",
+        "target … on (D22), carries"
+      ],
+      "declares": [
+        "@TradeRequested { buyer: Entity, item: Entity } (shared)"
+      ],
+      "settings": [],
+      "compositions": [
+        "vss/compositions/bought_sword"
+      ],
+      "tests": [
+        "vss/candidates/economy/Trading/tests/pays_owner.vein",
+        "vss/candidates/economy/Trading/tests/refuses_poor.vein",
+        "vss/candidates/economy/Trading/tests/owner_only.vein"
+      ],
+      "guarantees": [
+        {
+          "name": "a buyer who can pay gets the item and its owner gets the price",
+          "given": [
+            "the item has $Owner and $Price",
+            "the buyer's $Purse holds at least the price"
+          ],
+          "when": "@TradeRequested { buyer, item }",
+          "then": [
+            "the price moves from buyer to owner",
+            "the item's $Owner is the buyer",
+            "one @Sold"
+          ],
+          "test": "vss/candidates/economy/Trading/tests/pays_owner.vein"
+        },
+        {
+          "name": "a buyer who cannot pay is refused and nothing moves",
+          "given": [
+            "the buyer's $Purse holds less than the price"
+          ],
+          "when": "@TradeRequested { buyer, item }",
+          "then": [
+            "@Refused why funds",
+            "no coins move",
+            "the owner keeps the item"
+          ],
+          "test": "vss/candidates/economy/Trading/tests/refuses_poor.vein"
+        },
+        {
+          "name": "only the item's owner is paid, never nobody",
+          "given": [
+            "a bystander",
+            "an item the buyer owns",
+            "an owner with no $Purse"
+          ],
+          "when": "@TradeRequested for each",
+          "then": [
+            "@Refused why own",
+            "@Refused why no purse",
+            "the bystander's purse is untouched"
+          ],
+          "test": "vss/candidates/economy/Trading/tests/owner_only.vein"
+        }
+      ],
+      "results": {
+        "run": "2026-12-12T1600Z",
+        "by": "veinc run (interpreter) and the C# backend (veinc emit, built against Vein.Runtime.SECS)",
+        "tests": {
+          "vss/candidates/economy/Trading/tests/pays_owner.vein": "pass",
+          "vss/candidates/economy/Trading/tests/refuses_poor.vein": "pass",
+          "vss/candidates/economy/Trading/tests/owner_only.vein": "pass"
+        }
+      },
+      "targets": [
+        {
+          "runtime": "interpreter",
+          "ok": true,
+          "what": "the 3 tests and vss/compositions/bought_sword, veinc run",
+          "at": "2026-12-12T1600Z"
+        },
+        {
+          "runtime": "csharp",
+          "ok": true,
+          "what": "the 3 tests and vss/compositions/bought_sword, veinc emit + Vein.Runtime.SECS",
+          "at": "2026-12-12T1600Z"
+        }
+      ],
+      "handRolledIn": [],
+      "differsFrom": "Till sells to a store (no buyer, no owner change); Remedy uses a carried thing; ShardStore's economy.Vendors.Shop.@Buy buys qty of a vendor's stock. `veinc vocab trade buy purchase`: no word.",
+      "reason": "The registry has every word a sale between two owners needs ($Item, $Price, $Owner, $Purse, @Sold, @Refused) and nothing that moves an item for coins: the VeinContract demo (VeinAtlas docs/VEINCONTRACT.md)."
     }
   ],
   "gates": {

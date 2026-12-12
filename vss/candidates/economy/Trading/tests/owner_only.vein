@@ -1,0 +1,82 @@
+// Trading: only the item's owner is paid, a buyer cannot buy what they own, and coins never go to an owner with no
+// $Purse (refused "no purse": the buyer keeps them).
+//   veinc run vss/candidates/economy/Trading/tests/owner_only.vein --ticks 5
+bundle OwnerOnly by vsstest {
+    need "vss.Trading"
+    need "Vein.Console"
+
+    mark #Seller
+    mark #Buyer
+    mark #Bystander
+    mark #Sword
+    mark #Shield
+    mark #Pauper
+    mark #Cloak
+
+    shard Trade from *vss.Trading.Exchange.!Trader
+
+    shard Seed {
+        run once {
+            let seller = spawn()
+            attach $Purse to seller { coins: 0 }
+            mark seller #Seller
+            let buyer = spawn()
+            attach $Purse to buyer { coins: 20 }
+            mark buyer #Buyer
+            let onlooker = spawn()
+            attach $Purse to onlooker { coins: 4 }
+            mark onlooker #Bystander
+            let pauper = spawn()
+            attach $Name to pauper { text: "no purse" }
+            mark pauper #Pauper
+            let sword = spawn()
+            attach $Price to sword { coins: 5 }
+            attach $Owner to sword { ownerId: seller }
+            mark sword #Sword
+            let shield = spawn()
+            attach $Price to shield { coins: 3 }
+            attach $Owner to shield { ownerId: buyer }
+            mark shield #Shield
+            let cloak = spawn()
+            attach $Price to cloak { coins: 2 }
+            attach $Owner to cloak { ownerId: pauper }
+            mark cloak #Cloak
+        }
+        each tick as t {
+            if t.frame == 1 {
+                target $Purse #Buyer as b {
+                    target $Price #Sword as s { emit @TradeRequested { buyer: b, item: s } }
+                    target $Price #Shield as h { emit @TradeRequested { buyer: b, item: h } }
+                    target $Price #Cloak as c { emit @TradeRequested { buyer: b, item: c } }
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var sold = 0
+        var own = 0
+        var nopurse = 0
+        hear @Sold as s { sold += 1 }
+        hear @Refused as r {
+            if r.why == "own" { own += 1 }
+            if r.why == "no purse" { nopurse += 1 }
+        }
+        each tick as t {
+            if t.frame == 3 {
+                var bad = 0
+                if sold == 1 and own == 1 and nopurse == 1 { do print("ok   one sale; buying one's own shield refused; paying a pauper refused") } else { do print("FAIL sold \(sold) own \(own) nopurse \(nopurse)") bad += 1 }
+                target $Purse #Buyer as b {
+                    if b.Purse.coins == 15 { do print("ok   the buyer paid only the sword (20 - 5)") } else { do print("FAIL buyer holds \(b.Purse.coins)") bad += 1 }
+                }
+                target $Purse #Seller as s {
+                    if s.Purse.coins == 5 { do print("ok   only the sword's owner was paid") } else { do print("FAIL seller holds \(s.Purse.coins)") bad += 1 }
+                }
+                target $Purse #Bystander as o {
+                    if o.Purse.coins == 4 { do print("ok   a bystander's purse is untouched") } else { do print("FAIL bystander holds \(o.Purse.coins)") bad += 1 }
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

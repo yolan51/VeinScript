@@ -193,7 +193,7 @@ internal sealed class ResolverPanel : UserControl
         foreach (var f in intent.Faculties)
             rows.Add(new StackPanel
             {
-                Spacing = 1,
+                Spacing = 1, Tag = f,
                 Children =
                 {
                     new TextBlock { Text = $"{f.Name}   {f.Kind}", FontWeight = FontWeight.SemiBold },
@@ -233,8 +233,30 @@ internal sealed class ResolverPanel : UserControl
         return panel;
     }
 
+    // A faculty with a contract: its VeinContract card (what it consumes, emits, modifies; its guarantees and their
+    // tests; where it ran). An owner's faculties.json entry has no contract, so nothing more to show than its row.
+    private async void ShowFaculty(AtlasClient.Faculty f)
+    {
+        _write.IsEnabled = false;
+        _reach.Text = "";
+        if (f.Id.Length == 0 || _atlas is null) { _contract.Text = $"{f.Name}: a description in a project's faculties.json, with no contract to read."; return; }
+        _contract.Text = "reading the card…";
+        var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, AtlasClient.CardArgs(f.Id), Timeout));
+        if (_list.SelectedItem is not Control { Tag: AtlasClient.Faculty still } || still.Id != f.Id) return;   // moved on
+        try
+        {
+            _contract.Text = string.Join("\n", AtlasClient.ParseCard(run.Output)) +
+                             "\n\n(the facts are the compiler's; the description and guarantees were written by people, each shown with its test)";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            _contract.Text = "The card could not be read: " + (run.Error.Trim() is { Length: > 0 } e ? e : "exit " + run.Exit);
+        }
+    }
+
     private async void ShowSelected()
     {
+        if (_list.SelectedItem is Control { Tag: AtlasClient.Faculty faculty }) { ShowFaculty(faculty); return; }
         if (_list.SelectedItem is not Control { Tag: AtlasClient.Hit hit } || _atlas is null)
         {
             _write.IsEnabled = false; _reach.Text = ""; return;
