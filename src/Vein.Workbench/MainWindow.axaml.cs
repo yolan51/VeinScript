@@ -197,6 +197,7 @@ public partial class MainWindow : Window
         // Resolver: what exists anywhere the atlas indexed (veinatlas resolve, public checkouts); a word this project reaches can be written.
         _resolverPanel = this.FindControl<ResolverPanel>("Resolver")!;
         _resolverPanel.Insert = InsertWord;
+        _resolverPanel.OpenFile = file => { if (!GoTo(file, 1, 1)) SetStatus($"Cannot open {file}"); };
         _chainPanel.Session = _session;
         _execPanel = this.FindControl<ScrollViewer>("ExecPanel")!;
         _topCols = this.FindControl<Grid>("TopCols")!;

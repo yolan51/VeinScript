@@ -70,6 +70,34 @@ public static class AtlasClient
         return a;
     }
 
+    /// `--public --json resolve new <Name> --project <dir> --describe "…" --capability …… --yes`: New Developer Mode
+    /// (VeinAtlas M5) — adds what fits to the project, writes the starter file if there is none, checks it compiles.
+    public static IReadOnlyList<string> NewArgs(string name, string project, string description, IEnumerable<string> capabilities)
+    {
+        var a = new List<string> { "--public", "--json", "resolve", "new", name, "--project", project, "--describe", description };
+        foreach (var c in capabilities) { a.Add("--capability"); a.Add(c); }
+        a.Add("--yes");
+        return a;
+    }
+
+    /// What `resolve new` did. `File` is absolute (the report gives it relative to the project).
+    public sealed record NewFaculty(string Faculty, string Project, string File, bool Wrote, IReadOnlyList<string> Reused,
+        IReadOnlyList<string> Unavailable, IReadOnlyList<string> ToWrite, bool Compiles, IReadOnlyList<string> Errors, string Summary);
+
+    public static NewFaculty ParseNew(string json)
+    {
+        var d = JsonDocument.Parse(json).RootElement;
+        IReadOnlyList<string> Strings(JsonElement e, string key) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var arr) && arr.ValueKind == JsonValueKind.Array
+                ? arr.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : x.ToString()).ToList()
+                : new List<string>();
+        string project = Str(d, "project"), file = Str(d, "file");
+        string full = file.Length == 0 ? "" : Path.IsPathRooted(file) || project.Length == 0 ? file : Path.GetFullPath(Path.Combine(project, file));
+        var check = d.TryGetProperty("check", out var c) ? c : default;
+        return new NewFaculty(Str(d, "faculty"), project, full, Bool(d, "wrote"), Strings(d, "reused"), Strings(d, "unavailable"),
+            Strings(d, "toWrite"), Bool(check, "ok"), Strings(check, "errors"), Str(d, "summary"));
+    }
+
     /// One declaration found: the level-0 summary and why it matched.
     public sealed record Hit(string Id, string QualifiedName, string Kind, string Name, string Bundle, string Purpose,
         string Match, IReadOnlyList<string> Why, string Visibility, string Access);

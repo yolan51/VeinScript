@@ -96,6 +96,33 @@ public class AtlasClientTests
         Assert.Contains("--public", i);
     }
 
+    // `resolve new` as veinatlas wrote it on 2026-12-12 (adds and steps trimmed); the file is relative to the project.
+    private const string NewJson = """
+        {"faculty":"Angler","project":"C:\\work\\Angler","file":"Angler.vein","wrote":true,
+         "reused":["*Vein.Desktop.Board.#Line","*Vein.Registry.Goods.@Used"],"unavailable":["*x.Y.$Z: inaccessible — not shared"],"toWrite":["reel in a fish"],
+         "adds":[{"key":"atlas:9a61","ok":true}],
+         "check":{"ok":false,"errors":["Angler.vein(3,1): VS0101 …"],"warnings":[],"by":"veinc.exe"},
+         "summary":"Angler: 2 reused, 1 to write; the file does NOT compile (1 errors)."}
+        """;
+
+    [Fact]
+    public void A_new_faculty_answer_reads_as_what_was_reused_what_is_left_and_whether_it_compiles()
+    {
+        var n = AtlasClient.ParseNew(NewJson);
+        Assert.Equal("Angler", n.Faculty);
+        Assert.Equal(Path.GetFullPath(Path.Combine(@"C:\work\Angler", "Angler.vein")), n.File);
+        Assert.True(n.Wrote);
+        Assert.Equal(2, n.Reused.Count);
+        Assert.Single(n.Unavailable);
+        Assert.Equal(new[] { "reel in a fish" }, n.ToWrite);
+        Assert.False(n.Compiles);
+        Assert.Single(n.Errors);
+
+        var a = AtlasClient.NewArgs("Angler", @"C:\work\Angler", "cast a line", new[] { "consume bait", "reel in a fish" });
+        Assert.Equal(new[] { "--public", "--json", "resolve", "new", "Angler", "--project", @"C:\work\Angler", "--describe", "cast a line",
+            "--capability", "consume bait", "--capability", "reel in a fish", "--yes" }, a);
+    }
+
     [Fact]
     public async Task A_tool_that_does_not_answer_in_time_is_killed_and_said_to_have_timed_out()
     {

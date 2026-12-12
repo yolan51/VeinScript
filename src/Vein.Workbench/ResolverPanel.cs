@@ -17,6 +17,8 @@ namespace Vein.Workbench;
 // "Write it here" is offered only when this project already reaches the word (same kind, name and bundle in
 // VocabCatalog): it then goes in like a Words-tab word, `need` line included. Anything else says how it could be
 // reached; nothing is copied or fetched from here.
+// In "a faculty" mode, a name and "Start it here" run New Developer Mode (`resolve new … --yes`) on this project: need
+// lines for what is reused, <Name>.vein with a TODO per missing capability, a compile check, then the file opens.
 //
 // It runs `veinatlas --public --json resolve …` as a child process, debounced and cancelled when a newer request comes,
 // so typing never waits on it. Public checkouts only: what is shown here may be pasted anywhere.
@@ -31,6 +33,8 @@ internal sealed class ResolverPanel : UserControl
     private readonly ComboBox _mode = new() { FontSize = 12, MinWidth = 120 };
     private readonly TextBox _query = new() { Watermark = "consume an item · field:owner:Entity · emits:@Died", MinWidth = 300, FontSize = 12 };
     private readonly TextBox _capabilities = new() { Watermark = "capabilities, separated by ;", MinWidth = 240, FontSize = 12, IsVisible = false };
+    private readonly TextBox _name = new() { Watermark = "Name", MinWidth = 110, FontSize = 12, IsVisible = false };
+    private readonly Button _start = new() { Content = "Start it here", FontSize = 12, IsVisible = false };
     private readonly ComboBox _kind = new() { FontSize = 12, MinWidth = 100 };
     private readonly TextBlock _status = new() { Foreground = Brushes.Gray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
     private readonly ListBox _list = new() { FontSize = 12 };
@@ -54,6 +58,9 @@ internal sealed class ResolverPanel : UserControl
     /// Write a word at the cursor of the open file (the Words tab's path, `need` line included). Wired by the window.
     public Action<VocabCatalog.Entry>? Insert { get; set; }
 
+    /// Open a file the wizard wrote (the window's GoTo). Wired by the window.
+    public Action<string>? OpenFile { get; set; }
+
     public ResolverPanel()
     {
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Ask(); });
@@ -70,6 +77,8 @@ internal sealed class ResolverPanel : UserControl
         {
             bool faculty = _mode.SelectedIndex == 1;
             _capabilities.IsVisible = faculty;
+            _name.IsVisible = faculty;
+            _start.IsVisible = faculty;
             _kind.IsVisible = !faculty;
             _query.Watermark = faculty ? "what the faculty does, in a sentence" : "consume an item · field:owner:Entity · emits:@Died";
             Later();
@@ -77,12 +86,16 @@ internal sealed class ResolverPanel : UserControl
         _list.SelectionChanged += (_, _) => ShowSelected();
         _list.KeyDown += (_, e) => { if (e.Key == Key.Enter && _write.IsEnabled) { WriteSelected(); e.Handled = true; } };
         _write.Click += (_, _) => WriteSelected();
+        _start.Click += (_, _) => StartFaculty();
+        ToolTip.SetTip(_start, "New Faculty: adds to this project what the atlas suggests for each capability (its need lines), writes " +
+                               "<Name>.vein with a shard over the reused words and a TODO for each missing one, and checks it compiles. " +
+                               "An existing <Name>.vein is kept.");
         ToolTip.SetTip(_list, "Select one to read its contract. Only public checkouts are searched.");
 
         var bar = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(8, 5),
-            Children = { _mode, _query, _capabilities, _kind, _status },
+            Children = { _mode, _query, _capabilities, _kind, _name, _start, _status },
         };
         var actions = new DockPanel { Margin = new Thickness(8, 4), LastChildFill = true };
         DockPanel.SetDock(_write, Dock.Left);
@@ -250,5 +263,55 @@ internal sealed class ResolverPanel : UserControl
     private void WriteSelected()
     {
         if (_reachable is { } entry) Insert?.Invoke(entry);
+    }
+
+    // The New Faculty wizard (M5's `resolve new`, scripted with --yes): the same sentence and capabilities as the
+    // search above, a name, and this project. The atlas picks per capability; the report lists what it did.
+    private async void StartFaculty()
+    {
+        string name = (_name.Text ?? "").Trim();
+        string about = (_query.Text ?? "").Trim();
+        if (_atlas is null || _dir is null) { _status.Text = "Open a project first: the faculty is started in it."; return; }
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[A-Z][A-Za-z0-9]*$"))
+        {
+            _status.Text = "The name is one word starting with a capital letter (Fishing, Crafting).";
+            return;
+        }
+        if (about.Length < 2) { _status.Text = "Say in a sentence what the faculty does."; return; }
+        var caps = (_capabilities.Text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        _running?.Cancel();
+        _start.IsEnabled = false;
+        _status.Text = $"starting {name}…";
+        try
+        {
+            var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, AtlasClient.NewArgs(name, _dir, about, caps), TimeSpan.FromSeconds(120)));
+            if (run.TimedOut || run.Output.Length == 0)
+            {
+                _status.Text = $"{name} was not started (" + (run.Error.Trim() is { Length: > 0 } err ? err : "exit " + run.Exit) + ").";
+                return;
+            }
+            ShowNew(AtlasClient.ParseNew(run.Output));
+        }
+        catch (System.Text.Json.JsonException) { _status.Text = "The atlas answered something unreadable."; }
+        catch (Exception e) { _status.Text = "The atlas could not be run: " + e.Message; }
+        finally { _start.IsEnabled = true; }
+    }
+
+    private void ShowNew(AtlasClient.NewFaculty n)
+    {
+        var rows = new List<Control> { Heading(n.Summary) };
+        void Section(string title, IReadOnlyList<string> items)
+        {
+            if (items.Count == 0) return;
+            rows.Add(Heading(title));
+            foreach (var x in items) rows.Add(new TextBlock { Text = x, Margin = new Thickness(12, 0, 0, 0), TextWrapping = TextWrapping.Wrap });
+        }
+        Section("Reused (need lines added)", n.Reused);
+        Section("Yours to write (a TODO in the file)", n.ToWrite);
+        Section("Found but not usable here", n.Unavailable);
+        Section("Compile errors", n.Errors);
+        _list.ItemsSource = rows;
+        _status.Text = (n.Wrote ? "wrote " : "kept ") + Path.GetFileName(n.File) + (n.Compiles ? " · compiles" : " · does not compile");
+        if (n.File.Length > 0 && File.Exists(n.File)) OpenFile?.Invoke(n.File);
     }
 }
