@@ -23,19 +23,6 @@ internal static class ResolveCommand
         return p.ExitCode;
     }
 
-    /// VEIN_ATLAS, else `<ancestor>/VeinAtlas/src/VeinAtlas.Cli/bin/<Release|Debug>/net8.0/veinatlas[.exe]` walking up
-    /// from this tool and from the working folder: the rule the Workbench's Atlas tab uses (Vein.Cloud.VeinTools).
-    internal static string? Tool()
-    {
-        if (Environment.GetEnvironmentVariable("VEIN_ATLAS") is { Length: > 0 } env && File.Exists(env)) return env;
-        string exe = OperatingSystem.IsWindows() ? "veinatlas.exe" : "veinatlas";
-        foreach (string config in new[] { "Release", "Debug" })
-            foreach (string seed in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
-                for (var d = new DirectoryInfo(seed); d is not null; d = d.Parent)
-                {
-                    string candidate = Path.Combine(d.FullName, "VeinAtlas", "src", "VeinAtlas.Cli", "bin", config, "net8.0", exe);
-                    if (File.Exists(candidate)) return candidate;
-                }
-        return null;
-    }
+    /// VEIN_ATLAS, else a VeinAtlas build beside this repository (`Vein.Compiler.Tooling.AtlasClient.Find`).
+    internal static string? Tool() => Vein.Compiler.Tooling.AtlasClient.Find();
 }

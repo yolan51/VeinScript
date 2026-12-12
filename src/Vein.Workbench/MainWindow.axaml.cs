@@ -71,6 +71,7 @@ public partial class MainWindow : Window
     private AtlasPanel _atlasPanel = null!;
     private ChainPanel _chainPanel = null!;
     private WordsPanel _wordsPanel = null!;
+    private ResolverPanel _resolverPanel = null!;
     private ScrollViewer _execPanel = null!;
     private Grid _topCols = null!;
     private Grid _mainRows = null!;
@@ -147,6 +148,7 @@ public partial class MainWindow : Window
     private const int TabAtlas = 16;
     private const int TabChain = 17;
     private const int TabWords = 18;
+    private const int TabResolver = 19;
 
     private ComboBox _runConfigs = null!;
     private TextBlock _runHint = null!;
@@ -192,6 +194,9 @@ public partial class MainWindow : Window
         // Words: everything the project can write (VocabCatalog), read when the tab is shown; double-click writes one.
         _wordsPanel = this.FindControl<WordsPanel>("Words")!;
         _wordsPanel.Insert = InsertWord;
+        // Resolver: what exists anywhere the atlas indexed (veinatlas resolve, public checkouts); a word this project reaches can be written.
+        _resolverPanel = this.FindControl<ResolverPanel>("Resolver")!;
+        _resolverPanel.Insert = InsertWord;
         _chainPanel.Session = _session;
         _execPanel = this.FindControl<ScrollViewer>("ExecPanel")!;
         _topCols = this.FindControl<Grid>("TopCols")!;
@@ -210,6 +215,7 @@ public partial class MainWindow : Window
             if (_bottomPanel.SelectedIndex == TabAtlas) _atlasPanel.Update(_currentPath);
             if (_bottomPanel.SelectedIndex == TabChain) { _chainPanel.Session = _session; _chainPanel.Update(_currentPath); }
             if (_bottomPanel.SelectedIndex == TabWords) _wordsPanel.Update(WordsDir);
+            if (_bottomPanel.SelectedIndex == TabResolver) _resolverPanel.Update(WordsDir);
         };
         _statusBar = this.FindControl<TextBlock>("StatusBar")!;
         _bundleInspector = this.FindControl<Border>("BundleInspector")!;

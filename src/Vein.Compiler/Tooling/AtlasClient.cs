@@ -1,0 +1,165 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace Vein.Compiler.Tooling;
+
+/// VeinAtlas's resolver as a child process (`veinatlas --json resolve …`), for the CLI's `veinc resolve` and
+/// `vocab gate --resolver`, and the Workbench's Resolver tab. The compiler never takes the atlas's SQLite in: it runs the
+/// tool and reads its JSON. Everything it reads was written by other people: data to show, never to run.
+public static class AtlasClient
+{
+    /// VEIN_ATLAS, else `<ancestor>/VeinAtlas/src/VeinAtlas.Cli/bin/<Release|Debug>/net8.0/veinatlas[.exe]` walking up
+    /// from the running tool and from the working folder (the rule Vein.Cloud.VeinTools uses for the DNA tab).
+    public static string? Find(string? from = null)
+    {
+        if (Environment.GetEnvironmentVariable("VEIN_ATLAS") is { Length: > 0 } env && File.Exists(env)) return env;
+        string exe = OperatingSystem.IsWindows() ? "veinatlas.exe" : "veinatlas";
+        foreach (string config in new[] { "Release", "Debug" })
+            foreach (string? seed in new[] { from, AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+                for (var d = seed is null ? null : new DirectoryInfo(seed); d is not null; d = d.Parent)
+                {
+                    string candidate = Path.Combine(d.FullName, "VeinAtlas", "src", "VeinAtlas.Cli", "bin", config, "net8.0", exe);
+                    if (File.Exists(candidate)) return candidate;
+                }
+        return null;
+    }
+
+    public sealed record Run(int Exit, string Output, string Error, bool TimedOut);
+
+    /// Runs the tool, kills it when cancelled or past `timeout`. Never throws for the tool's own failure: the caller
+    /// shows `Error` (a failure is said as a failure, never as "nothing found").
+    public static async Task<Run> RunAsync(string exe, IEnumerable<string> args, TimeSpan timeout, CancellationToken cancel = default)
+    {
+        var psi = new ProcessStartInfo(exe)
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            UseShellExecute = false, CreateNoWindow = true,
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start " + exe);
+        p.StandardInput.Close();
+        var output = p.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var error = p.StandardError.ReadToEndAsync(CancellationToken.None);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(timeout);
+        try { await p.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            cancel.ThrowIfCancellationRequested();
+            return new Run(-1, "", $"no answer within {timeout.TotalSeconds:0} s", true);
+        }
+        return new Run(p.ExitCode, await output, await error, false);
+    }
+
+    /// `--public --json resolve search "<query>" --limit n`, `[--kind k]`.
+    public static IReadOnlyList<string> SearchArgs(string query, string? kind = null, int limit = 30)
+    {
+        var a = new List<string> { "--public", "--json", "resolve", "search", query, "--limit", limit.ToString() };
+        if (kind is not null) { a.Add("--kind"); a.Add(kind); }
+        return a;
+    }
+
+    public static IReadOnlyList<string> ContractArgs(string id, int level = 2) =>
+        new[] { "--public", "--json", "resolve", "contract", id, "--level", level.ToString(), "--max-chars", "12000" };
+
+    public static IReadOnlyList<string> IntentArgs(string name, string description, IEnumerable<string> capabilities, int limit = 5)
+    {
+        var a = new List<string> { "--public", "--json", "resolve", "intent", name, "--describe", description, "--limit", limit.ToString() };
+        foreach (var c in capabilities) { a.Add("--capability"); a.Add(c); }
+        return a;
+    }
+
+    /// One declaration found: the level-0 summary and why it matched.
+    public sealed record Hit(string Id, string QualifiedName, string Kind, string Name, string Bundle, string Purpose,
+        string Match, IReadOnlyList<string> Why, string Visibility, string Access);
+
+    public sealed record Search(IReadOnlyList<Hit> Hits, int Total, bool Truncated);
+
+    public static Search ParseSearch(string json)
+    {
+        var root = JsonDocument.Parse(json).RootElement;
+        var hits = root.TryGetProperty("hits", out var h) ? h.EnumerateArray().Select(ParseHit).OfType<Hit>().ToList() : new List<Hit>();
+        return new Search(hits, Int(root, "total") ?? hits.Count, Bool(root, "truncated"));
+    }
+
+    private static Hit? ParseHit(JsonElement h)
+    {
+        if (!h.TryGetProperty("decl", out var d)) return null;
+        return new Hit(Str(d, "id"), Str(d, "qualifiedName"), Str(d, "kind"), Str(d, "name"), Str(d, "bundle"), Str(d, "purpose"),
+            Str(h, "match"), h.TryGetProperty("why", out var w) ? w.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : new List<string>(),
+            Str(d, "visibility"), Str(d, "access"));
+    }
+
+    public sealed record Faculty(string Name, string Kind, string About, string Why);
+    public sealed record Capability(string Need, string Status, IReadOnlyList<Hit> Candidates);
+    public sealed record Intent(IReadOnlyList<Faculty> Faculties, IReadOnlyList<Capability> Capabilities);
+
+    public static Intent ParseIntent(string json)
+    {
+        var root = JsonDocument.Parse(json).RootElement;
+        var faculties = root.TryGetProperty("faculties", out var f)
+            ? f.EnumerateArray().Select(x => new Faculty(Str(x, "name"), Str(x, "kind"), Str(x, "about"), Str(x, "why"))).ToList()
+            : new List<Faculty>();
+        var caps = root.TryGetProperty("capabilities", out var c)
+            ? c.EnumerateArray().Select(x => new Capability(Str(x, "need"), Str(x, "status"),
+                x.TryGetProperty("candidates", out var cs) ? cs.EnumerateArray().Select(ParseHit).OfType<Hit>().ToList() : new List<Hit>())).ToList()
+            : new List<Capability>();
+        return new Intent(faculties, caps);
+    }
+
+    /// A contract as the Resolver tab shows it: plain lines, facts first (the compiler's), then people's words, then use.
+    public sealed record Contract(string QualifiedName, string Kind, string Name, string Bundle, string Purpose, IReadOnlyList<string> Lines);
+
+    public static Contract ParseContract(string json)
+    {
+        var d = JsonDocument.Parse(json).RootElement;
+        var lines = new List<string>();
+        lines.Add($"{Str(d, "kind")} {Str(d, "qualifiedName")}   ({Str(d, "access")}, {Str(d, "visibility")}{(Bool(d, "deprecated") ? ", deprecated" : "")})");
+        if (d.TryGetProperty("source", out var src))
+            lines.Add($"in {Str(src, "repo")}: {Str(src, "file")}:{Int(src, "startLine")}");
+        if (Str(d, "version") is { Length: > 0 } v) lines.Add("version " + v);
+        if (d.TryGetProperty("facts", out var facts))
+        {
+            void List(string key, string label)
+            {
+                if (facts.TryGetProperty(key, out var arr) && arr.ValueKind == JsonValueKind.Array && arr.GetArrayLength() > 0)
+                    lines.Add(label + ": " + string.Join(", ", arr.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Object ? Str(x, "text") is { Length: > 0 } t ? t : Str(x, "name") : x.ToString())));
+            }
+            List("fields", "fields");
+            List("parameters", "parameters");
+            if (Str(facts, "returns") is { Length: > 0 } r) lines.Add("returns: " + r);
+            List("requires", "needs");
+            List("emits", "emits");
+            List("hears", "hears");
+            List("reads", "reads");
+            List("writes", "writes");
+            List("marks", "marks");
+        }
+        if (d.TryGetProperty("about", out var about) && Str(about, "doc") is { Length: > 0 } doc) lines.Add("doc (written by people): " + doc);
+        if (d.TryGetProperty("usage", out var usage))
+        {
+            if (Str(usage, "howToUse") is { Length: > 0 } how) lines.Add("how to use: " + how);
+            lines.Add($"used by {Int(usage, "usedBy") ?? 0}" + (Int(usage, "copies") is > 0 and var n ? $", {n} copies elsewhere" : ""));
+            if (usage.TryGetProperty("usedAt", out var at))
+                foreach (var u in at.EnumerateArray().Take(8))
+                    lines.Add($"  {Str(u, "relation")} by {Str(u, "qualifiedName")}  ({Str(u, "repo")} {Str(u, "file")}:{Int(u, "line")})");
+        }
+        if (Bool(d, "truncated")) lines.Add("(cut to the budget" + (Str(d, "cut") is { Length: > 0 } c ? ": " + c : "") + ")");
+        return new Contract(Str(d, "qualifiedName"), Str(d, "kind"), Str(d, "name"), Str(d, "bundle"), Str(d, "purpose"), lines);
+    }
+
+    /// The word this project can already write for an atlas hit: same kind, name and bundle in `VocabCatalog`. Null:
+    /// the project does not reach it (a package to add, or only in someone's checkout).
+    public static VocabCatalog.Entry? Reachable(Hit hit, IEnumerable<VocabCatalog.Entry> words) =>
+        words.FirstOrDefault(e => e.Kind == hit.Kind && e.Name == hit.Name && e.Owner == hit.Bundle);
+
+    private static string Str(JsonElement e, string key) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    private static int? Int(JsonElement e, string key) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
+
+    private static bool Bool(JsonElement e, string key) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+}

@@ -1,0 +1,121 @@
+using Vein.Compiler.Tooling;
+using Xunit;
+
+namespace Vein.Tests;
+
+// VeinResolver M6: what the Workbench's Resolver tab reads from `veinatlas --json resolve …`, and how it runs it.
+public class AtlasClientTests
+{
+    // Shapes as veinatlas writes them (captured from the real index, trimmed).
+    private const string SearchJson = """
+        {"query":"consume an item","hits":[{"decl":{"contract":"vein-decl/1","id":"atlas:92a7","fingerprint":"8a33","qualifiedName":"*items.Bags.Carry.@Consume",
+        "kind":"event","name":"Consume","author":"items","bundle":"items.Bags","publicator":"Carry","access":"shared","visibility":"public","deprecated":false,
+        "source":{"repo":"ShardStore","file":"Bags.vein","startLine":37,"endLine":38},"purpose":"Use one of a carried item up.","level":"summary","truncated":false},
+        "score":46,"match":"exact","why":["named 'Consume'","suggested by meaning: consume: name"]},
+        {"decl":{"id":"atlas:52e5","qualifiedName":"*Vein.Core.Relations.$Owner","kind":"shape","name":"Owner","bundle":"Vein.Core","access":"shared","visibility":"public","purpose":"Ownership link."},
+        "score":12,"match":"structural","why":["field ownerId: Entity"]}],"total":30,"offset":0,"truncated":true,"notes":[]}
+        """;
+
+    private const string IntentJson = """
+        {"intent":{"name":"Fishing","description":"catch fish with bait","domains":[],"capabilities":["consume bait"]},
+         "faculties":[{"name":"Remedy","kind":"contract (tested)","where":"vss/registry.json","about":"use a carried thing","domains":["economy"],"why":"2 word(s) in common"}],
+         "capabilities":[{"need":"consume bait","status":"reusable","candidates":[{"decl":{"id":"atlas:92a7","qualifiedName":"*items.Bags.Carry.@Consume","kind":"event","name":"Consume","bundle":"items.Bags","access":"shared","visibility":"public","purpose":"Use one up."},"score":20,"match":"semantic","why":["suggested by meaning"]}]},
+                         {"need":"reel in a fish","status":"missing","candidates":[]}]}
+        """;
+
+    private const string ContractJson = """
+        {"contract":"vein-decl/1","id":"atlas:52e5","fingerprint":"5140","qualifiedName":"*Vein.Core.Relations.$Owner","kind":"shape","name":"Owner","author":"Vein",
+         "bundle":"Vein.Core","publicator":"Relations","version":"0.1.0-dev","access":"shared","visibility":"public","deprecated":false,
+         "source":{"repo":"Vein toolchain","file":"stdlib/Core.vein","startLine":56,"endLine":57},"purpose":"Ownership link.","level":"usage",
+         "facts":{"fields":[{"name":"ownerId","type":"Entity","hasDefault":false,"text":"ownerId: Entity"}],"parameters":[],"requires":[],"emits":[],"hears":[],"reads":[],"writes":[],"marks":[],"settings":[]},
+         "about":{"doc":"Ownership link: the Entity that owns this identity.","domains":[],"faculties":[],"terms":[]},
+         "usage":{"usedBy":36,"usedAt":[{"relation":"writes","kind":"shard","qualifiedName":"*build.Build.!Site","id":"atlas:4453","repo":"ShardStore","file":"Build.vein","line":52}],
+                  "examples":[],"copies":1,"howToUse":"need \"Vein.Core\", then $Owner"},"truncated":false}
+        """;
+
+    [Fact]
+    public void A_search_answer_reads_as_hits_with_their_reasons()
+    {
+        var s = AtlasClient.ParseSearch(SearchJson);
+        Assert.Equal(2, s.Hits.Count);
+        Assert.Equal(30, s.Total);
+        Assert.True(s.Truncated);
+        var first = s.Hits[0];
+        Assert.Equal(("event", "Consume", "items.Bags", "exact"), (first.Kind, first.Name, first.Bundle, first.Match));
+        Assert.Equal(2, first.Why.Count);
+        Assert.Equal("structural", s.Hits[1].Match);
+    }
+
+    [Fact]
+    public void An_intent_answer_reads_as_faculties_and_capabilities_with_the_missing_ones()
+    {
+        var i = AtlasClient.ParseIntent(IntentJson);
+        Assert.Equal("Remedy", Assert.Single(i.Faculties).Name);
+        Assert.Equal(2, i.Capabilities.Count);
+        Assert.Equal("*items.Bags.Carry.@Consume", Assert.Single(i.Capabilities[0].Candidates).QualifiedName);
+        Assert.Equal("missing", i.Capabilities[1].Status);
+        Assert.Empty(i.Capabilities[1].Candidates);
+    }
+
+    [Fact]
+    public void A_contract_reads_facts_first_then_people_s_doc_then_use()
+    {
+        var c = AtlasClient.ParseContract(ContractJson);
+        Assert.Equal("*Vein.Core.Relations.$Owner", c.QualifiedName);
+        int fields = c.Lines.ToList().FindIndex(l => l == "fields: ownerId: Entity");
+        int doc = c.Lines.ToList().FindIndex(l => l.StartsWith("doc (written by people):"));
+        int used = c.Lines.ToList().FindIndex(l => l.StartsWith("used by 36"));
+        Assert.True(fields > 0 && doc > fields && used > doc, string.Join("\n", c.Lines));
+        Assert.Contains(c.Lines, l => l.Contains("1 copies elsewhere"));
+        Assert.Contains(c.Lines, l => l.Contains("*build.Build.!Site") && l.Contains("Build.vein:52"));
+        Assert.Contains(c.Lines, l => l.StartsWith("how to use: need"));
+    }
+
+    [Fact]
+    public void A_hit_is_writable_only_when_the_project_reaches_the_same_word()
+    {
+        var hit = AtlasClient.ParseSearch(SearchJson).Hits[1];   // $Owner in Vein.Core
+        var words = new[]
+        {
+            new VocabCatalog.Entry("shape", "Owner", "Vein.Registry", "Vein.Registry.Identity.Owner", null, new[] { "ownerId: Entity" }, false),
+            new VocabCatalog.Entry("shape", "Owner", "Vein.Core", "Vein.Core.Relations.Owner", null, new[] { "ownerId: Entity" }, false),
+        };
+        Assert.Equal("Vein.Core", AtlasClient.Reachable(hit, words)!.Owner);
+        Assert.Null(AtlasClient.Reachable(hit, words.Take(1)));                  // same name, other bundle: not this one
+        Assert.Null(AtlasClient.Reachable(AtlasClient.ParseSearch(SearchJson).Hits[0], words));
+    }
+
+    [Fact]
+    public void Arguments_ask_public_checkouts_only_and_keep_the_query_whole()
+    {
+        var a = AtlasClient.SearchArgs("consume an item", "event", 10);
+        Assert.Equal(new[] { "--public", "--json", "resolve", "search", "consume an item", "--limit", "10", "--kind", "event" }, a);
+        Assert.Equal("--public", AtlasClient.ContractArgs("atlas:1")[0]);
+        var i = AtlasClient.IntentArgs("Fishing", "catch fish", new[] { "consume bait", "reward xp" });
+        Assert.Equal(2, i.Count(x => x == "--capability"));
+        Assert.Contains("--public", i);
+    }
+
+    [Fact]
+    public async Task A_tool_that_does_not_answer_in_time_is_killed_and_said_to_have_timed_out()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var run = await AtlasClient.RunAsync("ping", new[] { "-n", "30", "127.0.0.1" }, TimeSpan.FromMilliseconds(500));
+        Assert.True(run.TimedOut);
+        Assert.Contains("no answer within", run.Error);
+    }
+
+    [Fact]
+    public async Task The_real_atlas_when_one_is_built_answers_a_search_the_parser_reads()
+    {
+        // Runs only beside a VeinAtlas build (or with VEIN_ATLAS set); the parse tests above cover the rest.
+        if (AtlasClient.Find() is not { } atlas) return;
+        var run = await AtlasClient.RunAsync(atlas, AtlasClient.SearchArgs("Owner", "shape", 5), TimeSpan.FromSeconds(60));
+        Assert.False(run.TimedOut, run.Error);
+        Assert.Equal(0, run.Exit);
+        var s = AtlasClient.ParseSearch(run.Output);
+        Assert.NotEmpty(s.Hits);
+        Assert.All(s.Hits, h => Assert.Equal("public", h.Visibility));
+        Assert.All(s.Hits, h => Assert.NotEmpty(h.Why));
+    }
+}

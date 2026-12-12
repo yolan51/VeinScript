@@ -309,6 +309,9 @@
         <TabItem Header="Words">
           <local:WordsPanel Name="Words" />
         </TabItem>
+        <TabItem Header="Resolver">
+          <local:ResolverPanel Name="Resolver" />
+        </TabItem>
       </TabControl>
     </Grid>
   </DockPanel>
