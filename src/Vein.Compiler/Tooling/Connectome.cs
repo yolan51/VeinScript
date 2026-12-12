@@ -39,7 +39,15 @@ public static class Connectome
         IReadOnlyList<string> Reads,     // $Health.hp
         IReadOnlyList<string> Writes,    // $Position.x (folds sum)
         IReadOnlyList<string> Gives,     // #Dead, $Struck
-        IReadOnlyList<string> Takes);    // #Moving (unmarked), $Struck (detached)
+        IReadOnlyList<string> Takes)     // #Moving (unmarked), $Struck (detached)
+    {
+        /// Each trigger block on its own (VeinContract facts, `FacultyFacts`): not in `--json`, which stays per template.
+        public IReadOnlyList<Trigger> Triggers { get; init; } = Array.Empty<Trigger>();
+    }
+
+    /// One `hear` or schedule of a template. `Group` is the hear's D33 group as written in the source (the hear's, else
+    /// its shard's, else 5); null for a schedule. `vein.order` files and `order @E { … }` chains are not applied here.
+    public sealed record Trigger(string Runs, string? Hears, int? Group, bool Settled, IReadOnlyList<string> Emits, bool ChangesIdentity);
 
     public sealed record Relation(string Kind, string From, string? To, string Via)
     {
@@ -49,11 +57,18 @@ public static class Connectome
     public sealed record Result(string Seed, IReadOnlyList<Entry> Templates, IReadOnlyList<Relation> Relations);
 
     /// The templates visible from `path` (a file, or a folder), and their relations.
-    public static Result For(string path)
+    public static Result For(string path) => For(path, includeSeed: false);
+
+    /// `includeSeed`: also the templates written in `path`'s own folder, as a last root (additive: it shadows nothing),
+    /// so a faculty's facts can be read from a lone file outside any project (`FacultyFacts`).
+    public static Result For(string path, bool includeSeed)
     {
         string full = System.IO.Path.GetFullPath(path);
         string dir = Directory.Exists(full) ? full : System.IO.Path.GetDirectoryName(full) ?? ".";
-        var index = BundleIndex.For(dir);
+        var roots = BundleIndex.SearchRoots(dir).ToList();
+        if (includeSeed && !roots.Any(r => string.Equals(System.IO.Path.GetFullPath(r).TrimEnd('\\', '/'), dir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)))
+            roots.Add(dir);
+        var index = BundleIndex.For(roots);
 
         // The shapes a template may read by bare name: its own bundle's win (ExecutionModel), then the first root's.
         var outside = new Dictionary<string, List<FieldDecl>>(StringComparer.Ordinal);
@@ -123,7 +138,22 @@ public static class Connectome
             Writes: Set(writes.Where(r => r.Kind is StateKind.Field).Select(r => Item(r) + (r.Fold is null ? "" : $" (folds {r.Fold})"))),
             Gives: Set(writes.Where(r => r.Kind is StateKind.Mark or StateKind.Shape && !r.Remove).Select(Item)),
             Takes: Set(writes.Where(r => r.Kind is StateKind.Mark or StateKind.Shape && r.Remove).Select(Item)
-                .Concat(writes.Any(r => r.Kind is StateKind.Lifetime) ? new[] { "<entity> (destroys)" } : Array.Empty<string>())));
+                .Concat(writes.Any(r => r.Kind is StateKind.Lifetime) ? new[] { "<entity> (destroys)" } : Array.Empty<string>())))
+        {
+            Triggers = units.Select(u =>
+            {
+                var hear = u.HearEvent is { } ev
+                    ? shard?.Members.OfType<HearBlock>().FirstOrDefault(h => Bare(h.Event) == Bare(ev))
+                    : null;
+                return new Trigger(
+                    u.HearEvent is { } e ? "hear @" + Bare(e) : u.Trigger,
+                    u.HearEvent is { } h ? "@" + Bare(h) : null,
+                    u.HearEvent is null ? null : hear?.Group ?? shard?.Group ?? 5,
+                    hear?.Settled ?? false,
+                    Set(u.Emits.Select(x => "@" + Bare(x))),
+                    u.Writes.Any(r => r.IsIdentity));
+            }).ToList(),
+        };
     }
 
     /// `Vein.Files.Io.FileLoaded` → `FileLoaded`: relations match by bare name, as a `hear` after `need` does.

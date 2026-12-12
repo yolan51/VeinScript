@@ -129,7 +129,7 @@ colour in all three (Workbench: a named colour in the `.xshd`, matched by role n
 | how a stranger's site is held in (`veinc serve --guest`) | `Interp.Guest` / `Interp.Guesting` (env, peers, kits, folder cap), `NetHttp.Guarded` + `IsPublic` (public addresses only, checked where it connects), `ServeCommand.GuestLimits` (steps, seconds, answer size) and `ServeCommand.Fresh` (reload on change); `Vein.Tests/GuestServeTests.cs` |
 | which bundles a program links | `Project/AppResolver.cs`, `Project/BundleIndex.cs` (`bundles/` beside the program) |
 | what a `.vss` becomes, which template a `!Name` is | `Project/VssFile.cs` (`TryParse`, `Templates`); D39 in `docs/SYNTAX-DECISIONS.md`, `docs/VSS.md` |
-| what templates exist and how they relate | `Tooling/Connectome.cs` (`veinc connectome`), on `ExecutionModel.Analyze(bundle, outside)` |
+| what templates exist and how they relate | `Tooling/Connectome.cs` (`veinc connectome`), on `ExecutionModel.Analyze(bundle, outside)`; a faculty's facts (VeinContract) from a set of them: `Tooling/FacultyFacts.cs` (`--faculty`) |
 | what a frame costs | `VEIN_PROFILE=1` on a compiled run (`VeinWorld.ProfileReport`); `docs/PERF.md` |
 
 ---

@@ -798,7 +798,7 @@ principal.
 | `exec <file>` | the static execution model (waves, ordering, conflicts) |
 | `graph`, `ir`, `ast`, `tokens` | internals |
 | `settings <file> [set K=V | reset K]` | the program's `tune` settings (its libraries' too) and their `vein.settings` values |
-| `connectome <file> [--json]` | every shard template the file can see: settings, what it needs/refuses/writes/gives/emits, and relations (feeds, stops, may clash, alternative, unproduced), all discovered, none tested (§17.18) |
+| `connectome <file> [--json]` | every shard template the file can see: settings, what it needs/refuses/writes/gives/emits, and relations (feeds, stops, may clash, alternative, unproduced), all discovered, none tested (§17.18); `--faculty [templates]`: a faculty's facts, commits per trigger included |
 | `lock <app>` | accept changed signatures in `vein.lock` (records members used from `bundles/`; a moved parameter is VS0344) |
 
 The **Workbench** (`dotnet run --project src/Vein.Workbench`) is the IDE: live red underlines, sigil
@@ -1268,3 +1268,14 @@ hear @Request as r { if r.path == "/signed" { if verify(unsignable(r.text), r.si
   is what shows templates work together.
 - Example: `vss/compositions/pit_walkers_vss` (the `.vein` form is `vss/compositions/pit_walkers`). Tests:
   `src/Vein.Tests/VssTests.cs`, `ConnectomeTests.cs`.
+- **`veinc connectome <file> --faculty [!A !B …] [--json]`** (VeinContract facts, 2026-12-12): the facts of a
+  faculty made of those templates (none named: the ones written in that file or folder, project or not). It shows:
+  - what it consumes (events from outside), emits, and says to itself;
+  - what it modifies (per shape) and writes, with the fields it writes with no fold (where another writer clashes);
+  - what it gives, takes, needs and refuses;
+  - each outside trigger with its `group` and **how many commits its answer spans**. One commit means its
+    structural changes land together. More than one means it emits an event it hears itself and changes state
+    again there, so other faculties can see the state in between.
+
+  These are computed and never typed: a person writes a faculty's guarantees, never these. Not yet included: `spawn`,
+  `vein.order` files and `order @E` chains. `Tooling/FacultyFacts.cs`, `FacultyFactsTests.cs`.
