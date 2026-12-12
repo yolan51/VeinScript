@@ -111,9 +111,9 @@ public static class EditorService
         if (start == 0) return Functions(s, start, offset);
         return text[start - 1] switch
         {
-            '$' => Scope(s, start, SymbolKind.Shape, "shape"),
-            '#' => Scope(s, start, SymbolKind.Mark, "mark"),
-            '@' => Scope(s, start, SymbolKind.Event, "event"),
+            '$' => Scope(s, start, SymbolKind.Shape, "shape", text[start..offset]),
+            '#' => Scope(s, start, SymbolKind.Mark, "mark", text[start..offset]),
+            '@' => Scope(s, start, SymbolKind.Event, "event", text[start..offset]),
             '&' => Builders(s, start),
             '*' => Star(s, start),
             '.' => Members(s, start),
@@ -139,17 +139,28 @@ public static class EditorService
     /// bundle it came from. A shape or mark at a use site (`target`, `mark`, `attach`, a `when` arm) MUST be
     /// bare (RULES 17b), so there the bare name is typed and picking one from an un-needed bundle also writes
     /// the `need`; everywhere else the qualified `*path` is typed, which says which of ten bundles it is.
-    private static EditorCompletionList? Scope(EditorSnapshot s, int from, SymbolKind kind, string label)
+    ///
+    /// Asked for over a half-typed name (Ctrl+Space, `prefix` at least 2 letters), it ends with up to 5 names the
+    /// VeinResolver cache holds that this project does not reach (`AtlasNames`): they exist elsewhere, so look before
+    /// declaring one. They type the `*path`, which does not resolve until the bundle's package is added; the row says so.
+    private static EditorCompletionList? Scope(EditorSnapshot s, int from, SymbolKind kind, string label, string prefix = "")
     {
         if (s.Ast is null) return null;
         var entries = ScopeIndex.For(s.Ast, kind, s.ProjectDir);
-        if (entries.Count == 0) return null;
         bool bareOnly = SourceContext.At(s.Text, from) == SourceContext.SigilSite.UseSite && kind is SymbolKind.Shape or SymbolKind.Mark;
         var items = entries.Select(e => new EditorCompletion(e.Label, bareOnly || e.Local ? e.Name : e.Qualified, e.Describe(label), e.Doc)
         {
             AddNeed = bareOnly && !e.Needed && !e.Local ? NeedKey(e.Origin) : null,
         }).ToList();
-        return new EditorCompletionList(items, label, from);
+        if (prefix.Length >= 2 && Safe(() => AtlasNames.Load()) is { Count: > 0 } atlas)
+        {
+            string? dir = s.Path is not null ? System.IO.Path.GetDirectoryName(s.Path) : s.ProjectDir ?? s.RootFolder;
+            var known = entries.Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var n in AtlasNames.Match(atlas, label, prefix, known, DiscoveryPolicy.Load(dir)))
+                items.Add(new EditorCompletion($"{n.Bare}   atlas · {n.Bundle}", n.QualifiedName,
+                    $"{label} in {n.Bundle}, which this project does not reach: add its package (veinc add …) to use it", n.Purpose));
+        }
+        return items.Count == 0 ? null : new EditorCompletionList(items, label, from);
     }
 
     /// `Author.Bundle[.Publicator]` → the `Author.Bundle` a `need` names.
