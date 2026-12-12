@@ -1083,7 +1083,10 @@ veinc vocab gate kits/      before publishing: every shared word is the registry
 - Two bundles that each SHARE `@Healed` with fields that fit (same type and default where both have a field, a default
   on a field only one has) are one event: each hears the other's. Fields that do not fit stay apart (note VS0426).
 - Publishing a library: `veinc vocab gate <dir>` blocks a shared word neither in the registry nor asked for
-  (`--propose` asks for each); other fields than the registry's word are a warning only.
+  (`--propose` asks for each); other fields than the registry's word are a warning only. `--resolver`, or a
+  `resolver.json` in `<dir>` (`{"reusable": "warn|block|off", "partial": …, "atlas": "optional|required", "ignore": […]}`),
+  also compares each word with what public checkouts hold (VeinAtlas `resolve duplicates`), as warnings by default.
+  Gate the project folder (with its `.veinproj` or `bundles/`): a bare folder checks nothing, and says so.
 - A shape grows by fields at the END, each with a default; then a bundle built against the old one still links.
 
 ### 17.11 Keyed marks: a mark only its secret gives (D37, 2026-11-11; samples/key_marks, samples/three_keys)

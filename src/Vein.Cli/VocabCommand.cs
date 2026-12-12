@@ -9,7 +9,8 @@ using Vein.Compiler.Tooling;
 ///   veinc vocab health --json            the same, as JSON (a catalogue page is built from it)
 ///   veinc vocab --registry --json        the registry's words alone: the words.json the registry service publishes
 ///   veinc vocab gate <dir> [--propose] [--resolver[-strict]]   before publishing: every word the bundles in <dir> share is the
-///                                        registry's or asked for, or it blocks (exit 1)
+///                                        registry's or asked for, or it blocks (exit 1); --resolver (or a resolver.json
+///                                        in <dir>: PublishPolicy) also compares them with what public checkouts hold
 ///   veinc vocab propose '$Shield' "Damage soaked before health." "hp: float = 0.0" [--why "…"]
 ///                                        asks for a word nobody has: to the Registry service when VEIN_REGISTRY
 ///                                        names one (its key in VEIN_REGISTRY_KEY), else a proposal file in the
@@ -150,24 +151,41 @@ static class VocabCommand
                 blocked++;
             }
         }
-        if (resolver)
+        PublishPolicy policy;
+        try { policy = PublishPolicy.Load(folder); }
+        catch (InvalidDataException e) { Console.Error.WriteLine("veinc vocab gate: " + e.Message); return 2; }
+        if (strict) policy = policy with { Reusable = "block" };
+        if (resolver || policy.From is not null)
         {
-            var (w, b) = ResolverGate(all.Where(e => owners.Contains(e.Owner) && e.Owner != registry && !e.Standard).ToList(), strict);
+            var (w, b) = ResolverGate(all.Where(e => owners.Contains(e.Owner) && e.Owner != registry && !e.Standard).ToList(), policy);
             warned += w; blocked += b;
         }
-        Console.WriteLine(blocked > 0 ? $"{blocked} word(s) block publishing{(RegistryClient.Service() is null ? " (set VEIN_REGISTRY to see what is asked for)" : "")}"
+        bool none = !all.Any(e => owners.Contains(e.Owner) && e.Owner != registry && !e.Standard);
+        if (none)
+            // Nothing judged is not "fine": a bare folder of .vein files is not searched (only a project's bundle
+            // folders, a `bundles/` folder, the stdlib and libraries are).
+            Console.WriteLine($"  (no shared word of {(owners.Count == 0 ? "any bundle" : string.Join(", ", owners))} was found from {folder}: " +
+                "gate a project folder, one with a .veinproj or a bundles/ folder)");
+        Console.WriteLine(none && blocked == 0 ? "nothing checked" : blocked > 0 ? $"{blocked} word(s) block publishing{(RegistryClient.Service() is null ? " (set VEIN_REGISTRY to see what is asked for)" : "")}"
                                       : $"publishable{(warned > 0 ? $", {warned} warning(s)" : "")}");
         return blocked > 0 ? 1 : 0;
     }
 
     /// `--resolver`: discover before declare, at the gate. Each shape, event or mark about to be published is compared with
     /// what the atlas already holds in PUBLIC checkouts (`veinatlas resolve duplicates`), its own bundle's copies aside. A
-    /// reusable or partly compatible one is a warning (the owner's rule: notes, never errors; `--resolver-strict` makes
-    /// "reusable" block). No atlas installed: said once, and the gate goes on without it.
-    private static (int Warned, int Blocked) ResolverGate(IReadOnlyList<VocabCatalog.Entry> words, bool strict)
+    /// reusable or partly compatible one is judged by the folder's `resolver.json` (`PublishPolicy`): by default a warning
+    /// (the owner's rule: notes, never errors); `--resolver-strict` makes "reusable" block. No atlas installed: said once,
+    /// and the gate goes on without it, unless the policy says `"atlas": "required"`.
+    private static (int Warned, int Blocked) ResolverGate(IReadOnlyList<VocabCatalog.Entry> words, PublishPolicy policy)
     {
+        if (policy.From is { } from) Console.WriteLine($"  (publication policy: {from})");
         if (ResolveCommand.Tool() is not { } atlas)
         {
+            if (policy.Atlas == "required")
+            {
+                Console.WriteLine("  BLOCK  the publication policy requires VeinAtlas and none was found (set VEIN_ATLAS or build Desktop/VeinAtlas)");
+                return (0, 1);
+            }
             Console.WriteLine("  (no VeinAtlas: --resolver compared nothing; set VEIN_ATLAS or build Desktop/VeinAtlas)");
             return (0, 0);
         }
@@ -182,31 +200,12 @@ static class VocabCommand
             var errTask = p.StandardError.ReadToEndAsync();
             string output = p.StandardOutput.ReadToEnd();
             p.WaitForExit();
-            JsonElement root;
-            try { root = JsonDocument.Parse(output).RootElement; }
+            PublishPolicy.Verdict? verdict;
+            try { verdict = policy.Judge(word.Kind, word.Name, word.Sigiled, word.Owner, output); }
             catch (JsonException) { Console.WriteLine($"  (atlas could not compare {word.Sigiled}: {errTask.Result.Trim()})"); continue; }
-            string outcome = root.GetProperty("outcome").GetString() ?? "";
-            var others = root.GetProperty("candidates").EnumerateArray()
-                .Where(c => c.GetProperty("hit").GetProperty("decl").GetProperty("bundle").GetString() != word.Owner)
-                .Select(c => (Name: c.GetProperty("hit").GetProperty("decl").GetProperty("qualifiedName").GetString(),
-                              Verdict: c.TryGetProperty("compat", out var cp) && cp.ValueKind == JsonValueKind.Object ? cp.GetProperty("verdict").GetString()
-                                     // A mark has no fields to compare: the same name in another bundle is the one thing to see.
-                                     : word.Kind == "mark" && c.GetProperty("hit").GetProperty("decl").GetProperty("name").GetString() == word.Name ? "compatible" : null))
-                .Where(c => c.Verdict is "compatible" or "superset" or "subset" or "partial")
-                .ToList();
-            if (others.Count == 0) continue;
-            bool reusable = others.Any(o => o.Verdict is "compatible" or "superset");
-            string list = string.Join(", ", others.Take(3).Select(o => $"{o.Name} ({o.Verdict})"));
-            if (reusable && strict)
-            {
-                Console.WriteLine($"  BLOCK  {word.Sigiled} ({word.Owner}) exists already: {list} — reuse it (veinatlas resolve contract …)");
-                blocked++;
-            }
-            else
-            {
-                Console.WriteLine($"  atlas  {word.Sigiled} ({word.Owner}) {(reusable ? "may be" : "is partly")} {list}");
-                warned++;
-            }
+            if (verdict is null) continue;
+            Console.WriteLine(verdict.Line);
+            if (verdict.Action == "block") blocked++; else warned++;
         }
         return (warned, blocked);
     }
