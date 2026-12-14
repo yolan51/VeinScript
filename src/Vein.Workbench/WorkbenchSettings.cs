@@ -61,6 +61,10 @@ internal sealed class WorkbenchSettings
     /// working on the language itself — View ▸ Allow Editing the Standard Library.
     public bool AllowStdlibEdit { get; set; }
 
+    /// The Resolver tab also searches the private projects indexed on this machine ("My private projects"). Off until
+    /// the owner ticks it: what a private project shows is not to be pasted elsewhere.
+    public bool ResolverPrivate { get; set; }
+
     public const int MaxRecent = 8;
 
     private static string Path0 => Path.Combine(

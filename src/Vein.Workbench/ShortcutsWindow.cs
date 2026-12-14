@@ -46,6 +46,7 @@ internal sealed class ShortcutsWindow : Window
 
         ("View",       "Ctrl+`",         "Focus the terminal prompt — and again to come back to the editor"),
         ("View",       "Ctrl+J",         "Show or hide the bottom panel"),
+        ("View",       "F11",            "The bottom panel full screen, or back to the editor (Inspect / Live / Vocabulary menus open a panel this way)"),
         ("View",       "Ctrl+= / Ctrl+- / Ctrl+0", "Zoom in / out / reset"),
 
         ("Terminal",   "Enter",          "Run the command — or send the line to a running program"),

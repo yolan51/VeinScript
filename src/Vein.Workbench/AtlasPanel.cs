@@ -74,7 +74,7 @@ internal sealed class AtlasPanel : UserControl
         DockPanel.SetDock(bar, Avalonia.Controls.Dock.Top);
         root.Children.Add(bar);
         root.Children.Add(columns);
-        Content = root;
+        Content = PanelGuide.Under(PanelGuide.Atlas, root);
         _status.Text = "Describe what you want to build, or check the open file.";
     }
 

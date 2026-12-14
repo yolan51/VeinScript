@@ -76,6 +76,7 @@ public partial class MainWindow : Window
     private Grid _topCols = null!;
     private Grid _mainRows = null!;
     private Button? _bottomToggle;
+    private Button? _panelFullToggle;
     private TabControl _bottomPanel = null!;
     private TextBlock _statusBar = null!;
     private Border _bundleInspector = null!;
@@ -198,11 +199,28 @@ public partial class MainWindow : Window
         _resolverPanel = this.FindControl<ResolverPanel>("Resolver")!;
         _resolverPanel.Insert = InsertWord;
         _resolverPanel.OpenFile = file => { if (!GoTo(file, 1, 1)) SetStatus($"Cannot open {file}"); };
+        _resolverPanel.IncludePrivate = _settings.ResolverPrivate;
+        _resolverPanel.IncludePrivateChanged = on => { _settings.ResolverPrivate = on; _settings.Save(); };
+        // The Vocabulary panels, named once in PanelGuide: the menu entries and the tabs' icons come from it.
+        var vocabulary = this.FindControl<MenuItem>("VocabularyMenu")!;
+        for (int i = 0; i < PanelGuide.Vocabulary.Length; i++)
+        {
+            var info = PanelGuide.Vocabulary[i];
+            var item = PanelGuide.MenuItem(info);
+            item.Click += OnOpenPanelFull;
+            vocabulary.Items.Insert(i, item);
+            if (this.FindControl<TabControl>("BottomPanel")!.Items[info.Tab] is TabItem tab)
+            {
+                tab.Header = PanelGuide.TabHeader(info);
+                ToolTip.SetTip(tab, info.Tagline);
+            }
+        }
         _chainPanel.Session = _session;
         _execPanel = this.FindControl<ScrollViewer>("ExecPanel")!;
         _topCols = this.FindControl<Grid>("TopCols")!;
         _mainRows = this.FindControl<Grid>("MainRows")!;
         _bottomToggle = this.FindControl<Button>("BottomToggle");
+        _panelFullToggle = this.FindControl<Button>("PanelFullToggle");
         _bottomPanel = this.FindControl<TabControl>("BottomPanel")!;
         // Symbols is built on demand: it parses every bundle the app links, which is too much to do on
         // a build you cannot see the result of. Selecting the tab is the request for it.
@@ -363,6 +381,8 @@ public partial class MainWindow : Window
                 case "dna": ShowBottomTab(TabDna); break;
                 case "atlas": ShowBottomTab(TabAtlas); break;
                 case "chain": ShowBottomTab(TabChain); break;
+                case "words": ShowBottomTab(TabWords); break;
+                case "resolver": ShowBottomTab(TabResolver); break;
             }
         }
         catch (Exception ex) { SetStatus($"Cannot open {path} — {ex.Message}"); }
@@ -374,6 +394,7 @@ public partial class MainWindow : Window
     /// land at the end, not be ignored.
     private void GoToLine(int line)
     {
+        SetPanelFull(false);
         int n = Math.Clamp(line, 1, Math.Max(1, _editor.Document.LineCount));
         var l = _editor.Document.GetLineByNumber(n);
 
@@ -655,6 +676,15 @@ public partial class MainWindow : Window
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key is Key.OemTilde or Key.Oem3)
         {
             if (inTextBox) _editor.TextArea.Focus(); else OnFocusTerminal(sender, e);
+            e.Handled = true;
+            return;
+        }
+
+        // F11 types nothing, so it works from a panel's search box too: that is where you are when a
+        // full-screen panel is on screen.
+        if (e.Key == Key.F11)
+        {
+            OnTogglePanelFull(sender, e);
             e.Handled = true;
             return;
         }
@@ -1736,6 +1766,8 @@ public partial class MainWindow : Window
     private void SetBottomVisible(bool visible)
     {
         if (visible == _bottomVisible) return;
+        // Hiding the panel that fills the window would leave nothing on screen: give the editor back first.
+        if (!visible) SetPanelFull(false);
 
         var rows = _mainRows.RowDefinitions;
         if (!visible) _bottomHeight = Math.Max(rows[2].ActualHeight, 120);
@@ -1757,6 +1789,51 @@ public partial class MainWindow : Window
     {
         SetBottomVisible(true);
         _bottomPanel.SelectedIndex = index;
+    }
+
+    /// A bottom panel FULL SCREEN: the editor row (explorer, editor, inspector) collapses and the panel
+    /// takes the whole window. The Inspect / Live / Vocabulary menus open a panel this way, because a
+    /// panel such as Resolver or Flow is unreadable in a 240-pixel strip. F11 toggles; leaving gives
+    /// back the editor and the panel's earlier height.
+    private bool _panelFull;
+
+    private void SetPanelFull(bool full)
+    {
+        if (full == _panelFull) return;
+        var rows = _mainRows.RowDefinitions;
+        if (full)
+        {
+            SetBottomVisible(true);
+            _bottomHeight = Math.Max(rows[2].ActualHeight, 120);
+            rows[0].Height = new GridLength(0);
+            rows[1].Height = new GridLength(0);
+            rows[2].Height = new GridLength(1, GridUnitType.Star);
+        }
+        else
+        {
+            rows[0].Height = new GridLength(1, GridUnitType.Star);
+            rows[1].Height = new GridLength(4);
+            rows[2].Height = new GridLength(_bottomHeight);
+        }
+        _panelFull = full;
+        if (_panelFullToggle is not null) _panelFullToggle.Content = full ? "✕" : "⛶";
+    }
+
+    private void OnTogglePanelFull(object? sender, RoutedEventArgs e) => SetPanelFull(!_panelFull);
+
+    private void OnBackToEditor(object? sender, RoutedEventArgs e)
+    {
+        SetPanelFull(false);
+        _editor.TextArea.Focus();
+    }
+
+    /// A menu item whose Tag is a BottomPanel index: that panel, full screen.
+    private void OnOpenPanelFull(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string t } || !int.TryParse(t, out int index)) return;
+        if (index < 0 || index >= _bottomPanel.ItemCount) return;
+        ShowBottomTab(index);
+        SetPanelFull(true);
     }
 
     private bool _explorerVisible = true;
@@ -1891,6 +1968,8 @@ public partial class MainWindow : Window
 
     private async Task OpenPathAsync(string path)
     {
+        // A file opened from a full-screen panel (a Resolver result, a Flow node) has to be seen.
+        SetPanelFull(false);
         // Open reuses a tab that already holds this file, so double-clicking the explorer twice cannot
         // produce two views of one file that then disagree about its contents.
         _tabs.Open(path, await File.ReadAllTextAsync(path));
@@ -3372,6 +3451,7 @@ public partial class MainWindow : Window
     /// Move the caret to a source position in THIS file and show it.
     private void GoTo(int line, int col)
     {
+        SetPanelFull(false);
         RecordPosition();
         Place(line, col);
     }

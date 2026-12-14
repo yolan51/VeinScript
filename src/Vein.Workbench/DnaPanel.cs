@@ -60,7 +60,7 @@ internal sealed class DnaPanel : UserControl
         DockPanel.SetDock(bar, Avalonia.Controls.Dock.Top);
         root.Children.Add(bar);
         root.Children.Add(columns);
-        Content = root;
+        Content = PanelGuide.Under(PanelGuide.Dna, root);
         _title.Text = "DNA";
         _status.Text = "Open a .vein file, then select this tab.";
     }

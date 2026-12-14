@@ -1,6 +1,6 @@
 namespace Vein.Compiler.Tooling;
 
-/// What a Workbench command line asked to open: `VeinScript-Workbench <path> [--line N] [--tab flow]`.
+/// What a Workbench command line asked to open: `VeinScript-Workbench <path> [--line N] [--tab flow|formats|runtime|dna|atlas|chain|words|resolver]`.
 public sealed record WorkbenchArgs(string? Path, int? Line)
 {
     public static WorkbenchArgs None { get; } = new(null, null);

@@ -88,6 +88,7 @@
       <MenuItem Header="_View">
         <MenuItem Header="Toggle _Project Explorer" Click="OnToggleExplorer" />
         <MenuItem Header="Toggle _Bottom Panel" Click="OnToggleBottom" />
+        <MenuItem Header="Bottom Panel _Full Screen" Click="OnTogglePanelFull" InputGesture="F11" />
         <MenuItem Header="Focus _Terminal" Click="OnFocusTerminal" InputGesture="Ctrl+OemTilde" />
         <MenuItem Header="Open Vein_Atlas" Click="OnOpenAtlasApp" InputGesture="Ctrl+Shift+A"
                   ToolTip.Tip="The VeinAtlas app — Discover, Explore, DNA, Graph, History over every Vein project and ShardStore" />
@@ -98,6 +99,39 @@
         <MenuItem Header="Zoom _In" Click="OnFontBigger" InputGesture="Ctrl+OemPlus" />
         <MenuItem Header="Zoom _Out" Click="OnFontSmaller" InputGesture="Ctrl+OemMinus" />
         <MenuItem Header="Reset _Zoom" Click="OnFontReset" InputGesture="Ctrl+D0" />
+      </MenuItem>
+      <!-- Every bottom panel, by what it is for. Picking one opens it FULL SCREEN: the editor, the explorer
+           and the inspector step aside so a panel like Resolver or Flow gets the whole window, not a
+           240-pixel strip. F11 (or "Back to Editor") gives the editor back. The Tag is the panel's index
+           in BottomPanel. -->
+      <MenuItem Header="_Inspect">
+        <MenuItem Header="_Diagnostics" Tag="1" Click="OnOpenPanelFull" />
+        <MenuItem Header="Raw _IR" Tag="2" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Output" Tag="3" Click="OnOpenPanelFull" />
+        <MenuItem Header="De_pendencies" Tag="4" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Symbols" Tag="5" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Execution" Tag="6" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Flow" Tag="13" Click="OnOpenPanelFull" />
+        <MenuItem Header="Fo_rmats" Tag="14" Click="OnOpenPanelFull" />
+        <Separator />
+        <MenuItem Header="_Back to Editor" Click="OnBackToEditor" InputGesture="F11" />
+      </MenuItem>
+      <MenuItem Header="_Live">
+        <MenuItem Header="_Terminal" Tag="0" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Consoles" Tag="7" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Runtime" Tag="8" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Live" Tag="9" Click="OnOpenPanelFull" />
+        <MenuItem Header="Tr_anscript" Tag="10" Click="OnOpenPanelFull" />
+        <MenuItem Header="_Preview" Tag="11" Click="OnOpenPanelFull" />
+        <MenuItem Header="T_une" Tag="12" Click="OnOpenPanelFull" />
+        <Separator />
+        <MenuItem Header="_Back to Editor" Click="OnBackToEditor" InputGesture="F11" />
+      </MenuItem>
+      <!-- Its panels are added in code from PanelGuide (icon, name, how far it looks, one line), in the order of
+           use, so the menu, the tabs and the panels' own headers say the same thing. -->
+      <MenuItem Header="V_ocabulary" Name="VocabularyMenu">
+        <Separator />
+        <MenuItem Header="_Back to Editor" Click="OnBackToEditor" InputGesture="F11" />
       </MenuItem>
       <MenuItem Header="_Cloud" Name="CloudMenu" SubmenuOpened="OnCloudOpening">
         <MenuItem Header="_Sign In…" Name="SignInItem" Click="OnSignIn" />
@@ -152,6 +186,8 @@
              click, not a trip through a menu. -->
         <Button Name="BottomToggle" Click="OnToggleBottom" Padding="10,2"
                 ToolTip.Tip="Hide or show the bottom panel (Ctrl+J)">▾</Button>
+        <Button Name="PanelFullToggle" Click="OnTogglePanelFull" Padding="10,2"
+                ToolTip.Tip="The bottom panel full screen, or back to the editor (F11)">⛶</Button>
       </StackPanel>
       </DockPanel>
     </Border>

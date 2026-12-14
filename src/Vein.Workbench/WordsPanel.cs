@@ -59,7 +59,7 @@ internal sealed class WordsPanel : UserControl
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
         root.Children.Add(_list);
-        Content = root;
+        Content = PanelGuide.Under(PanelGuide.Words, root);
     }
 
     /// Load what the project holding `dir` can reach. Off the UI thread: the stdlib and every package are parsed on first use.

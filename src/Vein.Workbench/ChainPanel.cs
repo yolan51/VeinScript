@@ -64,7 +64,7 @@ internal sealed class ChainPanel : UserControl
         DockPanel.SetDock(bar, Avalonia.Controls.Dock.Top);
         root.Children.Add(bar);
         root.Children.Add(columns);
-        Content = root;
+        Content = PanelGuide.Under(PanelGuide.Chain, root);
     }
 
     /// Called when the tab is selected (and after a save): the open file, and the network as found now.

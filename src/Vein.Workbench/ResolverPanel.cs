@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -9,10 +10,12 @@ using Vein.Compiler.Tooling;
 namespace Vein.Workbench;
 
 // The Resolver tab (VeinAtlas docs/RESOLVER.md, M6): what already exists anywhere the atlas has indexed, not only what
-// this project reaches (that is the Words tab). Two ways in:
-//   by meaning   words or clauses ("consume an item", "field:owner:Entity", "emits:@Died") → declarations, each with why
-//   a faculty    a sentence and the capabilities it needs → faculties that already do it, and per capability what
-//                exists or that nothing does
+// this project reaches (that is the Words tab). Three ways in, each a button:
+//   Find a word       words or clauses ("consume an item", "field:owner:Entity", "emits:@Died") → declarations, each with why
+//   Find a faculty    a sentence and the capabilities it needs → faculties that already do it, and per capability what
+//                     exists or that nothing does
+//   Browse faculties  every faculty contract by domain (the domains and their counts on the left), fifty at a time,
+//                     narrowed by a word: a thousand faculties are not read as one list
 // Selecting one shows its contract at level 2: the compiler's facts, people's doc (marked as theirs), who uses it.
 // "Write it here" is offered only when this project already reaches the word (same kind, name and bundle in
 // VocabCatalog): it then goes in like a Words-tab word, `need` line included. Anything else says how it could be
@@ -21,7 +24,8 @@ namespace Vein.Workbench;
 // lines for what is reused, <Name>.vein with a TODO per missing capability, a compile check, then the file opens.
 //
 // It runs `veinatlas --public --json resolve …` as a child process, debounced and cancelled when a newer request comes,
-// so typing never waits on it. Public checkouts only: what is shown here may be pasted anywhere.
+// so typing never waits on it. Public checkouts only, so what is shown may be pasted anywhere, unless the reader ticks
+// "My private projects": then everything indexed on this machine is searched, and the panel says it is private.
 internal sealed class ResolverPanel : UserControl
 {
     private static readonly (string Label, string? Kind)[] Kinds =
@@ -30,7 +34,26 @@ internal sealed class ResolverPanel : UserControl
         ("functions", "fn"), ("SFs", "SF"), ("shards", "shard"),
     };
 
-    private readonly ComboBox _mode = new() { FontSize = 12, MinWidth = 120 };
+    private const int Word = 0, Intent = 1, Browse = 2;
+    private const int Page = 50;
+
+    private readonly ToggleButton[] _modes =
+    {
+        new() { Content = "Find a word", FontSize = 12, Padding = new Thickness(12, 3) },
+        new() { Content = "Find a faculty", FontSize = 12, Padding = new Thickness(12, 3) },
+        new() { Content = "Browse faculties", FontSize = 12, Padding = new Thickness(12, 3) },
+    };
+    private int _mode;
+    private readonly TextBlock _hint = new() { FontSize = 11.5, Foreground = Brushes.Gray, Margin = new Thickness(10, 0, 8, 4), TextWrapping = TextWrapping.Wrap };
+    private readonly CheckBox _private = new() { Content = "My private projects", FontSize = 12 };
+    private readonly ListBox _domains = new() { FontSize = 12, Width = 200, IsVisible = false };
+    private readonly Button _previous = new() { Content = "‹ Previous", FontSize = 11, Padding = new Thickness(10, 2) };
+    private readonly Button _next = new() { Content = "Next ›", FontSize = 11, Padding = new Thickness(10, 2) };
+    private readonly TextBlock _range = new() { FontSize = 11, Foreground = Brushes.Gray, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _pager = new() { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(8, 4), IsVisible = false };
+    private string? _domain;      // Browse: the domain selected, null for all
+    private int _offset;          // Browse: the first row of the page
+    private bool _filling;        // the domain list is being rebuilt: its selection change is not the reader's
     private readonly TextBox _query = new() { Watermark = "consume an item · field:owner:Entity · emits:@Died", MinWidth = 300, FontSize = 12 };
     private readonly TextBox _capabilities = new() { Watermark = "capabilities, separated by ;", MinWidth = 240, FontSize = 12, IsVisible = false };
     private readonly TextBox _name = new() { Watermark = "Name", MinWidth = 110, FontSize = 12, IsVisible = false };
@@ -61,28 +84,50 @@ internal sealed class ResolverPanel : UserControl
     /// Open a file the wizard wrote (the window's GoTo). Wired by the window.
     public Action<string>? OpenFile { get; set; }
 
+    /// Whether private checkouts are searched too. The window keeps it in the settings, so it is asked once.
+    public bool IncludePrivate
+    {
+        get => _private.IsChecked == true;
+        set => _private.IsChecked = value;
+    }
+
+    /// The reader ticked or unticked "My private projects".
+    public Action<bool>? IncludePrivateChanged { get; set; }
+
+    private const string Empty = "Select a row on the left to read it here.";
+
     public ResolverPanel()
     {
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Ask(); });
-        _mode.Items.Add("by meaning");
-        _mode.Items.Add("a faculty");
-        _mode.SelectedIndex = 0;
+        for (int i = 0; i < _modes.Length; i++)
+        {
+            int mode = i;
+            _modes[i].Click += (_, _) => SetMode(mode);
+        }
+        ToolTip.SetTip(_modes[Word], "A shape, mark, event, builder or function that already exists anywhere, by what it means or by a fact about it.");
+        ToolTip.SetTip(_modes[Intent], "Describe a faculty: which existing faculties already do it, and for each capability what exists or is yours to write.");
+        ToolTip.SetTip(_modes[Browse], "Every faculty by domain, a page at a time, each with its card.");
+        ToolTip.SetTip(_private, "Also search the private projects indexed on this machine. What they show is yours: do not paste it elsewhere.");
+        _private.IsCheckedChanged += (_, _) => { IncludePrivateChanged?.Invoke(IncludePrivate); _offset = 0; Later(); };
+        _domains.SelectionChanged += (_, _) =>
+        {
+            if (_filling) return;
+            _domain = (_domains.SelectedItem as Control)?.Tag as string;
+            _offset = 0;
+            Ask();
+        };
+        _previous.Click += (_, _) => { _offset = Math.Max(0, _offset - Page); Ask(); };
+        _next.Click += (_, _) => { _offset += Page; Ask(); };
+        _pager.Children.Add(_previous);
+        _pager.Children.Add(_next);
+        _pager.Children.Add(_range);
+        _contract.Text = Empty;
         foreach (var (label, _) in Kinds) _kind.Items.Add(label);
         _kind.SelectedIndex = 0;
 
-        _query.TextChanged += (_, _) => Later();
+        _query.TextChanged += (_, _) => { _offset = 0; Later(); };
         _capabilities.TextChanged += (_, _) => Later();
         _kind.SelectionChanged += (_, _) => Later();
-        _mode.SelectionChanged += (_, _) =>
-        {
-            bool faculty = _mode.SelectedIndex == 1;
-            _capabilities.IsVisible = faculty;
-            _name.IsVisible = faculty;
-            _start.IsVisible = faculty;
-            _kind.IsVisible = !faculty;
-            _query.Watermark = faculty ? "what the faculty does, in a sentence" : "consume an item · field:owner:Entity · emits:@Died";
-            Later();
-        };
         _list.SelectionChanged += (_, _) => ShowSelected();
         _list.KeyDown += (_, e) => { if (e.Key == Key.Enter && _write.IsEnabled) { WriteSelected(); e.Handled = true; } };
         _write.Click += (_, _) => WriteSelected();
@@ -90,13 +135,18 @@ internal sealed class ResolverPanel : UserControl
         ToolTip.SetTip(_start, "New Faculty: adds to this project what the atlas suggests for each capability (its need lines), writes " +
                                "<Name>.vein with a shard over the reused words and a TODO for each missing one, and checks it compiles. " +
                                "An existing <Name>.vein is kept.");
-        ToolTip.SetTip(_list, "Select one to read its contract. Only public checkouts are searched.");
+        ToolTip.SetTip(_list, "Select one to read it on the right.");
 
-        var bar = new StackPanel
+        var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(8, 6, 8, 2) };
+        foreach (var m in _modes) modes.Children.Add(m);
+        modes.Children.Add(new Border { Width = 16 });
+        modes.Children.Add(_private);
+        var inputs = new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(8, 5),
-            Children = { _mode, _query, _capabilities, _kind, _name, _start, _status },
+            Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(8, 4),
+            Children = { _query, _capabilities, _kind, _name, _start, _status },
         };
+        var bar = new StackPanel { Children = { modes, _hint, inputs } };
         var actions = new DockPanel { Margin = new Thickness(8, 4), LastChildFill = true };
         DockPanel.SetDock(_write, Dock.Left);
         actions.Children.Add(_write);
@@ -109,11 +159,17 @@ internal sealed class ResolverPanel : UserControl
         right.Children.Add(new ScrollViewer { Content = _contract });
 
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,4,3*") };
-        Grid.SetColumn(_list, 0);
+        var left = new DockPanel();
+        DockPanel.SetDock(_domains, Dock.Left);
+        DockPanel.SetDock(_pager, Dock.Bottom);
+        left.Children.Add(_domains);
+        left.Children.Add(_pager);
+        left.Children.Add(_list);
+        Grid.SetColumn(left, 0);
         var splitter = new GridSplitter { ResizeDirection = GridResizeDirection.Columns };
         Grid.SetColumn(splitter, 1);
         Grid.SetColumn(right, 2);
-        body.Children.Add(_list);
+        body.Children.Add(left);
         body.Children.Add(splitter);
         body.Children.Add(right);
 
@@ -121,8 +177,37 @@ internal sealed class ResolverPanel : UserControl
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
         root.Children.Add(body);
-        Content = root;
+        Content = PanelGuide.Under(PanelGuide.Resolver, root);
+        SetMode(Word);
     }
+
+    private void SetMode(int mode)
+    {
+        _mode = mode;
+        for (int i = 0; i < _modes.Length; i++) _modes[i].IsChecked = i == mode;
+        _capabilities.IsVisible = _name.IsVisible = _start.IsVisible = mode == Intent;
+        _kind.IsVisible = mode == Word;
+        _domains.IsVisible = _pager.IsVisible = mode == Browse;
+        _query.Watermark = mode switch
+        {
+            Intent => "what the faculty does, in a sentence",
+            Browse => "narrow by a word in the name or description (optional)",
+            _ => "consume an item · field:owner:Entity · emits:@Died",
+        };
+        _hint.Text = mode switch
+        {
+            Intent => "Say what the faculty does and list its capabilities. You get the faculties that already do it, then each capability with what exists or that it is yours to write. A name and Start it here write a starter file in this project.",
+            Browse => "Every faculty, grouped by domain on the left. Pick a domain, narrow with a word, select a faculty to read its card: what it consumes, emits and modifies, and its guarantees with their tests.",
+            _ => "Describe a word (a shape, mark, event, builder, function) or give a fact about it. Select a result to read its contract; Write it here appears when this project can already use it.",
+        };
+        _offset = 0;
+        _list.ItemsSource = null;
+        _contract.Text = Empty;
+        _status.Text = "";
+        Later();
+    }
+
+    private IReadOnlyList<string> Scoped(IReadOnlyList<string> args) => AtlasClient.Scope(args, IncludePrivate);
 
     /// The project holding `dir`: what it reaches decides whether a found word can be written here.
     public void Update(string? dir)
@@ -152,12 +237,16 @@ internal sealed class ResolverPanel : UserControl
         if (_atlas is null) { Update(_dir); if (_atlas is null) return; }
         string query = (_query.Text ?? "").Trim();
         _running?.Cancel();
-        if (query.Length < 2) { _list.ItemsSource = null; _status.Text = ""; return; }
+        int mode = _mode;
+        if (mode != Browse && query.Length < 2) { _list.ItemsSource = null; _status.Text = ""; return; }
         var running = _running = new CancellationTokenSource();
-        bool faculty = _mode.SelectedIndex == 1;
-        var args = faculty
-            ? AtlasClient.IntentArgs("NewFaculty", query, (_capabilities.Text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            : AtlasClient.SearchArgs(query, Kinds[Math.Max(0, _kind.SelectedIndex)].Kind);
+        bool faculty = mode == Intent;
+        var args = Scoped(mode switch
+        {
+            Intent => AtlasClient.IntentArgs("NewFaculty", query, (_capabilities.Text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
+            Browse => AtlasClient.CatalogArgs(query, _domain, _offset, Page),
+            _ => AtlasClient.SearchArgs(query, Kinds[Math.Max(0, _kind.SelectedIndex)].Kind),
+        });
         _status.Text = "asking the atlas…";
         AtlasClient.Run run;
         try { run = await Task.Run(() => AtlasClient.RunAsync(_atlas, args, Timeout, running.Token)); }
@@ -171,7 +260,8 @@ internal sealed class ResolverPanel : UserControl
         }
         try
         {
-            if (faculty) ShowIntent(AtlasClient.ParseIntent(run.Output));
+            if (mode == Browse) ShowCatalog(AtlasClient.ParseCatalog(run.Output));
+            else if (faculty) ShowIntent(AtlasClient.ParseIntent(run.Output));
             else ShowSearch(AtlasClient.ParseSearch(run.Output));
         }
         catch (System.Text.Json.JsonException)
@@ -184,6 +274,75 @@ internal sealed class ResolverPanel : UserControl
     {
         _list.ItemsSource = s.Hits.Select(h => Row(h, null)).ToList();
         _status.Text = s.Hits.Count == 0 ? "nothing found: it may be yours to write (check again with other words)" : $"{s.Hits.Count} of {s.Total}";
+    }
+
+    private static readonly Color Green = Color.FromRgb(0x82, 0xE0, 0xAA), Gold = Color.FromRgb(0xE8, 0xC4, 0x68), Grey = Color.FromRgb(0x9A, 0xA2, 0xB2);
+
+    // Browse: the domains with their counts on the left, one page of the selected domain's faculties in the list.
+    private void ShowCatalog(AtlasClient.Catalog c)
+    {
+        int all = c.Domains.Sum(d => d.Count);
+        if (_domain is not null && !c.Domains.Any(d => string.Equals(d.Name, _domain, StringComparison.OrdinalIgnoreCase)))
+        {
+            _domain = null;   // the word left nothing in the selected domain: show every domain again
+            _offset = 0;
+            Ask();
+            return;
+        }
+        _filling = true;
+        var domains = new List<Control> { DomainRow("All domains", all, null) };
+        domains.AddRange(c.Domains.Select(d => DomainRow(d.Name, d.Count, d.Name)));
+        _domains.ItemsSource = domains;
+        _domains.SelectedItem = domains.FirstOrDefault(d => string.Equals(d.Tag as string, _domain, StringComparison.OrdinalIgnoreCase)) ?? domains[0];
+        _filling = false;
+
+        _list.ItemsSource = c.Faculties.Select(CatalogRow).ToList();
+        int end = c.Offset + c.Faculties.Count;
+        _previous.IsEnabled = c.Offset > 0;
+        _next.IsEnabled = end < c.Total;
+        _range.Text = c.Total == 0 ? "" : $"{c.Offset + 1}–{end} of {c.Total}";
+        _status.Text = all > 0
+            ? $"{all} faculties in {c.Domains.Count} domains" + (IncludePrivate ? " (private projects included: yours, not to paste elsewhere)" : " (public projects only)")
+            : IncludePrivate
+                ? "no faculty matches"
+                : "No public faculty matches. Tick My private projects to see the ones indexed on this machine.";
+    }
+
+    private static Control DomainRow(string name, int count, string? tag)
+    {
+        var row = new DockPanel { Tag = tag };
+        var n = new TextBlock { Text = count.ToString(), Foreground = Brushes.Gray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(n, Dock.Right);
+        row.Children.Add(n);
+        row.Children.Add(new TextBlock { Text = name, FontWeight = tag is null ? FontWeight.SemiBold : FontWeight.Normal, TextTrimming = TextTrimming.CharacterEllipsis });
+        return row;
+    }
+
+    private static Control CatalogRow(AtlasClient.CatalogRow f)
+    {
+        var head = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = f.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+                PanelGuide.Chip(f.Status, f.Status == "tested" ? Green : f.Status is "composable" or "compiles" ? Gold : Grey),
+                PanelGuide.Chip(f.Domain, Grey),
+            },
+        };
+        if (f.Private) head.Children.Add(PanelGuide.Chip("private", Grey));
+        string proof = (f.Guarantees > 0 ? $"{f.Tested} of {f.Guarantees} guarantees tested" : "no guarantee written") +
+                       (f.Targets.Count > 0 ? " · ran on " + string.Join(", ", f.Targets) : "");
+        return new StackPanel
+        {
+            Spacing = 1, Margin = new Thickness(0, 2), Tag = new AtlasClient.Faculty(f.Name, f.Status, f.About, "", f.Id),
+            Children =
+            {
+                head,
+                new TextBlock { Text = f.About, FontSize = 11, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.85 },
+                new TextBlock { Text = proof, FontSize = 11, Foreground = f.Tested > 0 ? new SolidColorBrush(Green) : Brushes.Gray },
+            },
+        };
     }
 
     private void ShowIntent(AtlasClient.Intent intent)
@@ -241,7 +400,7 @@ internal sealed class ResolverPanel : UserControl
         _reach.Text = "";
         if (f.Id.Length == 0 || _atlas is null) { _contract.Text = $"{f.Name}: a description in a project's faculties.json, with no contract to read."; return; }
         _contract.Text = "reading the card…";
-        var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, AtlasClient.CardArgs(f.Id), Timeout));
+        var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, Scoped(AtlasClient.CardArgs(f.Id)), Timeout));
         if (_list.SelectedItem is not Control { Tag: AtlasClient.Faculty still } || still.Id != f.Id) return;   // moved on
         try
         {
@@ -259,7 +418,9 @@ internal sealed class ResolverPanel : UserControl
         if (_list.SelectedItem is Control { Tag: AtlasClient.Faculty faculty }) { ShowFaculty(faculty); return; }
         if (_list.SelectedItem is not Control { Tag: AtlasClient.Hit hit } || _atlas is null)
         {
-            _write.IsEnabled = false; _reach.Text = ""; return;
+            _write.IsEnabled = false; _reach.Text = "";
+            if (_list.SelectedItem is null) _contract.Text = Empty;
+            return;
         }
         _reachable = AtlasClient.Reachable(hit, _words);
         _write.IsEnabled = _reachable is not null && Insert is not null;
@@ -269,7 +430,7 @@ internal sealed class ResolverPanel : UserControl
                 ? "not shared: its author would have to share it before any other bundle can use it"
                 : $"this project does not reach {hit.Bundle}: add its package (veinc add …) or `veinatlas resolve add <Faculty> {hit.QualifiedName}`";
         _contract.Text = "reading the contract…";
-        var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, AtlasClient.ContractArgs(hit.Id), Timeout));
+        var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, Scoped(AtlasClient.ContractArgs(hit.Id)), Timeout));
         if (_list.SelectedItem is not Control { Tag: AtlasClient.Hit still } || still.Id != hit.Id) return;   // moved on
         try
         {
@@ -306,7 +467,7 @@ internal sealed class ResolverPanel : UserControl
         _status.Text = $"starting {name}…";
         try
         {
-            var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, AtlasClient.NewArgs(name, _dir, about, caps), TimeSpan.FromSeconds(120)));
+            var run = await Task.Run(() => AtlasClient.RunAsync(_atlas, Scoped(AtlasClient.NewArgs(name, _dir, about, caps)), TimeSpan.FromSeconds(120)));
             if (run.TimedOut || run.Output.Length == 0)
             {
                 _status.Text = $"{name} was not started (" + (run.Error.Trim() is { Length: > 0 } err ? err : "exit " + run.Exit) + ").";

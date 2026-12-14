@@ -149,6 +149,26 @@ public class AtlasClientTests
     }
 
     [Fact]
+    public void The_faculty_catalog_reads_domain_counts_and_a_page_of_rows()
+    {
+        // `resolve catalog trad --domain economy` as veinatlas wrote it on 2026-12-12 (the description trimmed).
+        var c = AtlasClient.ParseCatalog("""
+            {"total":1,"offset":0,"domains":[{"name":"crypto","count":1},{"name":"economy","count":1},{"name":"games","count":2}],
+             "faculties":[{"id":"fac:c320d286068d6992","name":"Trading","domain":"economy","status":"tested","about":"A sale.","visibility":"private",
+                           "guarantees":3,"tested":3,"targets":["interpreter","csharp"]}]}
+            """);
+        Assert.Equal(1, c.Total);
+        Assert.Equal(new[] { "crypto 1", "economy 1", "games 2" }, c.Domains.Select(d => d.Name + " " + d.Count));
+        var row = Assert.Single(c.Faculties);
+        Assert.Equal(("Trading", "economy", "tested", true, 3, 3), (row.Name, row.Domain, row.Status, row.Private, row.Guarantees, row.Tested));
+        Assert.Equal(new[] { "interpreter", "csharp" }, row.Targets);
+        Assert.Equal(new[] { "--public", "--json", "resolve", "catalog", "trad", "--domain", "economy", "--offset", "50", "--limit", "50" },
+            AtlasClient.CatalogArgs(" trad ", "economy", 50));
+        Assert.Equal(new[] { "--json", "resolve", "catalog", "--offset", "0", "--limit", "50" }, AtlasClient.Scope(AtlasClient.CatalogArgs(null, null), includePrivate: true));
+        Assert.Equal(AtlasClient.CardArgs("fac:1"), AtlasClient.Scope(AtlasClient.CardArgs("fac:1"), includePrivate: false));
+    }
+
+    [Fact]
     public async Task A_tool_that_does_not_answer_in_time_is_killed_and_said_to_have_timed_out()
     {
         if (!OperatingSystem.IsWindows()) return;

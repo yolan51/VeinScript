@@ -142,6 +142,43 @@ public static class AtlasClient
     public static IReadOnlyList<string> CardArgs(string id) =>
         new[] { "--public", "--json", "resolve", "card", id, "--level", "0" };
 
+    /// The same request over everything indexed, private checkouts included: for a reader who is the owner of this
+    /// machine. Every builder above asks for public checkouts only; what the answer then shows must not be pasted elsewhere.
+    public static IReadOnlyList<string> Scope(IReadOnlyList<string> args, bool includePrivate) =>
+        includePrivate ? args.Where(a => a != "--public").ToList() : args;
+
+    /// `--public --json resolve catalog [words] [--domain d] --offset n --limit n`: every faculty, to browse by domain a
+    /// page at a time (a thousand faculties are not read as one list).
+    public static IReadOnlyList<string> CatalogArgs(string? words, string? domain, int offset = 0, int limit = 50)
+    {
+        var a = new List<string> { "--public", "--json", "resolve", "catalog" };
+        if (!string.IsNullOrWhiteSpace(words)) a.Add(words.Trim());
+        if (!string.IsNullOrEmpty(domain)) { a.Add("--domain"); a.Add(domain); }
+        a.AddRange(new[] { "--offset", offset.ToString(), "--limit", limit.ToString() });
+        return a;
+    }
+
+    /// A faculty in the catalog: enough to choose which card to open.
+    public sealed record CatalogRow(string Id, string Name, string Domain, string Status, string About, bool Private,
+        int Guarantees, int Tested, IReadOnlyList<string> Targets);
+    public sealed record DomainCount(string Name, int Count);
+    /// `Domains` counts what the words keep in every domain; `Total` counts the selected domain's.
+    public sealed record Catalog(int Total, int Offset, IReadOnlyList<DomainCount> Domains, IReadOnlyList<CatalogRow> Faculties);
+
+    public static Catalog ParseCatalog(string json)
+    {
+        var root = JsonDocument.Parse(json).RootElement;
+        var domains = root.TryGetProperty("domains", out var ds)
+            ? ds.EnumerateArray().Select(x => new DomainCount(Str(x, "name"), Int(x, "count") ?? 0)).ToList()
+            : new List<DomainCount>();
+        var rows = root.TryGetProperty("faculties", out var fs)
+            ? fs.EnumerateArray().Select(x => new CatalogRow(Str(x, "id"), Str(x, "name"), Str(x, "domain"), Str(x, "status"), Str(x, "about"),
+                Str(x, "visibility") != "public", Int(x, "guarantees") ?? 0, Int(x, "tested") ?? 0,
+                x.TryGetProperty("targets", out var ts) ? ts.EnumerateArray().Select(t => t.GetString() ?? "").ToList() : new List<string>())).ToList()
+            : new List<CatalogRow>();
+        return new Catalog(Int(root, "total") ?? rows.Count, Int(root, "offset") ?? 0, domains, rows);
+    }
+
     /// A faculty's card as lines: what it consumes, emits and modifies and how it runs (the compiler's), its guarantees
     /// each with its state (from its test), the runtimes it ran on, and any problem the contract has.
     public static IReadOnlyList<string> ParseCard(string json)
