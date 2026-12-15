@@ -1,0 +1,130 @@
+// vss/candidates/console/Commands/Commands.vein — CANDIDATE (VSS shard factory, 2026-12-15T1827Z).
+//
+//   shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "tasks> " }
+//   attach $Verb to add { word: "add", usage: "add <title>     a new task" }   mark add #Usable #Add
+//   hear @Commanded as c { if c.what carries #Add { … c.rest … } }
+//
+// Every console TOOL writes its command line by hand. apps/tasks/tasks.vein cuts each typed line into a verb and the
+// rest (`indexOf(line, " ")`, `substring`), turns `args()` into the same @Command with a oneShot flag, prints the
+// `tasks> ` prompt again after every command, lists its help by hand, answers "unknown command — try `help`" in a
+// match `else`, and quits on `quit`. samples/console_tool.vein does it again (`words(trim(i.text))`, `parts[0] ==
+// "quit"`, `printInline("score> ")` in three places). vss.Menu reads a WHOLE line as one key ("1", "2") and says the
+// registry's @Used, which carries no words: a tool's `add buy milk` has nowhere to go.
+//
+// The ideas: a verb is an IDENTITY wearing $Verb { word, usage }, offered while it is #Usable (registry), so a verb
+// that is switched off is an unmark, never an `if` in the reader, and the program knows WHICH verb by a mark of its
+// own on it (`c.what carries #Add`), never by comparing text. A typed line whose first word is an offered verb is
+// @Commanded { what, verb, rest }; the help and quit words are settings. Words given on the command line
+// (`veinc run tool.vein -- add milk`) are typed as the first line, and that command is ONE-SHOT: when its answers have
+// landed the program quits, with `failCode` when a refusal was said (the program's usage errors are the registry's
+// @Refused { what: the verb, why }), 0 otherwise. Refusals and the unknown answer go to stderr, as tasks does.
+bundle Commands by vss {
+
+    publicator Verbs {
+        shared("A word a person types first on a line to command: `usage` is its help line. Offered while #Usable.")
+        shape $Verb { word: string = "", usage: string = "" }
+
+        shared("A line began with an offered $Verb's word: `what` is the verb, `rest` what follows; `oneShot` from the command line.")
+        event @Commanded { what: Entity, verb: string = "", rest: string = "", oneShot: bool = false }
+
+        // Templates resolve bare names in the bundle that copies them (D27), so every stdlib name is written in full:
+        // a copier needs no `need "Vein.Console"` for the template's own sake.
+        shared("Copy it: a typed line starting with an offered $Verb's word is @Commanded; help, quit, prompt and one-shot runs.")
+        shard Commands {
+            tune("The prompt shown before each line is read (no line ending); empty shows none.")
+            var prompt: string = "> "
+            tune("A line printed once at the start of an interactive run; empty prints none.")
+            var greeting: string = ""
+            tune("What a line whose first word is no offered verb answers (stderr, and @Refused why); empty: say nothing.")
+            var unknown: string = "unknown command — try `help`"
+            tune("The word that lists every offered verb's usage; empty: no help word.")
+            var helpWord: string = "help"
+            tune("The word that ends the program (code 0); empty: no quit word.")
+            var quitWord: string = "quit"
+            tune("Whether words on the command line run as one command, after which the program quits.")
+            var commandLine: bool = true
+            tune("The exit code of a one-shot command that was refused (a usage error, an unknown verb).")
+            var failCode: int = 1
+
+            var started: bool = false
+            var due: bool = false
+            var pending: bool = false
+            var ending: bool = false
+            var failed: bool = false
+
+            each tick as t {
+                if not started {
+                    started = true
+                    var given = []
+                    if commandLine { given = args() }
+                    if len(given) > 0 {
+                        pending = true
+                        emit *Vein.Console.Io.@Input { text: join(given, " ") }
+                    } else {
+                        if not (greeting == "") { emit *Vein.Console.Io.@Print { text: greeting } }
+                        due = true
+                    }
+                }
+            }
+
+            hear *Vein.Console.Io.@Input as i {
+                let shot = pending
+                pending = false
+                let line = trim(i.text)
+                if not (line == "") {
+                    let parts = words(line)
+                    let first = lower(parts[0])
+                    let rest = trim(substring(line, len(parts[0]), len(line)))
+                    var found = false
+                    if not (helpWord == "") and first == lower(helpWord) {
+                        found = true
+                        target $Verb #Usable as v {
+                            if not (v.Verb.usage == "") { emit *Vein.Console.Io.@Print { text: "  " + v.Verb.usage } }
+                        }
+                        if not (quitWord == "") { emit *Vein.Console.Io.@Print { text: "  " + quitWord } }
+                    }
+                    if not found and not (quitWord == "") and first == lower(quitWord) {
+                        found = true
+                        emit *Vein.Console.Io.@Quit { code: 0 }
+                    }
+                    if not found {
+                        target $Verb #Usable as v {
+                            if not found and lower(trim(v.Verb.word)) == first {
+                                found = true
+                                emit @Commanded { what: v, verb: first, rest: rest, oneShot: shot }
+                            }
+                        }
+                    }
+                    if not found and not (unknown == "") {
+                        failed = true
+                        emit *Vein.Console.Io.@PrintError { text: unknown }
+                        emit @Refused { who: 0, why: unknown }
+                    }
+                }
+                if shot { ending = true } else { due = true }
+            }
+
+            // A refusal about a verb (the program's usage error) is read by the person who typed it.
+            hear @Refused settled as r {
+                if r.what carries $Verb {
+                    failed = true
+                    emit *Vein.Console.Io.@PrintError { text: r.why }
+                }
+            }
+
+            // After the line's answers have landed: quit a one-shot run, or ask for the next line.
+            settled {
+                if ending {
+                    ending = false
+                    var code = 0
+                    if failed { code = failCode }
+                    emit *Vein.Console.Io.@Quit { code: code }
+                } else if due {
+                    due = false
+                    failed = false
+                    if not (prompt == "") { emit *Vein.Console.Io.@PrintInline { text: prompt } }
+                }
+            }
+        }
+    }
+}

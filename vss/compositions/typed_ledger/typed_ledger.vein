@@ -1,0 +1,112 @@
+// vss/compositions/typed_ledger — apps/tasks' command line, assembled: a ledger tool whose verbs are identities.
+//   veinc run vss/compositions/typed_ledger/typed_ledger.vein --ticks 200
+//
+// apps/tasks/tasks.vein cuts every line into a verb and the rest by hand, prints its prompt, help and "unknown command"
+// by hand, and picks the verb in a `match c.verb`. Here the NEW candidate Commands (copy Cmds) reads each line and says
+// @Commanded at the verb identity; the program only says what add, done and list DO. The session is played by the
+// earlier candidate Typist (copy Keys) from vein.settings, and its @Typed is when the checks run.
+// States are marks: a task is #Open until `done`, then #Done (RULES-OF-THUMB 5). A usage error is the registry's
+// @Refused { what: the verb, why }, which Commands prints to stderr.
+// The script in vein.settings: two adds (the second with inner spaces kept), list, done 1, done 9 (no such task),
+// fly (no such verb: the project's own `unknown`), add with no title (usage), ? (the project's help word), list.
+bundle TypedLedger by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+
+    shape $Task { n: int, title: string }
+    mark #Open
+    mark #Done
+    mark #Add
+    mark #Finish
+    mark #List
+
+    shard Keys from *vss.Typist.Keys.!Typist { tune lines = "list"  tune first = 5  tune gap = 5 }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune unknown = "huh?"  tune commandLine = false }
+
+    shard Verbs {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>   a new task" }
+            mark add #Usable #Add
+            let finish = spawn()
+            attach $Verb to finish { word: "done", usage: "done <n>      mark task n done" }
+            mark finish #Usable #Finish
+            let list = spawn()
+            attach $Verb to list { word: "list", usage: "list          open tasks, then done ones" }
+            mark list #Usable #List
+        }
+    }
+
+    shard Ledger {
+        var next = 1
+        var listed = ""
+
+        hear @Commanded as c {
+            if c.what carries #Add {
+                if c.rest == "" {
+                    emit @Refused { who: 0, what: c.what, why: "usage: add <title>" }
+                } else {
+                    let t = spawn()
+                    attach $Task to t { n: next, title: c.rest }
+                    mark t #Open
+                    do *Vein.Console.Io.print("added \(next): \(c.rest)")
+                    next += 1
+                }
+            }
+            if c.what carries #Finish {
+                var found = false
+                target $Task #Open as t {
+                    if t.Task.n == int(c.rest) {
+                        found = true
+                        unmark t #Open
+                        mark t #Done
+                    }
+                }
+                if not found { emit @Refused { who: 0, what: c.what, why: "no open task \(c.rest)" } }
+            }
+            if c.what carries #List {
+                var line = ""
+                target $Task #Open by Task.n as t { line += "[ ] \(t.Task.n) \(t.Task.title);" }
+                target $Task #Done by Task.n as t { line += "[x] \(t.Task.n) \(t.Task.title);" }
+                listed += "{\(line)}"
+                target split(line, ";") as l { if not (l == "") { do *Vein.Console.Io.print(l) } }
+            }
+        }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do *Vein.Console.Io.print("")     // ends the prompt's line, so an ok or FAIL starts its own
+            if listed == "{[ ] 1 buy milk;[ ] 2 call  the bank;}{[ ] 2 call  the bank;[x] 1 buy milk;}" {
+                do *Vein.Console.Io.print("ok   rest kept \"call  the bank\" whole; done 1 moved task 1 from #Open to #Done")
+            } else {
+                do *Vein.Console.Io.print("FAIL listed \(listed)")
+            }
+        }
+    }
+
+    shard Check {
+        var whys = ""
+        var verbs = ""
+        hear @Refused as r { whys += "[\(r.why)]" }
+        hear @Commanded as c { verbs += c.verb + " " }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")
+            var bad = 0
+            if d.lines == 9 { do print("ok   Typist typed the 9 lines of vein.settings (the copy has 1)") } else { do print("FAIL typed \(d.lines) lines") bad += 1 }
+            if verbs == "add add list done done add list " {
+                do print("ok   Commands said @Commanded for every offered verb and none for fly or ?")
+            } else {
+                do print("FAIL verbs [\(verbs)]")
+                bad += 1
+            }
+            if whys == "[no open task 9][the ledger knows add, done and list][usage: add <title>]" {
+                do print("ok   vein.settings' unknown won over the copy's \"huh?\"; usage errors are @Refused at the verb")
+            } else {
+                do print("FAIL refusals \(whys)")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}

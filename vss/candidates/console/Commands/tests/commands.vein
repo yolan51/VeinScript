@@ -1,0 +1,79 @@
+// Commands.Commands at its defaults: verbs, the rest of the line, help, an unknown word, a switched-off verb, quit.
+//   veinc run vss/candidates/console/Commands/tests/commands.vein --ticks 30
+// Two verbs, "add" (#Add) and "list" (#List). Typed: "add buy  milk" (inner spaces kept), "  LIST  " (case and
+// spaces), "frobnicate x" (no such verb), "help" (no command), "add" alone (the program refuses: a usage error),
+// then "list" after #List lost #Usable (no longer offered), then "quit", which must end the run (a program cannot hear @Quit: frame 25 FAILs if it is still running).
+bundle Commands by vsstest {
+    need "vss.Commands"
+    need "Vein.Console"
+
+    mark #Add
+    mark #List
+
+    shard Cmds from *vss.Commands.Verbs.!Commands
+
+    shard Seed {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>   a new task" }
+            mark add #Usable #Add
+            let list = spawn()
+            attach $Verb to list { word: "list", usage: "list          every task" }
+            mark list #Usable #List
+        }
+    }
+
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "add buy  milk" } }
+            if t.frame == 4 { emit *Vein.Console.Io.@Input { text: "  LIST  " } }
+            if t.frame == 6 { emit *Vein.Console.Io.@Input { text: "frobnicate x" } }
+            if t.frame == 8 { emit *Vein.Console.Io.@Input { text: "help" } }
+            if t.frame == 10 { emit *Vein.Console.Io.@Input { text: "add" } }
+            if t.frame == 12 { target $Verb #List as l { unmark l #Usable } }
+            if t.frame == 14 { emit *Vein.Console.Io.@Input { text: "list" } }
+            if t.frame == 18 { emit *Vein.Console.Io.@Input { text: "quit" } }
+        }
+    }
+
+    // The program's side: what each verb does, and its own usage error, said as the registry's @Refused.
+    shard Tool {
+        var said = ""
+        hear @Commanded as c {
+            if c.what carries #Add {
+                if c.rest == "" { emit @Refused { who: 0, what: c.what, why: "usage: add <title>" } } else { said += "[add:\(c.rest)]" }
+            }
+            if c.what carries #List { said += "[list:\(c.verb):\(c.rest)]" }
+            if c.oneShot { said += "[oneShot]" }
+        }
+        each tick as t {
+            if t.frame == 16 {
+                do print("")     // ends the prompt's line, so an ok or FAIL starts its own (vss/check-all.sh reads line starts)
+                if said == "[add:buy  milk][list:list:]" { do print("ok   rest keeps its inner spaces; the verb is the lowered word") } else { do print("FAIL said \(said)") }
+            }
+        }
+    }
+
+    shard Check {
+        var whys = ""
+        var commands = 0
+        hear @Commanded as c { commands += 1 }
+        hear @Refused as r { whys += "[\(r.why)]" }
+
+        each tick as t {
+            if t.frame == 16 {
+                do print("")
+                if commands == 3 { do print("ok   three lines named an offered verb (add, LIST, add)") } else { do print("FAIL \(commands) commands") }
+                if whys == "[unknown command — try `help`][usage: add <title>][unknown command — try `help`]" {
+                    do print("ok   an unknown word, the program's usage error and a switched-off verb were refused")
+                } else {
+                    do print("FAIL refusals \(whys)")
+                }
+            }
+            if t.frame == 25 {
+                do print("FAIL the quit word did not end the run")
+                do quit(1)
+            }
+        }
+    }
+}

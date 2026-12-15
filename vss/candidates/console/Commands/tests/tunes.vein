@@ -1,0 +1,60 @@
+// Commands.Commands with every tune changed at the copy: prompt, greeting, unknown = "", helpWord = "?", quitWord = "",
+// commandLine = false, failCode = 3.
+//   veinc run vss/candidates/console/Commands/tests/tunes.vein --ticks 20
+// One verb, " Add " (word written with capitals and spaces). Typed: "add tea" (matches), "help" (no longer the help
+// word: with unknown = "" nothing is said and nothing refused), "quit" (no longer the quit word: the run goes on to
+// the checks at frame 12), "nope" (silent too). The verb's usage begins with FAIL: a help listing printed for
+// "help" fails the run (vss/check-all.sh fails any line beginning FAIL; a program cannot hear @Print).
+// commandLine and failCode act only on words given on the command line, which vss/check-all.sh never passes: the
+// one-shot run is checked by hand in the run report (`veinc run … -- add tea`).
+bundle Tunes by vsstest {
+    need "vss.Commands"
+    need "Vein.Console"
+
+    mark #Add
+
+    shard Cmds from *vss.Commands.Verbs.!Commands {
+        tune prompt = "tool> "
+        tune greeting = "tunes: a tool with no help, no quit and no unknown answer"
+        tune unknown = ""
+        tune helpWord = "?"
+        tune quitWord = ""
+        tune commandLine = false
+        tune failCode = 3
+    }
+
+    shard Seed {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: " Add ", usage: "FAIL: the help listing printed for a word that is no longer help" }
+            mark add #Usable #Add
+        }
+    }
+
+    shard Keyboard {
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "add tea" } }
+            if t.frame == 4 { emit *Vein.Console.Io.@Input { text: "help" } }
+            if t.frame == 6 { emit *Vein.Console.Io.@Input { text: "quit" } }
+            if t.frame == 8 { emit *Vein.Console.Io.@Input { text: "nope" } }
+        }
+    }
+
+    shard Check {
+        var said = ""
+        var refusals = 0
+        hear @Commanded as c { said += "[\(c.verb):\(c.rest):\(c.oneShot)]" }
+        hear @Refused as r { refusals += 1 }
+
+        each tick as t {
+            if t.frame == 12 {
+                do print("")     // ends the prompt's line, so an ok or FAIL starts its own (vss/check-all.sh reads line starts)
+                var bad = 0
+                if said == "[add:tea:false]" { do print("ok   \" Add \" matched add; only it was a command") } else { do print("FAIL said \(said)") bad += 1 }
+                if refusals == 0 { do print("ok   unknown = \"\": help, quit and nope were neither answered nor refused") } else { do print("FAIL \(refusals) refusals") bad += 1 }
+                do print("ok   quitWord = \"\": \"quit\" did not end the run")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

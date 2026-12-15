@@ -321,6 +321,27 @@ build. Worked around by `need "vss.Reserve"` in the composition, with a line say
 `check` could refuse a `target` of a shape no linked bundle declares (as VS0414 does for a shape no bundle at all
 declares, in a program's own code), or the backend could emit an empty query for it, as the interpreter behaves.
 
+## L10. VS0413 fires on a BUILT-IN call whose name is another shard's var (2026-12-15T1827Z)
+
+A call to a built-in function (`lines(text)`) is reported as reading another shard's var of the same name. The run is
+right (the built-in is called), but `check` prints a warning instead of `ok`, so `vss/check-all.sh` fails the program.
+It bites templates: vss.Typist has a setting called `lines`, so every bundle that copies Typist gets VS0413 at each
+`lines(…)` it writes. Found writing vss/compositions/typed_ledger (Typist + Commands); worked around with
+`split(line, ";")`. Not specific to copies: two plain shards do it.
+
+```vein
+bundle Zz by you {
+    shard A { var lines: string = "" }
+    shard B { run once { emit *Vein.Console.Io.@Print { text: "count \(len(lines("a\nb")))" } } }
+}
+```
+```
+l10.vein:3:1: warning VS0413: 'lines' is a var of shard A, not of B: a shard's vars are its own, so here it reads nothing. …
+0 error(s), 1 warning(s)
+```
+`veinc run` then prints `count 2`: the built-in ran. The check probably looks the name up among other shards' vars
+before asking whether it is a call. (Also: the warning's column is 1, not the call's.)
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must
@@ -361,3 +382,8 @@ declares, in a program's own code), or the backend could emit an empty query for
   m.vein:5:26: error VS0356: Setting 'peer' needs a literal starting value — a number, a percent, a string or true/false (`var speed: float = 5.0`). …
   ```
   An owner question (a Mark literal as a setting's value, or a Mark from text), not something the factory changes.
+- (2026-12-15T1827Z) A prompt can hide a FAIL from `vss/check-all.sh`. `@PrintInline` ends no line, so the next print
+  continues it: with vss.Commands' prompt shown, a test's `FAIL …` came out as `> FAIL …`, which the script's
+  `^FAIL` grep does not see (its `^ok` count dropped from 3 to 2 the same way). By design (that is what a prompt is),
+  not a limit. Workaround in vss/candidates/console/Commands/tests and vss/compositions/typed_ledger: `do print("")`
+  before the checks, so each ok/FAIL starts its own line. A test of any shard that prints inline needs the same.

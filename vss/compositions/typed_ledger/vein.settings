@@ -1,0 +1,9 @@
+# The project's values (D21). Keys.lines, Cmds.unknown and Cmds.helpWord are asserted by the program: delete one and
+# its checks FAIL. Cmds.prompt is seen, not asserted (a program cannot hear @Print).
+[vsscomp.TypedLedger]
+# The earlier candidate Typist, at its Keys copy: the session to play (the copy types only "list").
+Keys.lines = "add buy milk; add call  the bank ;list;done 1;done 9;fly;add;?;list"
+# The NEW candidate Commands, at its Cmds copy: the ledger's own words (the copy says "huh?" and "help").
+Cmds.unknown = "the ledger knows add, done and list"
+Cmds.helpWord = "?"
+Cmds.prompt = "ledger> "

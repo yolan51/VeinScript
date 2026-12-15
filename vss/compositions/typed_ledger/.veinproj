@@ -1,0 +1,4 @@
+{
+  "Principal": "typed_ledger.vein",
+  "Bundles": [ "../../candidates/console" ]
+}

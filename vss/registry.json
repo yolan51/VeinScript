@@ -2044,6 +2044,125 @@
       "handRolledIn": [],
       "differsFrom": "Till sells to a store (no buyer, no owner change); Remedy uses a carried thing; ShardStore's economy.Vendors.Shop.@Buy buys qty of a vendor's stock. `veinc vocab trade buy purchase`: no word.",
       "reason": "The registry has every word a sale between two owners needs ($Item, $Price, $Owner, $Purse, @Sold, @Refused) and nothing that moves an item for coins: the VeinContract demo (VeinAtlas docs/VEINCONTRACT.md)."
+    },
+    {
+      "bundle": "vss.Commands",
+      "shard": "*vss.Commands.Verbs.!Commands",
+      "path": "vss/candidates/console/Commands/Commands.vein",
+      "status": "candidate",
+      "run": "2026-12-15T1827Z",
+      "uses": [
+        "*Vein.Console.Io.@Input { text } (stdlib; each typed line — so vss.Typist's script drives it like a person)",
+        "*Vein.Console.Io.@Print / @PrintInline / @PrintError / @Quit (stdlib; help lines, the prompt, refusals on stderr, the quit word and the end of a one-shot run)",
+        "args() (built-in; the command line, typed as the first line)",
+        "#Usable (registry; a verb is offered while it carries it — as vss.Menu's choices)",
+        "@Refused { who, what, why } (registry; said for an unknown word; HEARD settled when `what` is a $Verb — the program's usage error — and printed to stderr)",
+        "*vss.Typist.Keys.!Typist (candidate; types a session as @Input — the composition's driver)"
+      ],
+      "declares": [
+        "$Verb { word: string = \"\", usage: string = \"\" } (shared)",
+        "@Commanded { what: Entity, verb: string, rest: string, oneShot: bool } (shared)"
+      ],
+      "settings": [
+        "prompt: string = \"> \" — shown before each line is read; empty shows none",
+        "greeting: string = \"\" — printed once at the start of an interactive run",
+        "unknown: string = \"unknown command — try `help`\" — the answer (stderr, @Refused why) for a first word that is no offered verb; empty says nothing",
+        "helpWord: string = \"help\" — lists every offered verb's usage; empty: no help word",
+        "quitWord: string = \"quit\" — ends the program with code 0; empty: no quit word",
+        "commandLine: bool = true — words on the command line run as one command, then the program quits",
+        "failCode: int = 1 — the exit code of a refused one-shot command"
+      ],
+      "compositions": [
+        "vss/compositions/typed_ledger"
+      ],
+      "tests": [
+        "vss/candidates/console/Commands/tests/commands.vein",
+        "vss/candidates/console/Commands/tests/tunes.vein"
+      ],
+      "guarantees": [
+        {
+          "name": "a line starting with an offered verb's word is one @Commanded at that verb, with the rest of the line",
+          "given": [
+            "identities wearing $Verb { word } and #Usable"
+          ],
+          "when": "@Input \"add buy  milk\", \"  LIST  \"",
+          "then": [
+            "@Commanded { what: the verb, verb: lowered word, rest: \"buy  milk\" (inner spaces kept) }",
+            "a verb's word matches whatever its case and surrounding spaces"
+          ],
+          "test": "vss/candidates/console/Commands/tests/commands.vein"
+        },
+        {
+          "name": "a first word that is no offered verb is refused, once",
+          "given": [
+            "a verb that lost #Usable",
+            "a word no verb has"
+          ],
+          "when": "@Input of that word",
+          "then": [
+            "no @Commanded",
+            "@Refused { who: 0, why: unknown } and `unknown` on stderr",
+            "with unknown = \"\": nothing said, nothing refused"
+          ],
+          "test": "vss/candidates/console/Commands/tests/commands.vein"
+        },
+        {
+          "name": "help and quit are words the project chooses",
+          "given": [
+            "helpWord, quitWord at their defaults, or changed, or empty"
+          ],
+          "when": "@Input \"help\" / \"quit\"",
+          "then": [
+            "help lists each offered verb's usage and makes no @Commanded",
+            "quit ends the run with code 0",
+            "an emptied word is an ordinary (unknown) word"
+          ],
+          "test": "vss/candidates/console/Commands/tests/tunes.vein"
+        },
+        {
+          "name": "words on the command line are one command, then the program quits with its result",
+          "given": [
+            "veinc run tool.vein -- add buy milk"
+          ],
+          "when": "the first frame",
+          "then": [
+            "@Commanded { oneShot: true, rest: \"buy milk\" }",
+            "the program quits at the next settled: 0, or failCode when a refusal was said",
+            "commandLine = false: read as nothing"
+          ],
+          "test": "by hand only (vss/check-all.sh passes no arguments): see report 2026-12-15T1827Z"
+        }
+      ],
+      "results": {
+        "run": "2026-12-15T1827Z",
+        "by": "veinc run (interpreter)",
+        "tests": {
+          "vss/candidates/console/Commands/tests/commands.vein": "pass",
+          "vss/candidates/console/Commands/tests/tunes.vein": "pass",
+          "vss/compositions/typed_ledger/typed_ledger.vein": "pass",
+          "one-shot (by hand: -- add buy milk → 0; -- add → 1 / failCode 3; -- nope → 1 / 3)": "pass"
+        }
+      },
+      "targets": [
+        {
+          "runtime": "interpreter",
+          "ok": true,
+          "what": "the 2 tests, vss/compositions/typed_ledger, and the one-shot runs by hand",
+          "at": "2026-12-15T1827Z"
+        },
+        {
+          "runtime": "csharp",
+          "ok": false,
+          "what": "not tried: args() and words() are interpreter-only (1-LANGUAGE §9, §13), so a host runs it interpreted",
+          "at": "2026-12-15T1827Z"
+        }
+      ],
+      "handRolledIn": [
+        "apps/tasks/tasks.vein (Tracker: @Input → @Command { verb, rest, oneShot }, args(), the prompt, help, unknown, quit)",
+        "samples/console_tool.vein (Board: words(trim(i.text)), parts[0] == \"quit\"/\"show\", printInline(\"score> \") three times)"
+      ],
+      "differsFrom": "vss.Menu reads a WHOLE line as one key and says the registry's @Used { who, what }, which has no room for the words after it, and refuses every other line; Commands reads the FIRST word as a $Verb and hands on the rest, from stdin or the command line (one-shot, with an exit code), and its unknown answer can be emptied so it never speaks for a line it does not own. vss.Typist TYPES lines; Commands READS them. `veinc vocab command verb`: no word.",
+      "reason": "apps/tasks — the first real tool written in VeinScript — and samples/console_tool both hand-roll the same command line; a tool built from Commands writes only what its verbs do (vss/compositions/typed_ledger)."
     }
   ],
   "gates": {
@@ -2074,6 +2193,7 @@
     "2026-12-09T0633Z": "vss/check-all.sh: ALL PASS (137 checks, 104 runs: 33 candidate bundle files, 75 tests, 29 compositions). dotnet test src/Vein.Tests: 2610/2619, the 9 known container-only failures.",
     "2026-12-09T1836Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs: 34 candidate bundle files, 77 tests, 30 compositions). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures (main added 6 tests).",
     "2026-12-10T1236Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs, unchanged: no file added). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added.",
-    "2026-12-10T1836Z": "vss/check-all.sh now fresh by default (git-ignored files under vss/ moved aside first; --warm, --both). ALL PASS (fresh) twice: 191 checks, 141 runs. dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added."
+    "2026-12-10T1836Z": "vss/check-all.sh now fresh by default (git-ignored files under vss/ moved aside first; --warm, --both). ALL PASS (fresh) twice: 191 checks, 141 runs. dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added.",
+    "2026-12-15T1827Z": "check/run/integration: see vss/reports/2026-12-15T1827Z.md"
   }
 }
