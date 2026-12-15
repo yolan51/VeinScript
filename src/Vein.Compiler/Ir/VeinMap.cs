@@ -50,9 +50,53 @@ public sealed class VeinMap : System.Collections.ICollection
     /// The same entries under another zero — a map brought in before its field's value type was known.
     public VeinMap WithZero(object? zero) => new(new List<KeyValuePair<object?, object?>>(_entries), zero);
 
-    private int IndexOf(object? key) => _entries.FindIndex(e => Same(e.Key, key));
+    // LOOKING A KEY UP. The entries are a list (their order is the map's order), and a key was found by walking it:
+    // fine for a board of scores, and 0.1 to 0.5 ms a lookup for a catalogue of 10,000 cards — which a card shop
+    // asks for hundreds of times when a customer arrives (SyrupCollectathon, 2026-12-14: a quarter of a second each).
+    //
+    // So a map that is READ REPEATEDLY gets an index: key → place, built on its third lookup and kept, which is safe
+    // because a map is never changed in place. The first two lookups still walk: a loop that puts and asks in turn
+    // (`if not m.has(k) { m.put(k, v) }`) makes a new map each time round, and building an index for each of those
+    // would cost more than the walk it replaces.
+    private Dictionary<object, int>? _index;
+    private int _lookups;
+
+    private int IndexOf(object? key)
+    {
+        var index = _index;
+        if (index is null)
+        {
+            if (_entries.Count < 16 || ++_lookups < 3) return _entries.FindIndex(e => Same(e.Key, key));
+            index = new Dictionary<object, int>(_entries.Count);
+            for (int i = 0; i < _entries.Count; i++) index.TryAdd(Canon(_entries[i].Key), i);   // the first of equal keys, as the walk found
+            _index = index;
+        }
+        return index.TryGetValue(Canon(key), out int at) ? at : -1;
+    }
+
+    // One value for all keys that `Same` calls equal (EntityStore.OrderKey): every number as its double, anything else
+    // as its text, nothing as itself. A number and a text never meet: a boxed double is never equal to a string.
+    private static readonly object NoKey = new();
+    private static object Canon(object? key) =>
+        key is null ? NoKey : key is long or int or double ? Convert.ToDouble(key) : key.ToString() ?? "";
 
     private static bool Same(object? a, object? b) => EntityStore.OrderKey.Instance.Compare(a, b) == 0;
+
+    // `has` compares loosely (Interp.LooseEq: by text unless both are numbers). For a map whose keys are all text or
+    // all whole/real numbers that is the same answer as the index gives, so `has` may use it; any other map walks.
+    private int _plainKeys;   // 0 not looked at yet, 1 all text, 2 all numbers, 3 neither
+    internal bool TryHasFast(object? value, out bool has)
+    {
+        if (_plainKeys == 0)
+        {
+            bool text = true, numbers = true;
+            foreach (var e in _entries) { if (e.Key is not string) text = false; if (e.Key is not (long or int or double)) numbers = false; }
+            _plainKeys = _entries.Count == 0 ? 3 : text ? 1 : numbers ? 2 : 3;
+        }
+        has = false;
+        if (_plainKeys == 1 && value is string || _plainKeys == 2 && value is long or int or double) { has = IndexOf(value) >= 0; return true; }
+        return false;
+    }
 
     /// A walk (`target b.Board.~scores as e`) sees each pair as a record, so `e.key` and `e.value` read the
     /// way a record's fields always do.

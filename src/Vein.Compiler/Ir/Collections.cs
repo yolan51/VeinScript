@@ -179,7 +179,7 @@ public sealed class CollectionRules
 
     /// What `has` answers: a map is asked about a KEY, a list/set/ring about an element.
     public static bool Holds(object? collection, object? value) =>
-        collection is VeinMap map ? map.Keys.Any(k => Interp.LooseEq(k, value))
+        collection is VeinMap map ? (map.TryHasFast(value, out bool fast) ? fast : map.Keys.Any(k => Interp.LooseEq(k, value)))
         : collection is List<object?> items && items.Any(i => Interp.LooseEq(i, value));
 
     /// The owned identities that left a collection and are not still in it end (D24).
