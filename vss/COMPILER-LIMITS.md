@@ -93,6 +93,9 @@ Same family as L1 (a copy resolves in its copier), but here the name is already 
 enough. It is a warning, and the copy runs correctly (range_slack's #Hidden-free asserts pass either way), but `check`
 no longer prints `ok`.
 
+**2026-12-15T1227Z — still open.** Re-run after 75d4273 (L1 closed): the copier still gets the same VS0218 at
+`Lib.vein:4:31`; without `mark #Mine` it prints `ok`. Carrying the template's needs did not reach a qualified mark.
+
 ## L4. VS0422 says a hear "never runs" when its event's bundle is reached only through a `from` copy (2026-12-09)
 
 A bundle that copies a template (`shard Mine from *vss.Lib.P.!T`) links the template's bundle, so the template's
@@ -132,6 +135,10 @@ with only `shard Map from *vss.Page.Document.!Page`). Workaround used, as every 
 also writes `need "vss.Page"`, which silences it. The warning's advice is right (the `need` is harmless and says
 where the event comes from); only its claim is wrong. Same family as L1 and L3 (a copy and its copier see different
 things): here the linker counts the `from` and the check does not.
+
+**2026-12-15T1227Z — closed (re-verified by the factory).** With the change that closed L1 (75d4273: a hand-written
+`from` carries its template's needs), the repro above now checks `ok` and still prints `heard beat 3`. The extra
+`need "vss.Page"` lines in compositions are harmless and were left as they are.
 
 ## L5. VS0227 says an extra `@Request` field "is dropped"; the interpreter delivers it (2026-12-09T0633Z)
 
@@ -227,6 +234,11 @@ spawn or commit of the frame, which is the floor a game with many identities pay
 If `Spawn()` did not raise the version (the attaches that make the identity visible to a query already do, at
 their commit), the loop above would cost what the rewritten one does. Not changed from here; the game reads before
 its loops (`game/shards/Attacks.vein`).
+
+**2026-12-15T1227Z — closed (re-verified by the factory, by reading the code).** f8d6475 (VeinQuery) changed
+`VeinWorld.Spawn()` to add the id to `_alive` and stamp nothing ("carries nothing yet, so no query can change"), and a
+compiled `target` now keeps its population, updated per changed identity (docs/PERF.md "Targets that update"). Not
+re-measured here: SyrupSurvivorsV2 is outside this checkout.
 
 ## L8. An event field named like a C# keyword does not build compiled (2026-12-09T0844Z)
 
