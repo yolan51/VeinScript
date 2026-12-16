@@ -4,7 +4,7 @@
 // and the two hooks: #Open notes go to out/tunes_open.json, #Done notes to out/tunes_done.json. fileFrom names an
 // environment variable that is not set, so the file stays the copy's. The third copy's file is "." (a folder): it
 // cannot be written, and says @RecordsUnsaved. The files are read back by hand at the end.
-bundle Tunes by vsstest {
+bundle RecordsTunes by vsstest {
     need "vss.Records"
     need "Vein.Console"
 

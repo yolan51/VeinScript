@@ -1,0 +1,187 @@
+// vss/compositions/kept_guestbook — a guestbook a served site keeps, assembled: a form, a file and a list.
+//
+//   veinc serve vss/compositions/kept_guestbook/kept_guestbook.vein --port 8080    (then open /book)
+//   veinc run vss/compositions/kept_guestbook/kept_guestbook.vein --ticks 40        (the checks)
+//
+// No program could show what visitors left without writing markup around their text by hand, which three programs
+// did unescaped (samples/web_site, samples/web_app, linked_site). Here every part is a copy:
+//   - the earlier candidate Page (Site) assembles the document; `route` is off, since the page is rendered only once
+//     the list is written (@Tabled), not when the request arrives;
+//   - the earlier candidate Form (Sign) owns /book: the form on GET, a blank name refused, @FormValue for a good post;
+//   - the earlier candidate Records (Kept) reads the book at the start of every request (`veinc serve` gives each its
+//     own interpreter, RULES 22) and writes it after each signature; a second copy (Reread) reads it back to check;
+//   - the NEW candidate Listing (Book) writes the entries as one <table>, every cell escaped, the newest first.
+// The program's own part: a $Entry, the loom that keeps it, what a good post adds, and when the list is said.
+// One request: Records' start read is answered before the form's events (a file event, then the request), and the
+// list is said two events after the request, so an entry the post added is already there.
+
+bundle KeptGuestbook by vsscomp {
+    need "vss.Page"
+    need "vss.Forms"
+    need "vss.Records"
+    need "vss.Listing"
+    need "vss.Table"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shape $Entry { who: string, note: string = "" }
+    mark #Signed
+    loom<Json> Guest { $Entry   mark #Signed }
+
+    event @BookAsked { path: string }
+    event @BookDue { path: string }
+
+    shard Site from *vss.Page.Document.!Page { tune title = "Guestbook"  tune route = false }
+    shard Sign from *vss.Forms.Entry.!Form {
+        tune path = "/book"
+        tune fields = "who=your name;note=a few words"
+        tune required = "who"
+        tune heading = "<h1>Guestbook</h1>"
+        tune thanks = "<p>Thanks, {who}.</p>"
+    }
+    shard Kept from *vss.Records.File.!Records { tune file = "out/guests.json"  tune kind = "guests" }
+    shard Reread from *vss.Records.File.!Records { tune file = "out/guests.json"  tune kind = "reread"  tune atStart = false }
+    shard Book from *vss.Listing.Markup.!Listing {
+        tune table = "book"
+        tune columns = "who|note"
+        tune caption = "Signed"
+        tune reverse = true
+        tune empty = "<p>Nobody has signed yet.</p>"
+    }
+
+    event @Reread { records: int, last: string }
+
+    // Records' hooks. The book is read once a request, so a read only weaves; the check copy only counts.
+    SF recordsLoaded(kind: string, text: string) {
+        if kind == "guests" { weave Guest(text) }
+        if kind == "reread" {
+            let all = fromJson(text)
+            var last = ""
+            target all as g { last = g.who }
+            emit @Reread { records: len(all), last: last }
+        }
+    }
+    fn recordsText(kind: string) return string { return toText<Json>(Guest) }
+
+    // A cell may not hold the row's separator.
+    fn cell(v: string) return string { return replace(trim(v), "|", "/") }
+
+    shard Guests {
+        var who = ""
+        var note = ""
+        var ready = false
+        var asked = ""
+
+        hear @FormValue as v {
+            if v.form == "/book" {
+                if v.name == "who" { who = v.value }
+                if v.name == "note" { note = v.value }
+            }
+        }
+        hear @Submitted as s {
+            if s.form == "/book" {
+                let e = spawn()
+                attach $Entry to e { who: cell(who), note: cell(note) }
+                mark e #Signed
+                emit @RecordsChanged { kind: "guests" }
+                note = ""
+            }
+        }
+
+        hear @Request as r { if r.path == "/book" { emit @BookAsked { path: r.path } } }
+        // One more event, so a @Submitted the same request queued is handled (and its entry committed) first.
+        hear @BookAsked as a { emit @BookDue { path: a.path } }
+        hear @BookDue as d {
+            if ready { do show() } else { asked = d.path }
+        }
+        hear @RecordsReady as r {
+            if r.kind == "guests" {
+                ready = true
+                if not (asked == "") {
+                    asked = ""
+                    do show()
+                }
+            }
+        }
+        SF show() {
+            target $Entry #Signed as e { emit @TableRow { table: "book", cells: "\(e.Entry.who)|\(e.Entry.note)" } }
+            emit @TableDone { table: "book" }
+        }
+        hear @Tabled as t { if t.table == "book" { emit @Render { path: "/book" } } }
+    }
+
+    // ---- the checks ----------------------------------------------------------------------------------------------
+
+    event @Check { }
+
+    shard Script {
+        each tick as t {
+            // A book an earlier run kept is emptied first, so the checks pass warm and fresh (vss/check-all.sh --both).
+            if t.frame == 1 {
+                target $Entry #Signed as e { destroy e }
+                emit @RecordsChanged { kind: "guests" }
+            }
+            if t.frame == 2 { emit @Request { path: "/book" } }
+            if t.frame == 4 { emit @Request { path: "/book", method: "POST", body: "who=Ann&note=Hi+%3Cthere%3E+%7C+all" } }
+            if t.frame == 6 { emit @Request { path: "/book", method: "POST", body: "who=Bo&note=" } }
+            if t.frame == 8 { emit @Request { path: "/book", method: "POST", body: "who=Cy+%26+Di&note=ok" } }
+            if t.frame == 10 { emit @Request { path: "/book", method: "POST", body: "who=+&note=nameless" } }
+            if t.frame == 14 { emit @RecordsReload { kind: "reread" } }
+            if t.frame == 20 { emit @Check { } }
+        }
+    }
+
+    shard Story {
+        var pages: list<string> = []
+        var saved = ""
+        var saves = 0
+        var reread = ""
+
+        hear @Assembled as a { pages += a.document }
+        hear @RecordsSaved as s {
+            saves += 1
+            saved = s.file
+        }
+        hear @Reread as r { reread = "\(r.records) \(r.last)" }
+
+        hear @Check as c {
+            let form = "<form method=\"post\" action=\"/book\"><input name=\"who\" placeholder=\"your name\" aria-label=\"your name\">" +
+                "<input name=\"note\" placeholder=\"a few words\" aria-label=\"a few words\"><button>send</button></form>"
+            let head = "<table><caption>Signed</caption><thead><tr><th>who</th><th>note</th></tr></thead><tbody>"
+            let ann = "<tr><td>Ann</td><td>Hi &lt;there&gt; / all</td></tr>"
+            let bo = "<tr><td>Bo</td><td></td></tr>"
+            let cy = "<tr><td>Cy &amp; Di</td><td>ok</td></tr>"
+            if len(pages) == 5 {
+                do print("ok five requests, five pages")
+            } else {
+                do print("FAIL \(len(pages)) pages")
+            }
+            if len(pages) >= 1 and contains(pages[0], "<body><h1>Guestbook</h1>" + form + "<p>Nobody has signed yet.</p></body>") {
+                do print("ok GET: the form, then the copy's empty words (an empty book)")
+            } else {
+                do print("FAIL first page: \(pages)")
+            }
+            if len(pages) >= 2 and contains(pages[1], "<body><p>Thanks, Ann!</p>" + head + ann + "</tbody></table></body>") {
+                do print("ok a post is thanked in vein.settings' words (the copy says 'Thanks, Ann.'), and listed escaped, '|' made '/'")
+            } else {
+                do print("FAIL second page: \(pages)")
+            }
+            if len(pages) >= 4 and contains(pages[3], head + cy + bo + "</tbody></table>") and not contains(pages[3], "Ann") {
+                do print("ok three signed, the newest first, only 2 shown: vein.settings' Book.limit (the copy shows all)")
+            } else {
+                do print("FAIL fourth page: \(pages)")
+            }
+            if len(pages) >= 5 and contains(pages[4], "Please fill in: your name.") and contains(pages[4], head + cy + bo + "</tbody></table>") {
+                do print("ok a blank name is refused: the form again, nothing added")
+            } else {
+                do print("FAIL fifth page: \(pages)")
+            }
+            if saves == 4 and endsWith(saved, "out/kept_guestbook.json") and reread == "3 Cy & Di" {
+                do print("ok kept in vein.settings' file (the copy says out/guests.json): read back, 3 entries, the last Cy & Di (4 saves: the emptying, 3 signatures)")
+            } else {
+                do print("FAIL kept: \(saves) saves to '\(saved)', read back '\(reread)'")
+            }
+            do quit(0)
+        }
+    }
+}

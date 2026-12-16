@@ -362,6 +362,32 @@ Found writing vss.Forms (decoding a posted body's `%F0%9F%99%82`). Workaround in
 vss/candidates/web/Forms/Forms.vein `character(cp)`: past U+FFFF, `chr(55296 + v / 1024) + chr(56320 + v % 1024)`
 with `v = cp - 65536` (the UTF-16 surrogate pair), which `tests/tunes.vein` checks. Not tried compiled.
 
+## L12. A project's "Bundles" folder makes every TEST program under it a bundle on the search path (2026-12-16T1827Z)
+
+A `.veinproj` that lists a folder of bundles (`"Bundles": [ "../../candidates/web" ]`) searches every `.vein` below it,
+the `tests/` programs included. Two candidates whose tests happen to share a bundle name (`bundle Tunes by vsstest`
+in `web/Forms/tests/tunes.vein` and in `console/Table/tests/tunes.vein`) then stop every program whose project lists
+both folders, with VS0310 on every bundle it links — although nothing needs either test.
+
+```
+a/Lib/Lib.vein             bundle Lib by x { publicator P { shared("Copy it.")  shard T { } } }
+a/Lib/tests/t.vein         bundle T by xtest { need "x.Lib"  shard S { } }
+b/Other/Other.vein         bundle Other by x { }
+b/Other/tests/t.vein       bundle T by xtest { shard S { } }
+app/.veinproj              { "Bundles": [ "../a", "../b" ] }
+app/app.vein               bundle App by y { need "x.Lib"  shard M from *x.Lib.P.!T }
+```
+```
+app.vein:1:1: error VS0310: bundle 'xtest.T' is declared in two places on the search path — '…/a/Lib/tests/t.vein'
+and '…/b/Other/tests/t.vein'. A `*` reference carries no version and cannot choose between them.
+```
+Found writing vss/compositions/kept_guestbook, the first composition that links web AND console candidates (Page,
+Forms, Listing from web/; Table, Records from console/): VS0310 for `vsstest.Tunes` (Forms' tests against Table's,
+then against Records'). Listing a single bundle's folder (`"../../console/Table"`) does not help: its `tests/` is
+still searched. Workaround: the factory renamed the two later test bundles (`TableTunes`, `RecordsTunes`) — test
+programs only, no candidate changed. Owner question: should a folder search skip a bundle folder's `tests/` (or any
+file that is the principal of nothing and needed by nobody), or is a unique test-bundle name the rule?
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must

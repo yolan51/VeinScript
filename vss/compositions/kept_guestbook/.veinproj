@@ -1,0 +1,4 @@
+{
+  "Principal": "kept_guestbook.vein",
+  "Bundles": [ "../../candidates/web", "../../candidates/console/Table", "../../candidates/console/Records" ]
+}

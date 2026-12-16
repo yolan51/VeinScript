@@ -2494,6 +2494,92 @@
       ],
       "differsFrom": "vss.Status prints ONE line of every body's hp/coins (state of $Health/$Purse); vss.Board draws a $Cell GRID; vss.Menu lists choices on one line. None prints the program's own rows as columns. Vein.Desktop's widgets are a window, not text. Table reads no shape: the rows are events, so any program's data can be shown.",
       "reason": "Four programs pick column widths by hand before seeing the data (a 17-letter name breaks console_tool's board) and sort ascending only; Table computes widths, aligns numbers and gives top-N via reverse + limit."
+    },
+    {
+      "bundle": "vss.Listing",
+      "shard": "*vss.Listing.Markup.!Listing",
+      "path": "vss/candidates/web/Listing/Listing.vein",
+      "status": "candidate",
+      "run": "2026-12-16T1827Z",
+      "uses": [
+        "*vss.Table.Columns.@TableRow / @TableDone / @Tabled (candidate vss.Table's row contract: one program's rows can be printed, put in a page, or both)",
+        "*vss.Table.Columns.cellAt (candidate helper)",
+        "*vss.Forms.Entry.escaped (candidate helper: every cell, the header, the caption and the class)",
+        "*Vein.Web.Http.@Html (stdlib; the <table> fragment, before @Tabled)",
+        "*vss.Page.Document.!Page (candidate; assembles the page: vss/compositions/kept_guestbook, route off, @Render on @Tabled)",
+        "*vss.Forms.Entry.!Form (candidate; the signing form, @FormValue/@Submitted: kept_guestbook)",
+        "*vss.Records.File.!Records (candidate; keeps the book between served requests, two copies: kept_guestbook)",
+        "loom<Json> + weave/toText (the language; the entries in and out of the file)"
+      ],
+      "declares": [],
+      "settings": [
+        "table: string = \"table\" — which @TableRow / @TableDone this copy reads",
+        "columns: string = \"\" — the header cells, separated by sep; empty: no header row",
+        "sep: string = \"|\" — what separates two cells in a row and in columns",
+        "numbersRight: bool = true — a column whose every filled cell is a number gets text-align:right",
+        "caption: string = \"\" — a <caption>, as text (escaped); empty: none",
+        "look: string = \"\" — the <table>'s class; empty: none",
+        "empty: string = \"<p>Nothing yet.</p>\" — markup for a table with no rows; empty: nothing",
+        "reverse: bool = false — the last-said row first (the newest of a spawn-ordered query)",
+        "limit: int = 0 — at most this many rows, after reverse; 0: all",
+        "echo: bool = true — emit the fragment as @Html; false: only @Tabled"
+      ],
+      "compositions": [
+        "vss/compositions/kept_guestbook"
+      ],
+      "tests": [
+        "vss/candidates/web/Listing/tests/rows.vein",
+        "vss/candidates/web/Listing/tests/tunes.vein"
+      ],
+      "guarantees": [
+        {
+          "name": "rows said for this table become one escaped <table> fragment on @TableDone",
+          "given": [
+            "@TableRow { table, cells } in the order the program wants"
+          ],
+          "when": "@TableDone { table }",
+          "then": [
+            "every cell trimmed and escaped (& < > \")",
+            "a column of numbers right-aligned",
+            "a missing cell is an empty <td>",
+            "@Html { markup } then @Tabled { rows, text: the same markup }",
+            "the held rows are cleared"
+          ],
+          "test": "vss/candidates/web/Listing/tests/rows.vein"
+        },
+        {
+          "name": "no row: the empty markup, or nothing",
+          "given": [
+            "no @TableRow for this table since the last @TableDone"
+          ],
+          "when": "@TableDone { table }",
+          "then": [
+            "@Html { empty } unless empty is \"\"",
+            "@Tabled { rows: 0, text: empty }"
+          ],
+          "test": "vss/candidates/web/Listing/tests/tunes.vein"
+        },
+        {
+          "name": "the newest N of a spawn-ordered query",
+          "given": [
+            "reverse = true, limit = N"
+          ],
+          "when": "@TableDone",
+          "then": [
+            "the last N rows said, last first"
+          ],
+          "test": "vss/compositions/kept_guestbook"
+        }
+      ],
+      "handRolledIn": [
+        "samples/web_app/shards/Reference.vein (each row a hand-built ListItem(\"<strong>Syntax</strong>: …\"))",
+        "samples/mypage.vein (builder Item: \"<li>\" + label + \"</li>\", unescaped)",
+        "samples/text_interpolation.vein (\"<li class=\\\"row\\\">…</li>\" printed by hand)",
+        "samples/db_query.vein (rows from a database, printed only: nothing turns them into a page)",
+        "samples/web_site.vein, samples/web_app/web_app.vein, vss/compositions/linked_site (a visitor's text echoed into markup unescaped — the mistake a list of visitors' entries repeats once per row)"
+      ],
+      "differsFrom": "vss.Table prints the same rows as console columns (widths, rule, padding) with @Print; Listing writes them as one escaped HTML <table> @Html fragment (header row, caption, class, numbers by style) for vss.Page. Vein.Web's ListItem/Paragraph are one unescaped fragment per call with no rows contract. Same events, so a program says its rows once for either or both.",
+      "reason": "A page could not show a program's rows without hand-built markup around their text; for visitors' text (a guestbook) that is unescaped output once per row. With Listing, Page + Form + Records + Listing assemble a guestbook a served site keeps (kept_guestbook), the composition the last two reports asked for."
     }
   ],
   "gates": {
@@ -2528,6 +2614,7 @@
     "2026-12-15T1827Z": "check/run/integration: see vss/reports/2026-12-15T1827Z.md",
     "2026-12-16T0027Z": "check/run/integration: see vss/reports/2026-12-16T0027Z.md — ALL PASS (fresh), 204 check ok, 151 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
     "2026-12-16T0627Z": "check/run/integration: see vss/reports/2026-12-16T0627Z.md",
-    "2026-12-16T1227Z": "check/run/integration: see vss/reports/2026-12-16T1227Z.md"
+    "2026-12-16T1227Z": "check/run/integration: see vss/reports/2026-12-16T1227Z.md",
+    "2026-12-16T1827Z": "check/run/integration: see vss/reports/2026-12-16T1827Z.md — ALL PASS (fresh), 216 check ok, 160 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures."
   }
 }

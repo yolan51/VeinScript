@@ -1,0 +1,76 @@
+// Listing, as copied (only `table` named): rows said as vss.Table's events become one escaped <table> @Html.
+//   veinc run vss/candidates/web/Listing/tests/rows.vein --ticks 30
+// 1. three rows, no header: every cell escaped and trimmed, a column of numbers right, another table's row left out;
+//    the fragment is emitted as @Html BEFORE @Tabled, with the same text.
+// 2. @TableDone with no row writes the `empty` markup; each table starts empty (the rows of 1 are not written again).
+// 3. ragged rows: a missing cell is an empty <td>; a column of words and a number stays left.
+bundle ListingRows by vsstest {
+    need "vss.Listing"
+    need "vss.Table"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Book from *vss.Listing.Markup.!Listing { tune table = "book" }
+
+    shard Check {
+        var bad = 0
+        var seen = 0
+        var html: list<string> = []
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit @TableRow { table: "book", cells: "Ann <script>|3" }
+            emit @TableRow { table: "other", cells: "not|mine" }
+            emit @TableRow { table: "book", cells: " Bo & \"Cy\" | 12 " }
+            emit @TableRow { table: "book", cells: "Di|7" }
+            emit @TableDone { table: "book" }
+            emit @TableDone { table: "book" }
+            emit @TableRow { table: "book", cells: "a|1|x" }
+            emit @TableRow { table: "book", cells: "bb" }
+            emit @TableRow { table: "book", cells: "c|two|y" }
+            emit @TableDone { table: "book" }
+        }
+
+        hear @Html as h { html += h.markup }
+
+        hear @Tabled as t {
+            seen += 1
+            if seen == 1 {
+                let want = "<table><tbody>" +
+                    "<tr><td>Ann &lt;script&gt;</td><td style=\"text-align:right\">3</td></tr>" +
+                    "<tr><td>Bo &amp; &quot;Cy&quot;</td><td style=\"text-align:right\">12</td></tr>" +
+                    "<tr><td>Di</td><td style=\"text-align:right\">7</td></tr>" +
+                    "</tbody></table>"
+                do yes(t.table == "book" and t.rows == 3 and t.text == want,
+                    "three rows: cells escaped and trimmed, numbers right, the other table's row left out (\(t.text))")
+                do yes(len(html) == 1 and html[0] == t.text, "the same markup was emitted as @Html, before @Tabled (\(len(html)) fragments)")
+            }
+            if seen == 2 {
+                do yes(t.rows == 0 and t.text == "<p>Nothing yet.</p>" and len(html) == 2 and html[1] == t.text,
+                    "no row: the empty markup, emitted too ('\(t.text)')")
+            }
+            if seen == 3 {
+                let want = "<table><tbody>" +
+                    "<tr><td>a</td><td>1</td><td>x</td></tr>" +
+                    "<tr><td>bb</td><td></td><td></td></tr>" +
+                    "<tr><td>c</td><td>two</td><td>y</td></tr>" +
+                    "</tbody></table>"
+                do yes(t.rows == 3 and t.text == want,
+                    "a ragged row's missing cells are empty; words and a number stay left; the rows of 1 not again (\(t.text))")
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                do yes(seen == 3, "three tables written (\(seen))")
+                if bad > 0 { do quit(1) } else { do quit(0) }
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.KeptGuestbook]
+# The NEW candidate Listing, at its Book copy: the page shows the newest 2 entries (the copy shows every one).
+Book.limit = 2
+# The earlier candidate Forms, at its Sign copy: the thanks (the copy says "<p>Thanks, {who}.</p>").
+Sign.thanks = "<p>Thanks, {who}!</p>"
+# The earlier candidate Records, at its Kept copy: where the guestbook is kept (the copy says out/guests.json).
+Kept.file = "out/kept_guestbook.json"
+# The second Records copy (Reread) reads the same file back to check it; it must name the same file.
+Reread.file = "out/kept_guestbook.json"

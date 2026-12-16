@@ -3,7 +3,7 @@
 // Top: columns name;points;grade with sep ";", gap 1, a "=-" rule cut to each width, numbers left
 // (numbersRight = false), the last-said rows first (reverse), at most 2 (limit), no empty line, not printed (echo).
 // Plain: the defaults, at table "plain", given Top's rows too — it must print none of them.
-bundle Tunes by vsstest {
+bundle TableTunes by vsstest {
     need "vss.Table"
     need "Vein.Console"
 

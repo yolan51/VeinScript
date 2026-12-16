@@ -1,0 +1,129 @@
+// vss/candidates/web/Listing/Listing.vein — CANDIDATE (VSS shard factory, 2026-12-16T1827Z).
+//
+//   shard Book from *vss.Listing.Markup.!Listing { tune table = "book"  tune columns = "who|note" }
+//   target $Entry #Signed as e { emit @TableRow { table: "book", cells: "\(e.Entry.who)|\(e.Entry.note)" } }
+//   emit @TableDone { table: "book" }                     the rows are said: write them as one <table> fragment
+//   hear @Tabled as t { … emit @Render { path: … } }       the fragment is queued: render the page now
+//
+// vss.Table (console) takes a program's rows as events and prints them in columns. A page has the same rows and no
+// way to show them: samples/web_app/shards/Reference.vein brings each row as a hand-built `ListItem("<strong>…")`,
+// samples/mypage and samples/text_interpolation write `"<li>" + label + "</li>"`, and samples/db_query prints its rows
+// only because there is nothing to put them in a page with. Three programs (web_site, web_app, linked_site) echoed a
+// visitor's text into markup unescaped (the reason vss.Forms exists); a list of what visitors left (a guestbook, a
+// board of posts) is the same mistake once per row, and it is the composition no copy could make
+// (vss/compositions/kept_guestbook).
+//
+// The ideas: the ROWS are vss.Table's own events (@TableRow, @TableDone, @Tabled), so a program that says its rows
+// once can print them (vss.Table), write them into a page (this), or both, by copying; the template owns the LOOK —
+// every cell escaped, a header row from `columns`, a column of numbers aligned right, a caption, the class, what an
+// empty table says; `reverse` and `limit` give the newest N of a spawn-ordered query. The <table> is one @Html
+// fragment, emitted before @Tabled, so a program that hears @Tabled and then emits @Render has the table in its page.
+bundle Listing by vss {
+    need "vss.Table"
+    need "vss.Forms"
+    // A copy carries these needs (D39), but every name below is still written in full, as in every vss template.
+
+    publicator Markup {
+        shared("Copy it: collects @TableRow cells for one table, writes them as one escaped <table> @Html on @TableDone.")
+        shard Listing {
+            tune("Which table this copy writes: it reads only @TableRow / @TableDone naming it.")
+            var table: string = "table"
+            tune("The header's cells, separated by `sep` (\"who|note\"); empty: no header row.")
+            var columns: string = ""
+            tune("What separates two cells in a row and in `columns`.")
+            var sep: string = "|"
+            tune("A column whose every filled cell is a number is aligned to the right.")
+            var numbersRight: bool = true
+            tune("A caption above the table, as text (escaped); empty: none.")
+            var caption: string = ""
+            tune("The <table>'s class; empty writes a plain <table>.")
+            var look: string = ""
+            tune("Markup written for a table with no rows; empty: write nothing at all.")
+            var empty: string = "<p>Nothing yet.</p>"
+            tune("Write the rows last-said first (the newest of a spawn-ordered query).")
+            var reverse: bool = false
+            tune("At most this many rows (after `reverse`); 0: every row.")
+            var limit: int = 0
+            tune("Emit the fragment as @Html; false: only say it as @Tabled.")
+            var echo: bool = true
+
+            var held: list<string> = []
+
+            hear *vss.Table.Columns.@TableRow as r {
+                if r.table == table { held += r.cells }
+            }
+
+            hear *vss.Table.Columns.@TableDone as d {
+                if d.table == table {
+                    let n = len(held)
+                    var shown: list<string> = []
+                    repeat n as i {
+                        var k = i
+                        if reverse { k = n - 1 - i }
+                        if limit <= 0 or len(shown) < limit { shown += held[k] }
+                    }
+                    held = []
+
+                    var heads = 0
+                    if not (columns == "") { heads = len(split(columns, sep)) }
+                    var cols = heads
+                    target shown as row {
+                        let c = len(split(row, sep))
+                        if c > cols { cols = c }
+                    }
+
+                    // Per column: how many cells are filled and how many of those are numbers.
+                    var filled: list<int> = []
+                    var numbers: list<int> = []
+                    repeat cols as j {
+                        filled += 0
+                        numbers += 0
+                    }
+                    target shown as row {
+                        repeat cols as j {
+                            let cell = *vss.Table.Columns.cellAt(row, sep, j)
+                            if not (cell == "") {
+                                filled[j] = filled[j] + 1
+                                if isNumber(cell) { numbers[j] = numbers[j] + 1 }
+                            }
+                        }
+                    }
+
+                    var out = ""
+                    if len(shown) == 0 {
+                        out = empty
+                    } else {
+                        var open = "<table>"
+                        if not (look == "") { open = "<table class=\"" + *vss.Forms.Entry.escaped(look) + "\">" }
+                        out = open
+                        if not (caption == "") { out += "<caption>" + *vss.Forms.Entry.escaped(caption) + "</caption>" }
+                        if heads > 0 {
+                            out += "<thead><tr>"
+                            repeat cols as j {
+                                out += "<th>" + *vss.Forms.Entry.escaped(*vss.Table.Columns.cellAt(columns, sep, j)) + "</th>"
+                            }
+                            out += "</tr></thead>"
+                        }
+                        out += "<tbody>"
+                        target shown as row {
+                            out += "<tr>"
+                            repeat cols as j {
+                                let cell = *vss.Forms.Entry.escaped(*vss.Table.Columns.cellAt(row, sep, j))
+                                if numbersRight and numbers[j] > 0 and numbers[j] == filled[j] {
+                                    out += "<td style=\"text-align:right\">" + cell + "</td>"
+                                } else {
+                                    out += "<td>" + cell + "</td>"
+                                }
+                            }
+                            out += "</tr>"
+                        }
+                        out += "</tbody></table>"
+                    }
+
+                    if echo and not (out == "") { emit *Vein.Web.Http.@Html { markup: out } }
+                    emit *vss.Table.Columns.@Tabled { table: table, rows: len(shown), text: out }
+                }
+            }
+        }
+    }
+}

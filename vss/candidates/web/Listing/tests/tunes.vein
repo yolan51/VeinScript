@@ -1,0 +1,79 @@
+// Listing with every setting changed on one copy (Top), and a second copy (Plain) beside it.
+//   veinc run vss/candidates/web/Listing/tests/tunes.vein --ticks 30
+// 1. Top: a header row from `columns` (escaped), a caption (escaped), the class, sep ";", numbers NOT right,
+//    reverse + limit 2: the last two rows said, last first.
+// 2. Top with no row and `empty = ""`: no @Html at all, and @Tabled says an empty text.
+// 3. Plain (echo = false): only its own row, said as @Tabled and never emitted as @Html.
+bundle ListingTunes by vsstest {
+    need "vss.Listing"
+    need "vss.Table"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Top from *vss.Listing.Markup.!Listing {
+        tune table = "top"
+        tune columns = "who;pts <n>"
+        tune sep = ";"
+        tune numbersRight = false
+        tune caption = "Best & last"
+        tune look = "board"
+        tune empty = ""
+        tune reverse = true
+        tune limit = 2
+    }
+    shard Plain from *vss.Listing.Markup.!Listing { tune table = "plain"  tune echo = false }
+
+    shard Check {
+        var bad = 0
+        var tops = 0
+        var plains = 0
+        var html: list<string> = []
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit @TableRow { table: "top", cells: "Ann;3" }
+            emit @TableRow { table: "plain", cells: "only|me" }
+            emit @TableRow { table: "top", cells: "Bo;12" }
+            emit @TableRow { table: "top", cells: "Cy;7" }
+            emit @TableDone { table: "top" }
+            emit @TableDone { table: "plain" }
+            emit @TableDone { table: "top" }
+        }
+
+        hear @Html as h { html += h.markup }
+
+        hear @Tabled as t {
+            if t.table == "top" {
+                tops += 1
+                if tops == 1 {
+                    let want = "<table class=\"board\"><caption>Best &amp; last</caption>" +
+                        "<thead><tr><th>who</th><th>pts &lt;n&gt;</th></tr></thead><tbody>" +
+                        "<tr><td>Cy</td><td>7</td></tr><tr><td>Bo</td><td>12</td></tr></tbody></table>"
+                    do yes(t.rows == 2 and t.text == want and len(html) == 1 and html[0] == want,
+                        "header and caption escaped, the class, sep ';', numbers left, the last two rows first (\(t.text))")
+                }
+                if tops == 2 {
+                    do yes(t.rows == 0 and t.text == "" and len(html) == 1, "empty = \"\": no row writes nothing, no @Html (\(len(html)) fragments)")
+                }
+            }
+            if t.table == "plain" {
+                plains += 1
+                do yes(t.rows == 1 and t.text == "<table><tbody><tr><td>only</td><td>me</td></tr></tbody></table>" and len(html) == 1,
+                    "echo = false: Plain's own row said as @Tabled, never emitted (\(t.text))")
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                do yes(tops == 2 and plains == 1, "two tables from Top, one from Plain (\(tops), \(plains))")
+                if bad > 0 { do quit(1) } else { do quit(0) }
+            }
+        }
+    }
+}
