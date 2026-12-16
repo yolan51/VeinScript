@@ -1,0 +1,106 @@
+// Records: the round of one file — read at the start, ready from the next event, one write per burst, never before
+// the read, read again on @RecordsReload.
+//   veinc run vss/candidates/console/Records/tests/rounds.vein --ticks 60
+// The file is out/rounds.json, git-ignored: missing on a fresh tree, or holding this test's own last write (one note,
+// "seed") on a warm one. Both are right; anything else FAILs.
+// 1. run once says @RecordsChanged before the file has answered: no write until @RecordsReady, then exactly one.
+// 2. two notes and THREE @RecordsChanged in one handler: one write, holding both.
+// 3. every note destroyed, @RecordsReload: the hook weaves the file back, and @RecordsReady sees what was written.
+// 4. the file is left as the seed for the next run; three writes in all.
+bundle Rounds by vsstest {
+    need "vss.Records"
+    need "Vein.Console"
+
+    shape $Note { text: string }
+    mark #Note
+    loom<Json> SavedNote { $Note   mark #Note }
+
+    shard Saved from *vss.Records.File.!Records { tune file = "out/rounds.json"  tune kind = "notes" }
+
+    // The hooks the copy calls.
+    SF recordsLoaded(kind: string, text: string) { weave SavedNote(text) }
+    fn recordsText(kind: string) return string { return toText<Json>(SavedNote) }
+
+    fn notes() return string {
+        var all = ""
+        target $Note #Note by Note.text as n { all += "[\(n.Note.text)]" }
+        return all
+    }
+
+    shard Check {
+        var bad = 0
+        var readies = 0
+        var saves = 0
+        var savesAtReady = 0
+        var first = ""
+        var step = 0
+        var kinds = ""
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once { emit @RecordsChanged { } }
+
+        hear @RecordsReady as r {
+            readies += 1
+            kinds += r.kind + " "
+            if readies == 1 {
+                savesAtReady = saves
+                first = notes()
+                do yes(saves == 0, "nothing written before the file answered (\(saves) writes)")
+                do yes((r.found and first == "[seed]") or (not r.found and first == ""),
+                    "the start read is the file: found=\(r.found), notes \(first)")
+                step = 1
+            }
+            if readies == 2 {
+                do yes(notes() == first + "[one][two]" or notes() == "[one][seed][two]",
+                    "@RecordsReload wove the written file back: \(notes())")
+                step = 3
+                target $Note #Note as n { destroy n }
+                let s = spawn()
+                attach $Note to s { text: "seed" }
+                mark s #Note
+                emit @RecordsChanged { kind: "notes" }
+            }
+        }
+
+        hear @RecordsSaved as s {
+            saves += 1
+            if step == 1 {
+                do yes(saves == 1, "the change said before the read was written once, after it")
+                step = 2
+                let a = spawn()
+                attach $Note to a { text: "one" }
+                mark a #Note
+                let b = spawn()
+                attach $Note to b { text: "two" }
+                mark b #Note
+                emit @RecordsChanged { }
+                emit @RecordsChanged { }
+                emit @RecordsChanged { kind: "notes" }
+            } else if step == 2 {
+                do yes(saves == 2, "three changes in one handler: one write")
+                target $Note #Note as n { destroy n }
+                emit @RecordsReload { }
+            } else if step == 3 {
+                do yes(saves == 3, "the seed written for the next run; three writes in all")
+                do yes(kinds == "notes notes ", "every event says the copy's kind: \(kinds)")
+                do yes(endsWith(s.file, "rounds.json"), "@RecordsSaved names the file: \(s.file)")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+
+        hear @RecordsUnsaved as u { do yes(false, "unsaved: \(u.why)") }
+
+        each tick as t {
+            if t.frame == 50 {
+                do yes(false, "the test did not end by frame 50 (step \(step), \(saves) writes)")
+                do quit(1)
+            }
+        }
+    }
+}

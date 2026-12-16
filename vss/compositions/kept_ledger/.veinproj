@@ -1,0 +1,4 @@
+{
+  "Principal": "kept_ledger.vein",
+  "Bundles": [ "../../candidates/console" ]
+}

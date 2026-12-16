@@ -1,0 +1,104 @@
+// Records: every setting changed at the copy — three copies keep three files in one program.
+//   veinc run vss/candidates/console/Records/tests/tunes.vein --ticks 60
+// atStart = false: nothing is read, and a change is held, until @RecordsReload. kind routes the changes, the reloads
+// and the two hooks: #Open notes go to out/tunes_open.json, #Done notes to out/tunes_done.json. fileFrom names an
+// environment variable that is not set, so the file stays the copy's. The third copy's file is "." (a folder): it
+// cannot be written, and says @RecordsUnsaved. The files are read back by hand at the end.
+bundle Tunes by vsstest {
+    need "vss.Records"
+    need "Vein.Console"
+
+    shape $Note { text: string }
+    mark #Open
+    mark #Done
+    loom<Json> OpenNote { $Note   mark #Open }
+    loom<Json> DoneNote { $Note   mark #Done }
+
+    shard Opened from *vss.Records.File.!Records {
+        tune file = "out/tunes_open.json"  tune kind = "open"  tune atStart = false  tune fileFrom = "VSS_RECORDS_TEST_UNSET"
+    }
+    shard Closed from *vss.Records.File.!Records { tune file = "out/tunes_done.json"  tune kind = "done"  tune atStart = false }
+    shard Broken from *vss.Records.File.!Records { tune file = "."  tune kind = "broken"  tune atStart = false }
+
+    // The hooks: one pair for all three copies, told apart by kind. A reload replaces what that kind holds.
+    SF recordsLoaded(kind: string, text: string) {
+        if kind == "open" {
+            target $Note #Open as n { destroy n }
+            weave OpenNote(text)
+        }
+        if kind == "done" {
+            target $Note #Done as n { destroy n }
+            weave DoneNote(text)
+        }
+    }
+    fn recordsText(kind: string) return string {
+        if kind == "open" { return toText<Json>(OpenNote) }
+        if kind == "done" { return toText<Json>(DoneNote) }
+        return "[]"
+    }
+
+    shard Check {
+        var bad = 0
+        var log = ""
+        var openText = ""
+        var doneText = ""
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            let o = spawn()
+            attach $Note to o { text: "milk" }
+            mark o #Open
+            let d = spawn()
+            attach $Note to d { text: "bread" }
+            mark d #Done
+            emit @RecordsChanged { kind: "open" }
+        }
+
+        hear @RecordsReady as r { log += "R:\(r.kind) " }
+        hear @RecordsSaved as s {
+            log += "S:\(s.kind) "
+            if s.kind == "open" and not (endsWith(s.file, "tunes_open.json")) { do yes(false, "fileFrom unset: the copy's file, not \(s.file)") }
+        }
+        hear @RecordsUnsaved as u { log += "U:\(u.kind) " }
+
+        each tick as t {
+            if t.frame == 5 {
+                do yes(log == "", "atStart = false: nothing read, the early change held (\(log))")
+                emit @RecordsReload { kind: "open" }
+            }
+            if t.frame == 10 {
+                do yes(log == "R:open S:open ", "a reload of one kind: only its copy read, then wrote what was held (\(log))")
+                log = ""
+                emit @RecordsChanged { }
+            }
+            if t.frame == 15 {
+                do yes(log == "S:open ", "a change of every kind: only the copy that was read writes; the others hold it (\(log))")
+                log = ""
+                emit @RecordsReload { }
+            }
+            if t.frame == 20 {
+                do yes(contains(log, "R:done") and contains(log, "S:done") and contains(log, "R:broken") and contains(log, "U:broken"),
+                    "reload of every kind: done read then wrote, broken read then could not write (\(log))")
+                do yes(not (contains(log, "S:open")) and not (contains(log, "S:broken")), "nothing written that had no change, nor the folder")
+                emit *Vein.Files.Io.@ReadFile { path: "out/tunes_open.json", tag: "check/open" }
+                emit *Vein.Files.Io.@ReadFile { path: "out/tunes_done.json", tag: "check/done" }
+            }
+            if t.frame == 25 {
+                do yes(contains(openText, "milk") and not (contains(openText, "bread")), "open's file holds the #Open note only: \(openText)")
+                do yes(contains(doneText, "bread") and not (contains(doneText, "milk")), "done's file holds the #Done note only: \(doneText)")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+
+        hear *Vein.Files.Io.@FileLoaded as f {
+            if f.tag == "check/open" { openText = f.text }
+            if f.tag == "check/done" { doneText = f.text }
+        }
+    }
+}

@@ -1,0 +1,156 @@
+// vss/compositions/kept_ledger — apps/tasks, assembled: a ledger tool whose tasks outlive the run.
+//   veinc run vss/compositions/kept_ledger/kept_ledger.vein --ticks 200
+//
+// apps/tasks/tasks.vein hand-rolls two things besides its verbs: the command line (cut each line, prompt, help,
+// unknown) and its FILE ROUND (read tasks.json at the start, @Ready once loaded, the first run when it is missing, an
+// @Save after each command writing `toJson` per task). The earlier candidate Commands (copy Cmds) does the first, as in
+// typed_ledger; the NEW candidate Records does the second, once per file (copies OpenFile and DoneFile). The program
+// only says what each verb does, and in two hooks how its tasks become text and back (one loom each way,
+// RULES-OF-THUMB 10). A task is #Open, then #Done (RULES-OF-THUMB 5), so the two states are two looms and two files.
+// The session is played by the earlier candidate Typist (copy Keys) from vein.settings:
+//   clear · add buy milk · add call  the bank · done 1 · list · reload (read both files back) · list
+// Both lists must be the same: what `reload` wove back is what the files kept. On a warm tree the files hold the last
+// run's tasks; `clear` makes the run the same either way.
+bundle KeptLedger by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Records"
+
+    shape $Task { n: int, title: string }
+    mark #Open
+    mark #Done
+    mark #Add
+    mark #Finish
+    mark #List
+    mark #Clear
+    mark #Reload
+    loom<Json> OpenTask { $Task   mark #Open }
+    loom<Json> DoneTask { $Task   mark #Done }
+
+    shard Keys from *vss.Typist.Keys.!Typist { tune lines = "list"  tune first = 5  tune gap = 5 }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune commandLine = false }
+    shard OpenFile from *vss.Records.File.!Records { tune file = "out/open.json"  tune kind = "open" }
+    shard DoneFile from *vss.Records.File.!Records { tune file = "out/done.json"  tune kind = "done" }
+
+    // Records' hooks: what a file's text becomes, and what is written. A read replaces what that kind held.
+    SF recordsLoaded(kind: string, text: string) {
+        if kind == "open" {
+            target $Task #Open as t { destroy t }
+            weave OpenTask(text)
+        }
+        if kind == "done" {
+            target $Task #Done as t { destroy t }
+            weave DoneTask(text)
+        }
+    }
+    fn recordsText(kind: string) return string {
+        if kind == "done" { return toText<Json>(DoneTask) }
+        return toText<Json>(OpenTask)
+    }
+
+    fn nextNumber() return int {
+        var n = 1
+        target $Task as t { if t.Task.n >= n { n = t.Task.n + 1 } }
+        return n
+    }
+
+    shard Verbs {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>   a new task" }
+            mark add #Usable #Add
+            let finish = spawn()
+            attach $Verb to finish { word: "done", usage: "done <n>      mark task n done" }
+            mark finish #Usable #Finish
+            let list = spawn()
+            attach $Verb to list { word: "list", usage: "list          open tasks, then done ones" }
+            mark list #Usable #List
+            let clear = spawn()
+            attach $Verb to clear { word: "clear", usage: "clear         forget every task" }
+            mark clear #Usable #Clear
+            let reload = spawn()
+            attach $Verb to reload { word: "reload", usage: "reload        read the saved tasks back" }
+            mark reload #Usable #Reload
+        }
+    }
+
+    shard Ledger {
+        var listed = ""
+
+        hear @Commanded as c {
+            if c.what carries #Add {
+                if c.rest == "" {
+                    emit @Refused { who: 0, what: c.what, why: "usage: add <title>" }
+                } else {
+                    let n = nextNumber()
+                    let t = spawn()
+                    attach $Task to t { n: n, title: c.rest }
+                    mark t #Open
+                    do *Vein.Console.Io.print("added \(n): \(c.rest)")
+                    emit @RecordsChanged { kind: "open" }
+                }
+            }
+            if c.what carries #Finish {
+                var found = false
+                target $Task #Open as t {
+                    if t.Task.n == int(c.rest) {
+                        found = true
+                        unmark t #Open
+                        mark t #Done
+                    }
+                }
+                if found { emit @RecordsChanged { } } else { emit @Refused { who: 0, what: c.what, why: "no open task \(c.rest)" } }
+            }
+            if c.what carries #Clear {
+                target $Task as t { destroy t }
+                emit @RecordsChanged { }
+            }
+            if c.what carries #Reload { emit @RecordsReload { } }
+            if c.what carries #List {
+                var line = ""
+                target $Task #Open by Task.n as t { line += "[ ] \(t.Task.n) \(t.Task.title);" }
+                target $Task #Done by Task.n as t { line += "[x] \(t.Task.n) \(t.Task.title);" }
+                listed += "{\(line)}"
+                target split(line, ";") as l { if not (l == "") { do *Vein.Console.Io.print(l) } }
+            }
+        }
+    }
+
+    shard Check {
+        var saved = ""
+        var readies = 0
+
+        hear @RecordsReady as r { readies += 1 }
+        hear @RecordsSaved as s {
+            if not (contains(saved, s.file)) { saved += s.file + ";" }
+        }
+        hear @RecordsUnsaved as u { do print("FAIL could not write \(u.kind): \(u.why)") }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")      // ends the prompt's line, so an ok or FAIL starts its own
+            var bad = 0
+            if d.lines == 7 { do print("ok   Typist typed the 7 lines of vein.settings (the copy has 1)") } else {
+                do print("FAIL typed \(d.lines) lines")
+                bad += 1
+            }
+            var listed = ""
+            target $Task #Open by Task.n as t { listed += "[ ] \(t.Task.n) \(t.Task.title);" }
+            target $Task #Done by Task.n as t { listed += "[x] \(t.Task.n) \(t.Task.title);" }
+            if listed == "[ ] 2 call  the bank;[x] 1 buy milk;" and readies == 4 {
+                do print("ok   reload wove back both files: task 2 open, task 1 done, the title's inner spaces kept")
+            } else {
+                do print("FAIL after reload: \(listed) (\(readies) readies)")
+                bad += 1
+            }
+            if contains(saved, "kept_ledger_open.json") and contains(saved, "kept_ledger_done.json") and
+                not (contains(saved, "/open.json")) and not (contains(saved, "/done.json")) {
+                do print("ok   vein.settings' files won over the copies' out/open.json and out/done.json")
+            } else {
+                do print("FAIL saved to \(saved)")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}

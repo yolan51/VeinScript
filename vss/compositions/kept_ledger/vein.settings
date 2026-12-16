@@ -1,0 +1,10 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.KeptLedger]
+# The earlier candidate Typist, at its Keys copy: the session (the copy types only "list").
+Keys.lines = "clear; add buy milk; add call  the bank ;done 1;list;reload;list"
+# The NEW candidate Records, at its two copies: where the ledger keeps its tasks (the copies say out/open.json and
+# out/done.json). Open tasks and done ones are two files because a state is a mark, and a loom writes one mark.
+OpenFile.file = "out/kept_ledger_open.json"
+DoneFile.file = "out/kept_ledger_done.json"
+# The earlier candidate Commands: the prompt (seen, not asserted: a program cannot hear @Print).
+Cmds.prompt = "ledger> "

@@ -2163,6 +2163,134 @@
       ],
       "differsFrom": "vss.Menu reads a WHOLE line as one key and says the registry's @Used { who, what }, which has no room for the words after it, and refuses every other line; Commands reads the FIRST word as a $Verb and hands on the rest, from stdin or the command line (one-shot, with an exit code), and its unknown answer can be emptied so it never speaks for a line it does not own. vss.Typist TYPES lines; Commands READS them. `veinc vocab command verb`: no word.",
       "reason": "apps/tasks — the first real tool written in VeinScript — and samples/console_tool both hand-roll the same command line; a tool built from Commands writes only what its verbs do (vss/compositions/typed_ledger)."
+    },
+    {
+      "bundle": "vss.Records",
+      "shard": "*vss.Records.File.!Records",
+      "path": "vss/candidates/console/Records/Records.vein",
+      "status": "candidate",
+      "run": "2026-12-16T0027Z",
+      "uses": [
+        "*Vein.Files.Io.@ReadFile / @FileLoaded / @FileMissing / @WriteFile / @FileWritten (stdlib; routed by a tag per copy and direction)",
+        "env() (built-in; fileFrom, apps/tasks' TASKS_FILE)",
+        "hooks (D27): the copier's SF recordsLoaded(kind, text) and fn recordsText(kind) — as Vein.Desktop's !DocumentFiles calls documentLoaded/documentText",
+        "loom / weave / toText<Json> (D23) in the hooks — RULES-OF-THUMB 10, one loom each way",
+        "*vss.Commands.Verbs.!Commands (candidate; with Records, apps/tasks' whole tool is copies: vss/compositions/kept_ledger)",
+        "*vss.Typist.Keys.!Typist (candidate; plays kept_ledger's session)"
+      ],
+      "declares": [
+        "@RecordsChanged { kind } (shared; the program says it from every change)",
+        "@RecordsReady { kind, found, why } (shared)",
+        "@RecordsSaved { kind, file } (shared)",
+        "@RecordsUnsaved { kind, why } (shared)",
+        "@RecordsReload { kind } (shared)",
+        "@RecordsDue { kind } (shared, inner: the copy's own next step)"
+      ],
+      "settings": [
+        "file: string = \"records.json\" — the file, under the host's files root",
+        "fileFrom: string = \"\" — an environment variable that, when set, names the file instead",
+        "kind: string = \"records\" — handed to both hooks and said on every event; several copies, several files",
+        "atStart: bool = true — read at the start; false: only on @RecordsReload, changes held until then"
+      ],
+      "compositions": [
+        "vss/compositions/kept_ledger"
+      ],
+      "tests": [
+        "vss/candidates/console/Records/tests/rounds.vein",
+        "vss/candidates/console/Records/tests/tunes.vein"
+      ],
+      "guarantees": [
+        {
+          "name": "nothing is written before the file has answered, and what was changed meanwhile is written right after",
+          "given": [
+            "a change said before the read answered (run once), or with atStart = false before any @RecordsReload"
+          ],
+          "when": "@RecordsChanged",
+          "then": [
+            "no write until @RecordsReady",
+            "then exactly one write"
+          ],
+          "test": "vss/candidates/console/Records/tests/tunes.vein"
+        },
+        {
+          "name": "the file's records are there from @RecordsReady on",
+          "given": [
+            "the file holds records (warm), or is missing (fresh: found = false, why = the reason)"
+          ],
+          "when": "the start read, or @RecordsReload",
+          "then": [
+            "recordsLoaded(kind, text) ran first",
+            "@RecordsReady { found } sees the woven identities"
+          ],
+          "test": "vss/candidates/console/Records/tests/rounds.vein"
+        },
+        {
+          "name": "every change said before the write lands in one write",
+          "given": [
+            "three @RecordsChanged in one handler"
+          ],
+          "when": "they are heard",
+          "then": [
+            "one @WriteFile of recordsText(kind)",
+            "one @RecordsSaved { file: the full path }"
+          ],
+          "test": "vss/candidates/console/Records/tests/rounds.vein"
+        },
+        {
+          "name": "kind routes changes, reloads and hooks; a write that fails is said",
+          "given": [
+            "three copies: kinds open, done, broken (file \".\")"
+          ],
+          "when": "@RecordsChanged { kind: \"open\" }, then { }, @RecordsReload { kind } and { }",
+          "then": [
+            "only the named copy reads or writes",
+            "each file holds only its kind's records",
+            "the folder copy says @RecordsUnsaved"
+          ],
+          "test": "vss/candidates/console/Records/tests/tunes.vein"
+        },
+        {
+          "name": "a one-shot tool that quits right after its change still saves",
+          "given": [
+            "Commands with commandLine = true, Records, `veinc run tool.vein -- add buy milk`"
+          ],
+          "when": "the command's @RecordsChanged, then @Quit",
+          "then": [
+            "tasks.json holds the task; the next run lists it",
+            "SHOT_FILE=other.json writes there instead (fileFrom)"
+          ],
+          "test": "checked by hand this run (vss/check-all.sh passes no arguments); see the report"
+        }
+      ],
+      "results": {
+        "run": "2026-12-16T0027Z",
+        "by": "veinc run (interpreter)",
+        "tests": {
+          "vss/candidates/console/Records/tests/rounds.vein": "pass",
+          "vss/candidates/console/Records/tests/tunes.vein": "pass",
+          "vss/compositions/kept_ledger/kept_ledger.vein": "pass"
+        }
+      },
+      "targets": [
+        {
+          "runtime": "interpreter",
+          "ok": true,
+          "what": "the 2 tests and vss/compositions/kept_ledger, veinc run, fresh and warm",
+          "at": "2026-12-16T0027Z"
+        },
+        {
+          "runtime": "csharp",
+          "ok": false,
+          "what": "not tried: env() and the hooks' weave/toText are interpreter-only (1-LANGUAGE §9, §13), so a host runs a copier interpreted",
+          "at": "2026-12-16T0027Z"
+        }
+      ],
+      "handRolledIn": [
+        "apps/tasks/tasks.vein (Tracker: run once read + TASKS_FILE, @FileMissing as the first run, its own @Ready, @Save after each command)",
+        "samples/desktop/todo.vein (two files read at start, @Changed from six places, a `changed` var and a write in settled)"
+      ],
+      "differsFrom": "vss.Keep holds key=value TEXT and writes `wait` seconds after a burst (a game's account); Records hands the file to the program's loom (identities) and writes at once, coalesced per event round. Vein.Desktop's !DocumentFiles is the window's round (a $Document, Open…/Save clicks, file dialogs, recents) and saves only when the person clicks; core.Save writes one value per @Save.",
+      "reason": "apps/tasks and samples/desktop/todo hand-roll the same file round — read at start, ready after, first run when missing, save after a change but never before the read — and with Commands it is the last hand-rolled part of apps/tasks."
     }
   ],
   "gates": {
@@ -2194,6 +2322,7 @@
     "2026-12-09T1836Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs: 34 candidate bundle files, 77 tests, 30 compositions). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures (main added 6 tests).",
     "2026-12-10T1236Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs, unchanged: no file added). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added.",
     "2026-12-10T1836Z": "vss/check-all.sh now fresh by default (git-ignored files under vss/ moved aside first; --warm, --both). ALL PASS (fresh) twice: 191 checks, 141 runs. dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added.",
-    "2026-12-15T1827Z": "check/run/integration: see vss/reports/2026-12-15T1827Z.md"
+    "2026-12-15T1827Z": "check/run/integration: see vss/reports/2026-12-15T1827Z.md",
+    "2026-12-16T0027Z": "check/run/integration: see vss/reports/2026-12-16T0027Z.md — ALL PASS (fresh), 204 check ok, 151 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures."
   }
 }

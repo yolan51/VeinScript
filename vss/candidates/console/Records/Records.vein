@@ -1,0 +1,127 @@
+// vss/candidates/console/Records/Records.vein — CANDIDATE (VSS shard factory, 2026-12-16T0027Z).
+//
+//   shard Saved from *vss.Records.File.!Records { tune file = "tasks.json"  tune fileFrom = "TASKS_FILE" }
+//   SF recordsLoaded(kind: string, text: string) { weave SavedTask(text) }        a HOOK: the file was read
+//   fn recordsText(kind: string) return string { return toText<Json>(SavedTask) }  a HOOK: what to write
+//   emit @RecordsChanged { }                                                      from every change
+//   hear @RecordsReady as r { … }                                                 the saved records are there
+//
+// A program that keeps its data between runs writes the same file round by hand. apps/tasks/tasks.vein reads
+// tasks.json in `run once` (or wherever TASKS_FILE says), turns it into identities, says its own @Ready "because a
+// `bring` is only visible from the NEXT event", treats @FileMissing as the first run, and writes every task back on its
+// own @Save after each command. samples/desktop/todo.vein does it again: two files read at the start, an @Changed from
+// six places, a `changed` var and a write in `settled` "only after something the user did — so nothing is ever saved
+// before it has been loaded". Vein.Desktop's !DocumentFiles is the same round for a WINDOW (Open…/Save buttons, file
+// dialogs, a $Document identity); a console tool or a headless program has none of those.
+//
+// The ideas: the template owns WHEN (read once at the start; after the read, say @RecordsReady from the next event, so
+// what the hook brought is queryable; write after a change, once for every change said before the write, never
+// before the read has answered); the program owns WHAT, in two HOOKS (D27) it writes itself — `recordsLoaded` turns the
+// text into identities, `recordsText` turns them back into text (one loom each way, RULES-OF-THUMB 10). `kind` is
+// handed to both hooks, so one program can keep several files with several copies. A write is an event round, not a
+// `settled` block, so a one-shot tool that quits right after its change still saves (@Quit lets the queue drain).
+bundle Records by vss {
+
+    publicator File {
+        shared("Something the records hold changed: write them. `kind` empty: every copy's file; else only that copy's.")
+        event @RecordsChanged { kind: string = "" }
+
+        shared("The file was read (`found`), or could not be (`why`): the records are there, from this event on.")
+        event @RecordsReady { kind: string = "", found: bool = false, why: string = "" }
+
+        shared("The records were written to `file` (its full path).")
+        event @RecordsSaved { kind: string = "", file: string = "" }
+
+        shared("The records could not be written: `why` says why (read-only, a folder, no room).")
+        event @RecordsUnsaved { kind: string = "", why: string = "" }
+
+        shared("Read the file again: the hook hears its text, then @RecordsReady. `kind` empty: every copy.")
+        event @RecordsReload { kind: string = "" }
+
+        // The copy's own next step (rule: an SF or hear emits the next step): shared only so a copy can say it.
+        shared("Inner: write `kind`'s file now, with every change said since the last write.")
+        event @RecordsDue { kind: string = "" }
+
+        // Templates resolve bare names in the bundle that copies them (D27), so every stdlib name is written in full.
+        // `recordsLoaded` and `recordsText` are not defined here: they are the copier's HOOKS.
+        shared("Copy it: reads `file` at the start through the recordsLoaded hook, writes recordsText after each change.")
+        shard Records {
+            tune("The file, under the host's files root (the program's folder; an engine's per-user folder).")
+            var file: string = "records.json"
+            tune("An environment variable that, when set, names the file instead (apps/tasks' TASKS_FILE); empty: none.")
+            var fileFrom: string = ""
+            tune("Handed to both hooks and said on every event: which records these are, when a program keeps several files.")
+            var kind: string = "records"
+            tune("Whether the file is read at the start. false: only on @RecordsReload (changes before it are held).")
+            var atStart: bool = true
+
+            var path: string = ""
+            var loaded: bool = false
+            var held: bool = false
+            var due: bool = false
+
+            run once {
+                path = file
+                if not (fileFrom == "") {
+                    if not (env(fileFrom) == "") { path = env(fileFrom) }
+                }
+                if atStart { emit *Vein.Files.Io.@ReadFile { path: path, tag: "vss.Records/" + kind + "/read" } }
+            }
+
+            hear @RecordsReload as r {
+                if r.kind == "" or r.kind == kind {
+                    emit *Vein.Files.Io.@ReadFile { path: path, tag: "vss.Records/" + kind + "/read" }
+                }
+            }
+
+            hear *Vein.Files.Io.@FileLoaded as f {
+                if f.tag == "vss.Records/" + kind + "/read" {
+                    do recordsLoaded(kind, f.text)
+                    emit @RecordsReady { kind: kind, found: true }
+                    loaded = true
+                    if held {
+                        held = false
+                        due = true
+                        emit @RecordsDue { kind: kind }
+                    }
+                }
+            }
+
+            hear *Vein.Files.Io.@FileMissing as f {
+                if f.tag == "vss.Records/" + kind + "/read" {
+                    emit @RecordsReady { kind: kind, found: false, why: f.reason }
+                    loaded = true
+                    if held {
+                        held = false
+                        due = true
+                        emit @RecordsDue { kind: kind }
+                    }
+                }
+                if f.tag == "vss.Records/" + kind + "/write" { emit @RecordsUnsaved { kind: kind, why: f.reason } }
+            }
+
+            // Every change said before the write lands in it: the first asks for one @RecordsDue, the rest wait for it.
+            hear @RecordsChanged as c {
+                if c.kind == "" or c.kind == kind {
+                    if not loaded {
+                        held = true
+                    } else if not due {
+                        due = true
+                        emit @RecordsDue { kind: kind }
+                    }
+                }
+            }
+
+            hear @RecordsDue as d {
+                if d.kind == kind {
+                    due = false
+                    emit *Vein.Files.Io.@WriteFile { path: path, text: recordsText(kind), append: false, tag: "vss.Records/" + kind + "/write" }
+                }
+            }
+
+            hear *Vein.Files.Io.@FileWritten as w {
+                if w.tag == "vss.Records/" + kind + "/write" { emit @RecordsSaved { kind: kind, file: w.full } }
+            }
+        }
+    }
+}
