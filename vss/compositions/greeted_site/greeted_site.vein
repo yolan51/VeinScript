@@ -1,0 +1,108 @@
+// vss/compositions/greeted_site — samples/web_site's three routes, with its form round no longer written by hand.
+//
+//   veinc render vss/compositions/greeted_site/greeted_site.vein /greet   (the form, HTTP 200)
+//   veinc run vss/compositions/greeted_site/greeted_site.vein --ticks 20  (the checks)
+//
+// samples/web_site's Greet (and linked_site's copy of it) wrote `if r.method == "GET"` → a <form> typed out as markup,
+// `if r.method == "POST"` → `r.who`, which only a served request carries, echoed unescaped. Here:
+//   - the earlier candidate Page (Site) assembles each document, the earlier candidate Nav (Menu) puts the bar first;
+//   - the NEW candidate Form (Hello) owns /greet: it writes the form on GET, reads `who` from the posted body,
+//     refuses a blank one (the form again, and @FormRefused), and answers a good one with `thanks`, {who} escaped;
+//   - the program's own part is its pages and one hear: what it does with a greeting (here, a line in the log).
+// The wording of the greeting and the menu's links are vein.settings', so both change without opening this file.
+
+bundle GreetedSite by vsscomp {
+    need "vss.Page"
+    need "vss.Nav"
+    need "vss.Forms"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Site from *vss.Page.Document.!Page { tune title = "Site" }
+    shard Menu from *vss.Nav.Links.!Nav { tune links = "/=home;/about=about" }
+    shard Hello from *vss.Forms.Entry.!Form {
+        tune path = "/greet"
+        tune fields = "who=your name"
+        tune required = "who"
+    }
+
+    shard Home {
+        hear @Request as r {
+            if r.path == "/" {
+                bring Heading("VeinScript")
+                bring Paragraph("A site assembled from events.")
+            }
+        }
+    }
+
+    shard About {
+        hear @Request as r {
+            if r.path == "/about" {
+                bring Heading("About")
+                bring Paragraph("Every page here is a set of fragments emitted by shards.")
+            }
+        }
+    }
+
+    // What the site does with a greeting is its own: one line in the log.
+    shard Guestbook {
+        hear @FormValue as v {
+            if v.form == "/greet" and v.name == "who" {
+                do print("greeted \(v.value)")
+            }
+        }
+    }
+
+    // ---- the checks ----------------------------------------------------------------------------------------------
+
+    event @Check { }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/greet" } }
+            if t.frame == 4 { emit @Request { path: "/greet", method: "POST", body: "who=Ann+%3CA%3E" } }
+            if t.frame == 6 { emit @Request { path: "/greet", method: "POST", body: "who=" } }
+            if t.frame == 8 { emit @Request { path: "/missing", method: "POST", body: "who=Bo" } }
+            if t.frame == 10 { emit @Check { } }
+        }
+    }
+
+    shard Story {
+        var pages = 0
+        var form = ""
+        var hello = ""
+        var blank = ""
+        var refused = ""
+        var submitted = 0
+
+        hear @Assembled as a {
+            pages += 1
+            if pages == 2 { form = a.document }
+            if pages == 3 { hello = a.document }
+            if pages == 4 { blank = a.document }
+        }
+        hear @FormRefused as f { refused += "\(f.form):\(f.missing)" }
+        hear @Submitted as s { submitted += 1 }
+
+        hear @Check as c {
+            let bar = "<nav><a href=\"/\">Home</a><b>Say hello</b><a href=\"/about\">About</a></nav>"
+            let input = "<input name=\"who\" placeholder=\"your name\" aria-label=\"your name\">"
+            if contains(form, "<body>" + bar + "<h1>Say hello</h1><form method=\"post\" action=\"/greet\">" + input + "<button>send</button></form></body>") {
+                do print("ok GET /greet: the bar from vein.settings' three links (the copy has two), then the heading from vein.settings (the copy has none), then the form")
+            } else {
+                do print("FAIL form page: \(form)")
+            }
+            if contains(hello, "<body>" + bar + "<h1>Hello Ann &lt;A&gt;</h1></body>") and submitted == 1 {
+                do print("ok a POST is answered with vein.settings' thanks (the copy says Thanks.), {who} decoded and escaped")
+            } else {
+                do print("FAIL hello page (\(submitted) submitted): \(hello)")
+            }
+            if contains(blank, "<h1>Say hello</h1><p>Please fill in: your name.</p><form") and refused == "/greet:who" and pages == 4 {
+                do print("ok a blank name is refused: the form again; /missing answers nothing (4 pages with the boot one)")
+            } else {
+                do print("FAIL blank (\(pages) pages, refused \(refused)): \(blank)")
+            }
+            do quit(0)
+        }
+    }
+}

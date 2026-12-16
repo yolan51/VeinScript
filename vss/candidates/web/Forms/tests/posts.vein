@@ -1,0 +1,83 @@
+// Form with its defaults: a GET at /form writes the form; a POST there is decoded from its body, answered with the
+// thanks markup and said as @FormValue then @Submitted; another path, or a GET, says nothing; nothing is required.
+//   veinc run vss/candidates/web/Forms/tests/posts.vein --ticks 30
+bundle Posts by vsstest {
+    need "vss.Forms"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Entry from *vss.Forms.Entry.!Form
+
+    event @Check { step: int }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/form" } }
+            if t.frame == 3 { emit @Check { step: 1 } }
+            if t.frame == 4 { emit @Request { path: "/form", method: "POST", body: "who=Ann+Lee" } }
+            if t.frame == 5 { emit @Check { step: 2 } }
+            if t.frame == 6 { emit @Request { path: "/elsewhere", method: "POST", body: "who=Bob" } }
+            if t.frame == 7 { emit @Check { step: 3 } }
+            if t.frame == 8 { emit @Request { path: "/form", method: "POST", body: "" } }
+            if t.frame == 9 { emit @Check { step: 4 } }
+            if t.frame == 10 { emit @Request { path: "/form", method: "POST", body: "x=1&who=%3Cb%3E+%26&who=second" } }
+            if t.frame == 11 { emit @Check { step: 5 } }
+        }
+    }
+
+    shard Story {
+        var html = ""
+        var values = ""
+        var submitted = ""
+        var refused = 0
+
+        hear @Html as h { html += h.markup }
+        hear @FormValue as v { values += "\(v.form):\(v.name)=[\(v.value)]" }
+        hear @Submitted as s { submitted += "\(s.form)/\(s.fields)" }
+        hear @FormRefused as f { refused += 1 }
+
+        hear @Check as c {
+            if c.step == 1 {
+                // The boot request (a program with no `start` boots on @Request "/") wrote nothing: "/" is not the form.
+                let want = "<form method=\"post\" action=\"/form\"><input name=\"who\" placeholder=\"your name\" aria-label=\"your name\"><button>send</button></form>"
+                if html == want and values == "" and submitted == "" {
+                    do print("ok GET /form writes the form, one input per field, nothing said; the boot request at / wrote nothing")
+                } else {
+                    do print("FAIL step 1: html=\(html) values=\(values) submitted=\(submitted)")
+                }
+            }
+            if c.step == 2 {
+                if html == "<p>Thanks.</p>" and values == "/form:who=[Ann Lee]" and submitted == "/form/1" {
+                    do print("ok a POST is decoded from its body (+ is a space), answered with thanks, said as one @FormValue then @Submitted")
+                } else {
+                    do print("FAIL step 2: html=\(html) values=\(values) submitted=\(submitted)")
+                }
+            }
+            if c.step == 3 {
+                if html == "" and values == "" and submitted == "" {
+                    do print("ok a POST to another path is not this form's")
+                } else {
+                    do print("FAIL step 3: html=\(html) values=\(values) submitted=\(submitted)")
+                }
+            }
+            if c.step == 4 {
+                if html == "<p>Thanks.</p>" and values == "/form:who=[]" and submitted == "/form/1" and refused == 0 {
+                    do print("ok nothing is required by default: an empty post is taken, its value empty")
+                } else {
+                    do print("FAIL step 4: html=\(html) values=\(values) submitted=\(submitted) refused=\(refused)")
+                }
+            }
+            if c.step == 5 {
+                if values == "/form:who=[<b> &]" and submitted == "/form/1" {
+                    do print("ok %XX is decoded, another field is not said, and a name posted twice keeps its first value")
+                } else {
+                    do print("FAIL step 5: values=\(values) submitted=\(submitted)")
+                }
+                do quit(0)
+            }
+            html = ""
+            values = ""
+            submitted = ""
+        }
+    }
+}

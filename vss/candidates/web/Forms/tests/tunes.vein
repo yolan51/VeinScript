@@ -1,0 +1,105 @@
+// Form's settings, two copies in one program: Contact (three fields, two required, its own heading, thanks with
+// {name} and {mail}, problem text, button) and Join (defaults but its path). A post missing a required field shows
+// the form again with what was typed, escaped, and says @FormRefused, never @Submitted; a good post fills the
+// thanks with escaped values, decoded from 1-, 2-, 3- and 4-byte UTF-8; each copy hears only its own path.
+//   veinc run vss/candidates/web/Forms/tests/tunes.vein --ticks 30
+bundle Tunes by vsstest {
+    need "vss.Forms"
+    need "Vein.Web"
+    need "Vein.Console"
+
+    shard Contact from *vss.Forms.Entry.!Form {
+        tune path = "/contact"
+        tune fields = "name=Your name;mail=E-mail;note=Anything else?"
+        tune required = "name, mail"
+        tune button = "Write to us"
+        tune heading = "<h1>Contact</h1>"
+        tune thanks = "<h1>Thanks {name}</h1><p>We answer at {mail}.</p>"
+        tune problem = "<p class=\"bad\">Missing: {missing}</p>"
+    }
+    shard Join from *vss.Forms.Entry.!Form { tune path = "/join" }
+
+    event @Check { step: int }
+
+    shard Script {
+        each tick as t {
+            if t.frame == 2 { emit @Request { path: "/contact" } }
+            if t.frame == 3 { emit @Check { step: 1 } }
+            if t.frame == 4 { emit @Request { path: "/contact", method: "POST", body: "name=%3Cb%3EAnn%3C%2Fb%3E+%26+%22co%22&mail=+&note=hi" } }
+            if t.frame == 5 { emit @Check { step: 2 } }
+            if t.frame == 6 { emit @Request { path: "/contact", method: "POST", body: "note=x" } }
+            if t.frame == 7 { emit @Check { step: 3 } }
+            if t.frame == 8 { emit @Request { path: "/contact", method: "POST", body: "name=Ren%C3%A9e+%E2%82%AC5+%F0%9F%99%82&mail=r%40x.org&note=" } }
+            if t.frame == 9 { emit @Check { step: 4 } }
+            if t.frame == 10 { emit @Request { path: "/join", method: "POST", body: "who=Bo" } }
+            if t.frame == 11 { emit @Check { step: 5 } }
+        }
+    }
+
+    shard Story {
+        var html = ""
+        var values = ""
+        var submitted = ""
+        var refused = ""
+
+        hear @Html as h { html += h.markup }
+        hear @FormValue as v { values += "\(v.form):\(v.name)=[\(v.value)]" }
+        hear @Submitted as s { submitted += "\(s.form)/\(s.fields)" }
+        hear @FormRefused as f { refused += "\(f.form):\(f.missing)" }
+
+        hear @Check as c {
+            if c.step == 1 {
+                let want = "<h1>Contact</h1><form method=\"post\" action=\"/contact\">" +
+                    "<input name=\"name\" placeholder=\"Your name\" aria-label=\"Your name\">" +
+                    "<input name=\"mail\" placeholder=\"E-mail\" aria-label=\"E-mail\">" +
+                    "<input name=\"note\" placeholder=\"Anything else?\" aria-label=\"Anything else?\">" +
+                    "<button>Write to us</button></form>"
+                if html == want {
+                    do print("ok GET /contact: the heading, then three inputs from `fields` and the button's own text")
+                } else {
+                    do print("FAIL step 1: \(html)")
+                }
+            }
+            if c.step == 2 {
+                let kept = "<input name=\"name\" placeholder=\"Your name\" aria-label=\"Your name\" value=\"&lt;b&gt;Ann&lt;/b&gt; &amp; &quot;co&quot;\">" +
+                    "<input name=\"mail\" placeholder=\"E-mail\" aria-label=\"E-mail\" value=\" \">" +
+                    "<input name=\"note\" placeholder=\"Anything else?\" aria-label=\"Anything else?\" value=\"hi\">"
+                if startsWith(html, "<h1>Contact</h1><p class=\"bad\">Missing: E-mail</p><form method=\"post\" action=\"/contact\">") and
+                    contains(html, kept) and refused == "/contact:mail" and submitted == "" and values == "" {
+                    do print("ok a blank required field (spaces count as blank) refuses: the form again, typed values kept and escaped, @FormRefused, nothing said")
+                } else {
+                    do print("FAIL step 2: refused=\(refused) submitted=\(submitted) values=\(values) html=\(html)")
+                }
+            }
+            if c.step == 3 {
+                if contains(html, "Missing: Your name, E-mail</p>") and refused == "/contact:name,mail" {
+                    do print("ok two blanks are named in `required`'s order, by their labels")
+                } else {
+                    do print("FAIL step 3: refused=\(refused) html=\(html)")
+                }
+            }
+            if c.step == 4 {
+                let who = "Ren" + chr(233) + "e " + chr(8364) + "5 " + chr(55357) + chr(56898)
+                if html == "<h1>Thanks \(who)</h1><p>We answer at r@x.org.</p>" and
+                    values == "/contact:name=[\(who)]/contact:mail=[r@x.org]/contact:note=[]" and
+                    submitted == "/contact/3" and refused == "" {
+                    do print("ok a good post fills {name} and {mail}; UTF-8 of 2, 3 and 4 bytes decodes; three values said, then @Submitted")
+                } else {
+                    do print("FAIL step 4: html=\(html) values=\(values) submitted=\(submitted)")
+                }
+            }
+            if c.step == 5 {
+                if html == "<p>Thanks.</p>" and values == "/join:who=[Bo]" and submitted == "/join/1" and refused == "" {
+                    do print("ok the second copy answers only its own path, with its defaults; Contact said nothing")
+                } else {
+                    do print("FAIL step 5: html=\(html) values=\(values) submitted=\(submitted) refused=\(refused)")
+                }
+                do quit(0)
+            }
+            html = ""
+            values = ""
+            submitted = ""
+            refused = ""
+        }
+    }
+}

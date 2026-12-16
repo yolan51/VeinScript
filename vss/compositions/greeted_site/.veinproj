@@ -1,0 +1,4 @@
+{
+  "Principal": "greeted_site.vein",
+  "Bundles": [ "../../candidates/web" ]
+}

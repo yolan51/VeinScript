@@ -1,0 +1,219 @@
+// vss/candidates/web/Forms/Forms.vein — CANDIDATE (VSS shard factory, 2026-12-16).
+//
+//   shard Greeting from *vss.Forms.Entry.!Form { tune path = "/greet"  tune fields = "who=your name" }
+//   hear @FormValue as v { … v.form, v.name, v.value … }      hear @Submitted as s { … }
+//
+// Three programs hand-write the same form round: samples/web_site.vein (Greet), samples/web_app/web_app.vein (the
+// /greet route) and vss/compositions/linked_site (Greet): on @Request at one path, `if r.method == "GET"` writes a
+// <form method="post"> by hand, `if r.method == "POST"` answers it, and a field is read as `r.who` — which only a
+// served request carries (`veinc serve` parses the body; COMPILER-LIMITS L5), with nothing checking it was filled
+// and the typed value echoed into the page as it came.
+//
+// The ideas: one copy owns one form, at one path (several copies keep several forms); GET writes the form from a
+// `name=label;…` setting (Nav's convention); a POST is read from its BODY, which every host carries, and decoded here
+// (`+`, %XX, UTF-8); a required field left blank shows the form again with what was typed, escaped, and says
+// @FormRefused; a good post answers the `thanks` markup with {name} filled in (escaped) and SAYS each value
+// (@FormValue), then @Submitted — what the program keeps, sends or counts is its own hear.
+// Every fragment is emitted while the request is heard, so vss.Page (or any view) renders it in the same request.
+
+bundle Forms by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every Vein.Web name below is written in full.
+
+    publicator Entry {
+        shared("One value of a good post: the form's path, the field's name and the value as typed (decoded).")
+        event @FormValue { form: string, name: string, value: string }
+
+        shared("A good post was taken: its form's path and how many values were said before this.")
+        event @Submitted { form: string, fields: int = 0 }
+
+        shared("A post left required fields blank: the form's path and their names, comma-separated.")
+        event @FormRefused { form: string, missing: string }
+
+        shared("Copy it: a form at one path — GET writes it, a POST is decoded, checked and answered.")
+        shard Form {
+            tune("The path the form lives at: a GET there writes it, a POST there is read.")
+            var path: string = "/form"
+            tune("The fields, as name=label pairs separated by ';' (\"who=your name;mail=e-mail\").")
+            var fields: string = "who=your name"
+            tune("Names of fields that may not be left blank, separated by ','; empty: none.")
+            var required: string = ""
+            tune("The button's text.")
+            var button: string = "send"
+            tune("Markup written above the form (on GET and on a refused post); empty: none.")
+            var heading: string = ""
+            tune("Markup a good post answers with; {name} is replaced by that field's value, escaped.")
+            var thanks: string = "<p>Thanks.</p>"
+            tune("Markup a refused post shows above the form; {missing} is replaced by the blank fields' labels.")
+            var problem: string = "<p>Please fill in: {missing}.</p>"
+
+            hear *Vein.Web.Http.@Request as r {
+                if r.path == path {
+                    if r.method == "POST" {
+                        let missing = *vss.Forms.Entry.blanks(fields, required, r.body)
+                        if missing == "" {
+                            var said = 0
+                            var answer = thanks
+                            target split(fields, ";") as f {
+                                let n = trim(*vss.Forms.Entry.before(f, "="))
+                                if not (n == "") {
+                                    let v = *vss.Forms.Entry.valueOf(r.body, n)
+                                    answer = replace(answer, "{" + n + "}", *vss.Forms.Entry.escaped(v))
+                                    emit @FormValue { form: path, name: n, value: v }
+                                    said += 1
+                                }
+                            }
+                            emit *Vein.Web.Http.@Html { markup: answer }
+                            emit @Submitted { form: path, fields: said }
+                        } else {
+                            emit *Vein.Web.Http.@Html { markup: heading + replace(problem, "{missing}", *vss.Forms.Entry.labels(fields, missing)) +
+                                *vss.Forms.Entry.formMarkup(path, fields, button, r.body) }
+                            emit @FormRefused { form: path, missing: missing }
+                        }
+                    } else {
+                        emit *Vein.Web.Http.@Html { markup: heading + *vss.Forms.Entry.formMarkup(path, fields, button, "") }
+                    }
+                }
+            }
+        }
+
+        // ---- the form's text ------------------------------------------------------------------------------------------
+
+        // The <form>: one input per field, each holding what `body` posted for it (escaped), then the button.
+        shared("The <form> at a path: one input per name=label field, each holding what a body posted for it, escaped.")
+        fn formMarkup(at: string, list: string, label: string, body: string) return string {
+            var inputs = ""
+            target split(list, ";") as f {
+                let n = trim(before(f, "="))
+                if not (n == "") {
+                    let shown = escaped(after(f, "="))
+                    var kept = ""
+                    if not (body == "") { kept = " value=\"" + escaped(valueOf(body, n)) + "\"" }
+                    inputs += "<input name=\"\(n)\" placeholder=\"\(shown)\" aria-label=\"\(shown)\"\(kept)>"
+                }
+            }
+            return "<form method=\"post\" action=\"\(at)\">" + inputs + "<button>" + escaped(label) + "</button></form>"
+        }
+
+        // The required names (in the order `wanted` lists them) whose posted value is blank, comma-separated.
+        shared("The required names (comma-separated) whose value in a posted body is blank, comma-separated.")
+        fn blanks(list: string, wanted: string, body: string) return string {
+            var out = ""
+            target split(wanted, ",") as q {
+                let n = trim(q)
+                if not (n == "") and trim(valueOf(body, n)) == "" {
+                    if not (out == "") { out += "," }
+                    out += n
+                }
+            }
+            return out
+        }
+
+        // The labels of the comma-separated names, as the form shows them, joined with ", ".
+        shared("The labels the fields give to comma-separated names, joined with a comma and a space.")
+        fn labels(list: string, names: string) return string {
+            var out = ""
+            target split(names, ",") as q {
+                var shown = q
+                target split(list, ";") as f {
+                    if trim(before(f, "=")) == q { shown = after(f, "=") }
+                }
+                if not (out == "") { out += ", " }
+                out += escaped(shown)
+            }
+            return out
+        }
+
+        // ---- reading a posted body (application/x-www-form-urlencoded) ------------------------------------------------
+
+        // The decoded value of `name` in `body`; the first one when posted twice; "" when absent.
+        shared("The decoded value of a name in a urlencoded body; the first when posted twice; empty when absent.")
+        fn valueOf(body: string, name: string) return string {
+            var found = ""
+            var seen = false
+            target split(body, "&") as pair {
+                if not seen and decoded(before(pair, "=")) == name {
+                    found = decoded(after(pair, "="))
+                    seen = true
+                }
+            }
+            return found
+        }
+
+        // `+` is a space; %XX is a byte, and bytes of one UTF-8 character are put back together.
+        shared("One urlencoded piece as text: + is a space, %XX bytes are put back together as UTF-8.")
+        fn decoded(s: string) return string {
+            let t = replace(s, "+", " ")
+            let n = len(t)
+            var out = ""
+            var i = 0
+            var cp = 0
+            var more = 0
+            while i < n {
+                var b = -1
+                if t[i] == "%" and i + 2 <= n - 1 {
+                    let hi = hexOf(t[i + 1])
+                    let lo = hexOf(t[i + 2])
+                    if hi >= 0 and lo >= 0 { b = hi * 16 + lo }
+                }
+                if b < 0 {
+                    out += t[i]
+                    more = 0
+                    i += 1
+                } else {
+                    if b < 128 {
+                        out += chr(b)
+                        more = 0
+                    } else if b < 192 {
+                        if more > 0 {
+                            cp = cp * 64 + (b - 128)
+                            more -= 1
+                            if more == 0 { out += character(cp) }
+                        }
+                    } else if b < 224 {
+                        cp = b - 192
+                        more = 1
+                    } else if b < 240 {
+                        cp = b - 224
+                        more = 2
+                    } else {
+                        cp = b - 240
+                        more = 3
+                    }
+                    i += 3
+                }
+            }
+            return out
+        }
+
+        // A code point as text: past U+FFFF as two UTF-16 halves, since chr() keeps one 16-bit unit (COMPILER-LIMITS L11).
+        shared("A code point as text, past U+FFFF as two UTF-16 halves.")
+        fn character(cp: int) return string {
+            if cp < 65536 { return chr(cp) }
+            let v = cp - 65536
+            return chr(55296 + v / 1024) + chr(56320 + v % 1024)
+        }
+
+        shared("The value of one hex digit, or -1.")
+        fn hexOf(c: string) return int { return indexOf("0123456789abcdef", lower(c)) }
+
+        // Text safe inside an element or a quoted attribute.
+        shared("Text made safe inside an element or a quoted attribute (& < > and the double quote).")
+        fn escaped(s: string) return string {
+            return replace(replace(replace(replace(s, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;")
+        }
+
+        // Before / after the first `sep` (no `sep`: all of it / "").
+        shared("The text before the first separator (all of it when there is none).")
+        fn before(s: string, sep: string) return string {
+            let at = indexOf(s, sep)
+            if at < 0 { return s }
+            return substring(s, 0, at)
+        }
+        shared("The text after the first separator (empty when there is none).")
+        fn after(s: string, sep: string) return string {
+            let at = indexOf(s, sep)
+            if at < 0 { return "" }
+            return substring(s, at + len(sep), len(s) - at - len(sep))
+        }
+    }
+}

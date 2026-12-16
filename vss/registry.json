@@ -2291,6 +2291,123 @@
       ],
       "differsFrom": "vss.Keep holds key=value TEXT and writes `wait` seconds after a burst (a game's account); Records hands the file to the program's loom (identities) and writes at once, coalesced per event round. Vein.Desktop's !DocumentFiles is the window's round (a $Document, Open…/Save clicks, file dialogs, recents) and saves only when the person clicks; core.Save writes one value per @Save.",
       "reason": "apps/tasks and samples/desktop/todo hand-roll the same file round — read at start, ready after, first run when missing, save after a change but never before the read — and with Commands it is the last hand-rolled part of apps/tasks."
+    },
+    {
+      "bundle": "vss.Forms",
+      "shard": "*vss.Forms.Entry.!Form",
+      "path": "vss/candidates/web/Forms/Forms.vein",
+      "status": "candidate",
+      "run": "2026-12-16T0627Z",
+      "uses": [
+        "*Vein.Web.Http.@Request { path, method, body } (stdlib; the body is read, so it works under veinc serve and in a --ticks test alike)",
+        "*Vein.Web.Http.@Html (stdlib; every fragment emitted while the request is heard)",
+        "*vss.Page.Document.!Page (candidate; assembles the answer in the same request: vss/compositions/greeted_site)",
+        "*vss.Nav.Links.!Nav (candidate; the form's path is one of its links: greeted_site)",
+        "the name=label;… setting convention of vss.Nav's `links`"
+      ],
+      "declares": [
+        "@FormValue { form, name, value } (shared; one per field of a good post)",
+        "@Submitted { form, fields } (shared; after the values)",
+        "@FormRefused { form, missing } (shared; a required field left blank)",
+        "fns formMarkup, blanks, labels, valueOf, decoded, character, hexOf, escaped, before, after (shared in Entry: a copy reaches its template's fns only by full path)"
+      ],
+      "settings": [
+        "path: string = \"/form\" — the path the form lives at",
+        "fields: string = \"who=your name\" — name=label pairs separated by ';'",
+        "required: string = \"\" — names that may not be blank, separated by ','",
+        "button: string = \"send\" — the button's text",
+        "heading: string = \"\" — markup above the form (GET and a refused post)",
+        "thanks: string = \"<p>Thanks.</p>\" — markup a good post answers with; {name} becomes that value, escaped",
+        "problem: string = \"<p>Please fill in: {missing}.</p>\" — markup above a refused form; {missing} the blank fields' labels"
+      ],
+      "compositions": [
+        "vss/compositions/greeted_site"
+      ],
+      "tests": [
+        "vss/candidates/web/Forms/tests/posts.vein",
+        "vss/candidates/web/Forms/tests/tunes.vein"
+      ],
+      "guarantees": [
+        {
+          "name": "a GET at the path writes the form, and nothing else is said",
+          "given": [
+            "the copy's `fields`, `heading`, `button`"
+          ],
+          "when": "@Request { path, method GET }",
+          "then": [
+            "one @Html: heading + <form method=post action=path> with one input per field + the button",
+            "no @FormValue, @Submitted or @FormRefused"
+          ],
+          "test": "vss/candidates/web/Forms/tests/posts.vein"
+        },
+        {
+          "name": "a good post is decoded from its body and said, value by value, then @Submitted",
+          "given": [
+            "a body with +, %XX and UTF-8 of 1 to 4 bytes"
+          ],
+          "when": "@Request { path, method POST, body }",
+          "then": [
+            "one @FormValue per field, in `fields` order, decoded; a name posted twice keeps its first value",
+            "@Submitted { fields: how many }",
+            "@Html: `thanks` with each {name} filled, escaped"
+          ],
+          "test": "vss/candidates/web/Forms/tests/tunes.vein"
+        },
+        {
+          "name": "a blank required field refuses the post and keeps what was typed",
+          "given": [
+            "`required` names a field posted empty or as spaces"
+          ],
+          "when": "@Request { path, method POST }",
+          "then": [
+            "@FormRefused { missing: the names, in `required` order }",
+            "no @FormValue, no @Submitted",
+            "@Html: heading + problem (labels) + the form with each typed value, escaped"
+          ],
+          "test": "vss/candidates/web/Forms/tests/tunes.vein"
+        },
+        {
+          "name": "each copy answers only its own path",
+          "given": [
+            "two copies at /contact and /join"
+          ],
+          "when": "a POST to /join",
+          "then": [
+            "only /join's events and markup"
+          ],
+          "test": "vss/candidates/web/Forms/tests/tunes.vein"
+        }
+      ],
+      "results": {
+        "run": "2026-12-16T0627Z",
+        "by": "veinc run (interpreter)",
+        "tests": {
+          "vss/candidates/web/Forms/tests/posts.vein": "pass",
+          "vss/candidates/web/Forms/tests/tunes.vein": "pass",
+          "vss/compositions/greeted_site/greeted_site.vein": "pass"
+        }
+      },
+      "targets": [
+        {
+          "runtime": "interpreter",
+          "ok": true,
+          "what": "the 2 tests and vss/compositions/greeted_site under veinc run; greeted_site also by hand under veinc serve (GET, a UTF-8 POST, a blank POST, a 404)",
+          "at": "2026-12-16T0627Z"
+        },
+        {
+          "runtime": "csharp",
+          "ok": false,
+          "what": "not tried: split/trim are interpreter-only (RULES 28a), so a host runs a copier interpreted",
+          "at": "2026-12-16T0627Z"
+        }
+      ],
+      "handRolledIn": [
+        "samples/web_site.vein (Greet)",
+        "samples/web_app/web_app.vein (the /greet route)",
+        "vss/compositions/linked_site (Greet)"
+      ],
+      "differsFrom": "vss.Page assembles fragments into a document and vss.Nav writes a link bar; neither reads a request's body or writes a form. Vein.Web's &Form builder writes ONE input with fixed markup and nothing answers it; Form owns the whole round at one path: GET form, POST decoded from the body (so it does not depend on the host parsing fields, COMPILER-LIMITS L5), required fields refused with typed values kept, escaped, and each value said as an event.",
+      "reason": "Three programs hand-write the same GET-form/POST-answer round at /greet, each reading `r.who` (served requests only), none checking a blank, all echoing the value unescaped. With Page and Nav it was the last hand-written part of a small site."
     }
   ],
   "gates": {
@@ -2323,6 +2440,7 @@
     "2026-12-10T1236Z": "vss/check-all.sh: ALL PASS (141 checks, 107 runs, unchanged: no file added). dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added.",
     "2026-12-10T1836Z": "vss/check-all.sh now fresh by default (git-ignored files under vss/ moved aside first; --warm, --both). ALL PASS (fresh) twice: 191 checks, 141 runs. dotnet test src/Vein.Tests: 2616/2625, the 9 known container-only failures. No shard added.",
     "2026-12-15T1827Z": "check/run/integration: see vss/reports/2026-12-15T1827Z.md",
-    "2026-12-16T0027Z": "check/run/integration: see vss/reports/2026-12-16T0027Z.md — ALL PASS (fresh), 204 check ok, 151 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures."
+    "2026-12-16T0027Z": "check/run/integration: see vss/reports/2026-12-16T0027Z.md — ALL PASS (fresh), 204 check ok, 151 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
+    "2026-12-16T0627Z": "check/run/integration: see vss/reports/2026-12-16T0627Z.md"
   }
 }

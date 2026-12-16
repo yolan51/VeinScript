@@ -342,6 +342,26 @@ l10.vein:3:1: warning VS0413: 'lines' is a var of shard A, not of B: a shard's v
 `veinc run` then prints `count 2`: the built-in ran. The check probably looks the name up among other shards' vars
 before asking whether it is a call. (Also: the warning's column is 1, not the call's.)
 
+## L11. `chr(n)` keeps only the low 16 bits of a code point past U+FFFF, silently (2026-12-16T0627Z)
+
+`chr(128578)` (U+1F642, an emoji) answers one character, U+F642 — the code point cut to 16 bits — with no
+diagnostic, on the interpreter (`Interp.cs`: `((char)AsLong(args[0])).ToString()`). RULES 28a says `chr(n)` converts
+"from a codepoint", and `chr(code(c) + 1)` is the next letter, so a program decoding text (UTF-8 bytes, `&#…;`
+entities, JSON `\u` pairs) gets a wrong character for anything outside the Basic Multilingual Plane.
+
+```vein
+bundle Cp by you {
+    shard S { run once { do *Vein.Console.Io.print("\(len(chr(128578))) \(code(chr(128578)))") } }
+}
+```
+```
+ok                      (check)
+1 63042                 (run: one character, U+F642; expected the emoji, two UTF-16 units)
+```
+Found writing vss.Forms (decoding a posted body's `%F0%9F%99%82`). Workaround in
+vss/candidates/web/Forms/Forms.vein `character(cp)`: past U+FFFF, `chr(55296 + v / 1024) + chr(56320 + v % 1024)`
+with `v = cp - 65536` (the UTF-16 surrogate pair), which `tests/tunes.vein` checks. Not tried compiled.
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must

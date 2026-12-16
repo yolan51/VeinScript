@@ -1,0 +1,7 @@
+# The project's values (D21). Each line is asserted by the program: delete one and its check FAILs.
+[vsscomp.GreetedSite]
+# The NEW candidate's settings: the copy has no heading and thanks with "<p>Thanks.</p>".
+Hello.heading = "<h1>Say hello</h1>"
+Hello.thanks = "<h1>Hello {who}</h1>"
+# The EARLIER candidate's setting: the copy lists two links; the site's menu has three, in this order.
+Menu.links = "/=Home;/greet=Say hello;/about=About"
