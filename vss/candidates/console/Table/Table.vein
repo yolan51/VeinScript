@@ -1,0 +1,157 @@
+// vss/candidates/console/Table/Table.vein — CANDIDATE (VSS shard factory, 2026-12-16T1227Z).
+//
+//   shard Scores from *vss.Table.Columns.!Table { tune table = "scores"  tune columns = "name|points|grade" }
+//   target $Score by Score.points as s { emit @TableRow { table: "scores", cells: "\(s.Score.name)|\(s.Score.points)|A" } }
+//   emit @TableDone { table: "scores" }                         the rows are said: print them as a table
+//   hear @Tabled as t { … t.text … }                            what was printed, as one text
+//
+// Four programs line columns up by hand. samples/console_tool.vein's @Show prints `padRight("name", 16) +
+// padLeft("points", 6) + "  grade"`, then each row with the same widths — a name of 17 letters pushes its row out of
+// line — and sorts ascending because "a query has no descending yet". samples/text_pad.vein does the same with 4 and
+// 12. apps/tasks/tasks.vein's list pads the number to 3. vss/compositions/kept_ledger builds "[ ] 2 call the bank;"
+// lines into one text and splits it again to print them. Each picks its widths by hand, before it has seen the data.
+//
+// The ideas: the program says ROWS, as events, in the order it wants them (a `target … by` sorts); the template owns
+// the LOOK (widths from the widest cell of each column, the header and its rule, numbers to the right, the gap); a
+// @TableDone says the rows are over, so an empty table is said too (`empty`). `reverse` and `limit` give the top N
+// of an ascending query. One copy prints one table (`table`); several copies, several tables. What was printed is
+// said back as @Tabled, so a page, a log or a test can use the same text.
+bundle Table by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every stdlib name below is written in full.
+
+    publicator Columns {
+        shared("One row of a table: its cells in order, separated by the copy's `sep` ('|' unless tuned).")
+        event @TableRow { table: string = "table", cells: string = "" }
+
+        shared("The rows of `table` are all said: print them now (no row: the copy's `empty` line).")
+        event @TableDone { table: string = "table" }
+
+        shared("A table was printed: how many rows, and its lines joined by newlines.")
+        event @Tabled { table: string = "table", rows: int = 0, text: string = "" }
+
+        shared("The cell at `i` of a row (0 first), trimmed; past the end, empty.")
+        fn cellAt(cells: string, sep: string, i: int) return string {
+            let all = split(cells, sep)
+            if i < len(all) { return trim(all[i]) }
+            return ""
+        }
+
+        shared("`text` repeated `times` times; empty below 1.")
+        fn repeated(text: string, times: int) return string {
+            var all = ""
+            repeat times { all += text }
+            return all
+        }
+
+        shared("Copy it: collects @TableRow cells for one table, prints them in lined-up columns on @TableDone.")
+        shard Table {
+            tune("Which table this copy prints: it reads only @TableRow / @TableDone naming it.")
+            var table: string = "table"
+            tune("The header's cells, separated by `sep` (\"name|points\"); empty: no header.")
+            var columns: string = ""
+            tune("What separates two cells in a row and in `columns`.")
+            var sep: string = "|"
+            tune("Spaces between two columns.")
+            var gap: int = 2
+            tune("A column whose every filled cell is a number is aligned to the right.")
+            var numbersRight: bool = true
+            tune("Repeated under each header cell, cut to its width, as a rule line (\"-\"); empty: no rule line.")
+            var rule: string = "-"
+            tune("The line printed for a table with no rows; empty: print nothing at all.")
+            var empty: string = "(nothing)"
+            tune("Print the rows last-said first (the top of an ascending query).")
+            var reverse: bool = false
+            tune("At most this many rows (after `reverse`); 0: every row.")
+            var limit: int = 0
+            tune("Print the table; false: only say it as @Tabled.")
+            var echo: bool = true
+
+            var held: list<string> = []
+
+            hear @TableRow as r {
+                if r.table == table { held += r.cells }
+            }
+
+            hear @TableDone as d {
+                if d.table == table {
+                    let n = len(held)
+                    var shown: list<string> = []
+                    repeat n as i {
+                        var k = i
+                        if reverse { k = n - 1 - i }
+                        if limit <= 0 or len(shown) < limit { shown += held[k] }
+                    }
+                    held = []
+
+                    var heads = 0
+                    if not (columns == "") { heads = len(split(columns, sep)) }
+                    var cols = heads
+                    target shown as row {
+                        let c = len(split(row, sep))
+                        if c > cols { cols = c }
+                    }
+
+                    // Per column: the widest cell (the header's included), how many cells are filled, how many are numbers.
+                    var widths: list<int> = []
+                    var filled: list<int> = []
+                    var numbers: list<int> = []
+                    repeat cols as j {
+                        widths += len(*vss.Table.Columns.cellAt(columns, sep, j))
+                        filled += 0
+                        numbers += 0
+                    }
+                    target shown as row {
+                        repeat cols as j {
+                            let cell = *vss.Table.Columns.cellAt(row, sep, j)
+                            if len(cell) > widths[j] { widths[j] = len(cell) }
+                            if not (cell == "") {
+                                filled[j] = filled[j] + 1
+                                if isNumber(cell) { numbers[j] = numbers[j] + 1 }
+                            }
+                        }
+                    }
+
+                    let space = *vss.Table.Columns.repeated(" ", gap)
+                    var out: list<string> = []
+                    if len(shown) == 0 {
+                        if not (empty == "") { out += empty }
+                    } else {
+                        var body: list<string> = []
+                        if heads > 0 { body += columns }
+                        target shown as row { body += row }
+                        target body as row {
+                            var line = ""
+                            repeat cols as j {
+                                let cell = *vss.Table.Columns.cellAt(row, sep, j)
+                                if j > 0 { line += space }
+                                if numbersRight and numbers[j] > 0 and numbers[j] == filled[j] {
+                                    line += padLeft(cell, widths[j])
+                                } else if j == cols - 1 {
+                                    line += cell
+                                } else {
+                                    line += padRight(cell, widths[j])
+                                }
+                            }
+                            // A short row's missing cells leave spaces at the end: a line never ends in one.
+                            while endsWith(line, " ") { line = substring(line, 0, len(line) - 1) }
+                            out += line
+                            if heads > 0 and Index == 0 and not (rule == "") {
+                                var under = ""
+                                repeat cols as j {
+                                    if j > 0 { under += space }
+                                    under += substring(*vss.Table.Columns.repeated(rule, widths[j]), 0, widths[j])
+                                }
+                                out += under
+                            }
+                        }
+                    }
+
+                    if echo {
+                        target out as l { emit *Vein.Console.Io.@Print { text: l } }
+                    }
+                    emit @Tabled { table: table, rows: len(shown), text: join(out, "\n") }
+                }
+            }
+        }
+    }
+}

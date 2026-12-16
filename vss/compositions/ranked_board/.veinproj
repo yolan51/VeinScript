@@ -1,0 +1,4 @@
+{
+  "Principal": "ranked_board.vein",
+  "Bundles": [ "../../candidates/console" ]
+}

@@ -1,0 +1,64 @@
+// Table: every setting changed at a copy — two copies print two tables from one program.
+//   veinc run vss/candidates/console/Table/tests/tunes.vein --ticks 30
+// Top: columns name;points;grade with sep ";", gap 1, a "=-" rule cut to each width, numbers left
+// (numbersRight = false), the last-said rows first (reverse), at most 2 (limit), no empty line, not printed (echo).
+// Plain: the defaults, at table "plain", given Top's rows too — it must print none of them.
+bundle Tunes by vsstest {
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Top from *vss.Table.Columns.!Table {
+        tune table = "top"  tune columns = "name;points;grade"  tune sep = ";"  tune gap = 1  tune rule = "=-"
+        tune numbersRight = false  tune reverse = true  tune limit = 2  tune empty = ""  tune echo = false
+    }
+    shard Plain from *vss.Table.Columns.!Table { tune table = "plain" }
+
+    shard Check {
+        var bad = 0
+        var tops = 0
+        var plains = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            // An ascending query's order: the last two are the top two.
+            emit @TableRow { table: "top", cells: "Linus;71;C" }
+            emit @TableRow { table: "plain", cells: "p|1" }
+            emit @TableRow { table: "top", cells: "Grace Hopper;88;B" }
+            emit @TableRow { table: "top", cells: "Ada;95;A" }
+            emit @TableDone { table: "top" }
+            emit @TableDone { table: "top" }
+            emit @TableDone { table: "plain" }
+        }
+
+        hear @Tabled as t {
+            if t.table == "top" {
+                tops += 1
+                if tops == 1 {
+                    do yes(t.rows == 2 and
+                        t.text == "name         points grade\n=-=-=-=-=-=- =-=-=- =-=-=\nAda          95     A\nGrace Hopper 88     B",
+                        "header, a cut rule, gap 1, numbers left, the last two rows first")
+                }
+                if tops == 2 {
+                    do yes(t.rows == 0 and t.text == "", "empty = \"\": a table with no row is no line ('\(t.text)')")
+                }
+            }
+            if t.table == "plain" {
+                plains += 1
+                do yes(t.rows == 1 and t.text == "p  1", "the other copy kept only its own row, with its own sep and gap")
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                do yes(tops == 2 and plains == 1, "two tables from Top, one from Plain (\(tops), \(plains))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

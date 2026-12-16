@@ -1,0 +1,6 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.RankedBoard]
+# The earlier candidate Typist, at its Keys copy: the session (the copy types only "top").
+Keys.lines = "add Ada Lovelace 95; add Alan Mathison Turing 99; add Bob 60; add Nobody; top"
+# The NEW candidate Table, at its Board copy: the top three (the copy prints every row).
+Board.limit = 3

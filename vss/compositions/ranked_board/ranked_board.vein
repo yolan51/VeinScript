@@ -1,0 +1,107 @@
+// vss/compositions/ranked_board — samples/console_tool.vein's score board, assembled.
+//   veinc run vss/compositions/ranked_board/ranked_board.vein --ticks 200
+//
+// samples/console_tool.vein cuts its lines by hand (`parts[0] == "show"`), prints its prompt in three places, and
+// prints its table with widths it picked before seeing the data (`padRight(name, 16)`, `padLeft(points, 6)`): a name
+// of 17 letters pushes its row out of line. It sorts ascending because "a query has no descending yet".
+// Here the earlier candidate Commands (copy Cmds) reads each line and says @Commanded at the verb identity; the NEW
+// candidate Table (copy Board) prints the board: the program says one @TableRow per score, in its query's order, and
+// @TableDone. Widths come from the data, the points line up to the right, and `reverse` with `limit` (vein.settings: 3)
+// is "the top three" of an ascending query. The session is played by the earlier candidate Typist (copy Keys).
+// The program's own part: what add and top do, and a grade.
+bundle RankedBoard by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Table"
+
+    shape $Tally { name: string, points: int }
+    mark #Score
+    mark #Add
+    mark #Top
+
+    shard Keys from *vss.Typist.Keys.!Typist { tune lines = "top"  tune first = 5  tune gap = 5 }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "score> "  tune commandLine = false }
+    shard Board from *vss.Table.Columns.!Table { tune table = "board"  tune columns = "name|points|grade"  tune reverse = true }
+
+    fn grade(points: int) return string {
+        if points >= 90 { return "A" }
+        if points >= 75 { return "B" }
+        return "C"
+    }
+
+    shard Start {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <name> <points>   a score" }
+            mark add #Usable #Add
+            let top = spawn()
+            attach $Verb to top { word: "top", usage: "top                   the board, best first" }
+            mark top #Usable #Top
+            // console_tool's two seeds.
+            let grace = spawn()
+            attach $Tally to grace { name: "Grace Hopper", points: 88 }
+            mark grace #Score
+            let linus = spawn()
+            attach $Tally to linus { name: "Linus", points: 71 }
+            mark linus #Score
+        }
+    }
+
+    shard Scores {
+        hear @Commanded as c {
+            if c.what carries #Add {
+                let parts = words(c.rest)
+                let n = len(parts)
+                if n < 2 or not isNumber(parts[n - 1]) {
+                    emit @Refused { who: 0, what: c.what, why: "type a name, then the points — e.g. `add Ada Lovelace 95`" }
+                } else {
+                    let s = spawn()
+                    attach $Tally to s { name: join(slice(parts, 0, n - 1), " "), points: int(parts[n - 1]) }
+                    mark s #Score
+                }
+            }
+            if c.what carries #Top {
+                target $Tally #Score by Tally.points as s {
+                    emit @TableRow { table: "board", cells: "\(s.Tally.name)|\(s.Tally.points)|\(grade(s.Tally.points))" }
+                }
+                emit @TableDone { table: "board" }
+            }
+        }
+    }
+
+    shard Check {
+        var board = ""
+        var rows = 0
+        var refusals = 0
+
+        hear @Tabled as t {
+            board = t.text
+            rows = t.rows
+        }
+        hear @Refused as r { refusals += 1 }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")      // ends the prompt's line, so an ok or FAIL starts its own
+            var bad = 0
+            if d.lines == 5 and refusals == 1 {
+                do print("ok   Typist typed the 5 lines of vein.settings (the copy has 1); `add Nobody` was refused")
+            } else {
+                do print("FAIL typed \(d.lines) lines, \(refusals) refusals")
+                bad += 1
+            }
+            let want = "name                  points  grade\n" +
+                "--------------------  ------  -----\n" +
+                "Alan Mathison Turing      99  A\n" +
+                "Ada Lovelace              95  A\n" +
+                "Grace Hopper              88  B"
+            if rows == 3 and board == want {
+                do print("ok   the board is the top 3 of 5 (vein.settings' Board.limit), widths from a 20-letter name")
+            } else {
+                do print("FAIL the board (\(rows) rows):\n\(board)")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}

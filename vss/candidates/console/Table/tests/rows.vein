@@ -1,0 +1,66 @@
+// Table, as copied (only `table` named): rows said as events become lined-up columns on @TableDone.
+//   veinc run vss/candidates/console/Table/tests/rows.vein --ticks 30
+// 1. three rows, no header: the first column as wide as its widest cell, the numbers to the right.
+// 2. a row for another table is not this copy's; @TableDone with no row says the `empty` line.
+// 3. ragged rows: a missing cell is empty, a line never ends in spaces; a column of words and numbers stays left.
+// 4. every table starts empty: the rows of 1 are not printed again.
+bundle Rows by vsstest {
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Scores from *vss.Table.Columns.!Table { tune table = "scores" }
+
+    shard Check {
+        var bad = 0
+        var seen = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit @TableRow { table: "scores", cells: "Ada Lovelace|95" }
+            emit @TableRow { table: "scores", cells: "Linus|71" }
+            emit @TableRow { table: "other", cells: "not|mine" }
+            emit @TableRow { table: "scores", cells: " Grace | 88 " }
+            emit @TableDone { table: "scores" }
+            emit @TableDone { table: "scores" }
+            emit @TableRow { table: "scores", cells: "a|1|x" }
+            emit @TableRow { table: "scores", cells: "bb" }
+            emit @TableRow { table: "scores", cells: "c|22|y" }
+            emit @TableDone { table: "scores" }
+            emit @TableRow { table: "scores", cells: "x|abc" }
+            emit @TableRow { table: "scores", cells: "yy|5" }
+            emit @TableDone { table: "scores" }
+        }
+
+        hear @Tabled as t {
+            seen += 1
+            if seen == 1 {
+                do yes(t.table == "scores" and t.rows == 3 and
+                    t.text == "Ada Lovelace  95\nLinus         71\nGrace         88",
+                    "three rows in two columns, cells trimmed, numbers right, the other table's row left out")
+            }
+            if seen == 2 {
+                do yes(t.rows == 0 and t.text == "(nothing)", "no row: the empty line (\(t.rows) rows, '\(t.text)')")
+            }
+            if seen == 3 {
+                do yes(t.rows == 3 and t.text == "a    1  x\nbb\nc   22  y",
+                    "a ragged row: missing cells empty, no line ends in spaces, the rows of 1 not again")
+            }
+            if seen == 4 {
+                do yes(t.text == "x   abc\nyy  5", "a column of words and a number stays left")
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                do yes(seen == 4, "four tables said (\(seen))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}
