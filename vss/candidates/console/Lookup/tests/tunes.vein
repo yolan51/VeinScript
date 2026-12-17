@@ -1,0 +1,85 @@
+// Lookup.Lookup with every tune changed at the copy: keyIn = "name" (the registry's $Name), whole = true (the whole
+// rest is the key), caseless = false, and its three answers; then `!Ask.keyIn = "handle"` and `!Ask.whole = false` at
+// run time (D28, landing at the commit).
+//   veinc run vss/candidates/console/Lookup/tests/tunes.vein --ticks 30
+// One #Aimed verb, "greet" (#Greet). Named things "Ada Lovelace", "ada lovelace" (another one: case counts) and
+// "Bo" twice; one thing with a $Handle "7" and no $Name. Typed: "greet Ada Lovelace" (the whole rest), "greet ADA
+// LOVELACE" (no: case counts), "greet" (no key), "greet Bo" (two), "greet 7" (no $Name says 7); then, after the
+// settings change at frame 10, "greet 7 hello there" (a handle, the rest passed on).
+bundle LookupTunes by vsstest {
+    need "vss.Commands"
+    need "vss.Lookup"
+    need "Vein.Console"
+
+    mark #Greet
+
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "" }
+    shard Ask from *vss.Lookup.Handles.!Lookup {
+        tune keyIn = "name"
+        tune whole = true
+        tune caseless = false
+        tune blank = "{verb} whom?"
+        tune missing = "no one is {key}"
+        tune twice = "which {key}?"
+    }
+
+    shard Seed {
+        var ada: Entity = 0
+        var seven: Entity = 0
+
+        run once {
+            let greet = spawn()
+            attach $Verb to greet { word: "greet", usage: "greet <name>" }
+            mark greet #Usable #Greet #Aimed
+            let a = spawn()
+            attach $Name to a { text: "Ada Lovelace" }
+            ada = a
+            let other = spawn()
+            attach $Name to other { text: "ada lovelace" }
+            repeat 2 {
+                let b = spawn()
+                attach $Name to b { text: "Bo" }
+            }
+            let s = spawn()
+            attach $Handle to s { key: "7" }
+            seven = s
+        }
+
+        var pointed = ""
+        var whys = ""
+        hear @Pointed as p {
+            var who = "?"
+            if p.at == ada { who = "ada" }
+            if p.at == seven { who = "seven" }
+            pointed += "[\(who):\(p.key):\(p.rest)]"
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "greet Ada Lovelace" } }
+            if t.frame == 4 { emit *Vein.Console.Io.@Input { text: "greet ADA LOVELACE" } }
+            if t.frame == 5 { emit *Vein.Console.Io.@Input { text: "greet" } }
+            if t.frame == 6 { emit *Vein.Console.Io.@Input { text: "greet Bo" } }
+            if t.frame == 8 { emit *Vein.Console.Io.@Input { text: "greet 7" } }
+            if t.frame == 10 {
+                !Ask.keyIn = "handle"
+                !Ask.whole = false
+            }
+            if t.frame == 12 { emit *Vein.Console.Io.@Input { text: "greet 7 hello there" } }
+            if t.frame == 14 {
+                do print("")
+                if pointed == "[ada:Ada Lovelace:][seven:7:hello there]" {
+                    do print("ok   by $Name with the whole rest as the key; by $Handle, first word, once switched at run time")
+                } else {
+                    do print("FAIL pointed \(pointed)")
+                }
+                if whys == "[no one is ADA LOVELACE][greet whom?][which Bo?][no one is 7]" {
+                    do print("ok   case counts (caseless = false); blank, twice and missing say the copy's words")
+                } else {
+                    do print("FAIL refusals \(whys)")
+                }
+                do quit(0)
+            }
+        }
+    }
+}

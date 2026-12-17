@@ -1,0 +1,95 @@
+// Lookup.Lookup at its defaults, behind a vss.Commands copy: an #Aimed verb's first word is a $Handle key.
+//   veinc run vss/candidates/console/Lookup/tests/points.vein --ticks 30
+// Two #Aimed verbs, "done" (#Done) and "rename" (#Rename), and "add" (#Add, not #Aimed). Things with handles "1", "2",
+// "3"; "dup" twice ("dup" and "DUP": the same key when caseless); "4" on a #Dead thing. Typed: "done 2" (found),
+// "rename 3 buy  bread" (found, the words after the key passed on with their inner spaces), "done 9" (nothing),
+// "done" (no key), "done DUP" (two), "done 4" (only a #Dead one), "add 2" (not #Aimed: nothing looked up).
+// "quit" must end the run (frame 25 FAILs if it is still running).
+bundle LookupPoints by vsstest {
+    need "vss.Commands"
+    need "vss.Lookup"
+    need "Vein.Console"
+
+    mark #Done
+    mark #Rename
+    mark #Add
+
+    shard Cmds from *vss.Commands.Verbs.!Commands
+    shard Point from *vss.Lookup.Handles.!Lookup
+
+    shard Seed {
+        var two: Entity = 0
+        var three: Entity = 0
+
+        run once {
+            let done = spawn()
+            attach $Verb to done { word: "done", usage: "done <id>" }
+            mark done #Usable #Done #Aimed
+            let rename = spawn()
+            attach $Verb to rename { word: "rename", usage: "rename <id> <title>" }
+            mark rename #Usable #Rename #Aimed
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>" }
+            mark add #Usable #Add
+            repeat 3 as i {
+                let t = spawn()
+                attach $Handle to t { key: "\(i + 1)" }
+                if i == 1 { two = t }
+                if i == 2 { three = t }
+            }
+            let d1 = spawn()
+            attach $Handle to d1 { key: "dup" }
+            let d2 = spawn()
+            attach $Handle to d2 { key: "DUP" }
+            let gone = spawn()
+            attach $Handle to gone { key: "4" }
+            mark gone #Dead
+        }
+
+        var pointed = ""
+        var whys = ""
+        hear @Pointed as p {
+            var who = "?"
+            if p.at == two { who = "two" }
+            if p.at == three { who = "three" }
+            var verb = "?"
+            if p.what carries #Done { verb = "done" }
+            if p.what carries #Rename { verb = "rename" }
+            pointed += "[\(verb):\(who):\(p.key):\(p.rest)]"
+        }
+        hear @Refused as r { whys += "[\(r.why)]" }
+
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "done 2" } }
+            if t.frame == 4 { emit *Vein.Console.Io.@Input { text: "rename 3 buy  bread" } }
+            if t.frame == 6 { emit *Vein.Console.Io.@Input { text: "done 9" } }
+            if t.frame == 8 { emit *Vein.Console.Io.@Input { text: "done" } }
+            if t.frame == 10 { emit *Vein.Console.Io.@Input { text: "done DUP" } }
+            if t.frame == 12 { emit *Vein.Console.Io.@Input { text: "done 4" } }
+            if t.frame == 14 { emit *Vein.Console.Io.@Input { text: "add 2" } }
+            if t.frame == 16 {
+                do print("")     // ends the prompt's line, so an ok or FAIL starts its own
+                if pointed == "[done:two:2:][rename:three:3:buy  bread]" {
+                    do print("ok   done 2 and rename 3 found their one thing; the words after the key kept their spaces")
+                } else {
+                    do print("FAIL pointed \(pointed)")
+                }
+                if whys == "[nothing is called 9][say which one: done <key>][more than one is called DUP][nothing is called 4]" {
+                    do print("ok   a missing key, no key, a key two carry (caseless) and a #Dead one's key were refused")
+                } else {
+                    do print("FAIL refusals \(whys)")
+                }
+                if not (contains(pointed, "[add")) {
+                    do print("ok   a verb that is not #Aimed looks nothing up")
+                } else {
+                    do print("FAIL add was looked up")
+                }
+            }
+            if t.frame == 18 { emit *Vein.Console.Io.@Input { text: "quit" } }
+            if t.frame == 25 {
+                do print("FAIL the quit word did not end the run")
+                do quit(1)
+            }
+        }
+    }
+}

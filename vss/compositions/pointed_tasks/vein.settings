@@ -1,0 +1,7 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.PointedTasks]
+# The NEW candidate Lookup, at its Point copy: apps/tasks' own words for a task that is not there, and for no id.
+Point.missing = "no task {key}"
+Point.blank = "usage: {verb} <id>"
+# The earlier candidate Table, at its Shown copy: what a list with no tasks prints.
+Shown.empty = "no tasks yet — add one with: add <title>"

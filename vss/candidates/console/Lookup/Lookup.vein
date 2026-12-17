@@ -1,0 +1,106 @@
+// vss/candidates/console/Lookup/Lookup.vein — CANDIDATE (VSS shard factory, 2026-12-17T1227Z).
+//
+//   shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "tasks> " }
+//   shard Point from *vss.Lookup.Handles.!Lookup { tune missing = "no task {key}" }
+//   attach $Verb to done { word: "done", usage: "done <id>" }   mark done #Usable #Done #Aimed
+//   attach $Handle to t { key: "\(nextId)" }                     the number a person types for this task
+//   hear @Pointed as p { if p.what carries #Done { target $Todo on p.at as t { mark t #Finished } } }
+//
+// apps/tasks/tasks.vein's `done`, `undo` and `remove` all mean "find task N, change it, or say it is not there", and
+// the program writes that twice: a `found` flag, a scan of every $Task comparing `t.Task.id == int(c.rest)`, a usage
+// error when the rest is not a number, "no task N" when nothing matched. Its FRICTION.md #3 names it as the pilot's
+// biggest design question: an fn cannot change the task, an SF cannot say whether it existed, so there is no helper
+// to write. vss.Commands (the verb) and vss.Menu (a whole line naming a #Usable $Option) stop just short of it: a
+// command's ARGUMENT that names one thing has nothing to resolve it.
+//
+// The ideas: the answer is not a helper but a stage, in the owner's own rule ("emit the next step"). A thing a person
+// can name wears $Handle { key }; a verb whose first word names one thing wears #Aimed. When vss.Commands says an
+// #Aimed verb was typed, the copy looks the key up (its $Handle key, or the registry's $Name text) and says
+// @Pointed { what: the verb, at: the thing, key, rest: the words after it } — the program acts on ONE identity with
+// `target … on p.at` (D22), never a scan of its own. A key nothing carries, a key two carry and no key at all are the
+// registry's @Refused about the verb, which vss.Commands already prints to stderr and turns into a one-shot run's
+// failCode. Every answer is a setting with {verb} and {key} in it. `whole` makes the whole rest the key (a name with
+// spaces). Only a thing that is not #Dead is found.
+bundle Lookup by vss {
+    need "vss.Commands"
+    // A copy carries this need (D39); every name below is still written in full, as in every vss template.
+
+    publicator Handles {
+        shared("What a person types to name this one (a task's number, a player's tag): what an #Aimed verb looks up.")
+        shape $Handle { key: string = "" }
+
+        shared("A $Verb whose first word names one thing: a Lookup copy finds it before the program hears it as @Pointed.")
+        mark #Aimed
+
+        shared("An #Aimed verb named one thing: `what` the verb, `at` the thing, `key` as typed, `rest` the words after the key.")
+        event @Pointed { what: Entity, at: Entity, key: string = "", rest: string = "", oneShot: bool = false }
+
+        shared("Whether two keys are the same, trimmed, with or without regard to case.")
+        fn sameKey(a: string, b: string, caseless: bool) return bool {
+            if caseless { return lower(trim(a)) == lower(trim(b)) }
+            return trim(a) == trim(b)
+        }
+
+        shared("`text` with {verb} and {key} written in.")
+        fn filled(text: string, verb: string, key: string) return string {
+            return replace(replace(text, "{verb}", verb), "{key}", key)
+        }
+
+        shared("Copy it: an #Aimed verb's first word is looked up among $Handle keys (or $Name texts): @Pointed, or @Refused.")
+        shard Lookup {
+            tune("Where a key is looked up: \"handle\" ($Handle.key) or \"name\" (the registry's $Name.text).")
+            var keyIn: string = "handle"
+            tune("The whole rest of the line is the key (a name with spaces); otherwise its first word, the rest passed on.")
+            var whole: bool = false
+            tune("Compare keys without regard to case.")
+            var caseless: bool = true
+            tune("Why an #Aimed verb typed with no key is refused; {verb} is the word typed.")
+            var blank: string = "say which one: {verb} <key>"
+            tune("Why a key nothing carries is refused; {key} is the key typed, {verb} the word.")
+            var missing: string = "nothing is called {key}"
+            tune("Why a key that two or more carry is refused; {key} and {verb} as above.")
+            var twice: string = "more than one is called {key}"
+
+            hear *vss.Commands.Verbs.@Commanded as c {
+                if c.what carries *vss.Lookup.Handles.#Aimed {
+                    let typed = trim(c.rest)
+                    var key = typed
+                    var after = ""
+                    if not whole and not (typed == "") {
+                        let first = words(typed)[0]
+                        key = first
+                        after = trim(substring(typed, len(first), len(typed)))
+                    }
+                    if key == "" {
+                        emit @Refused { who: 0, what: c.what, why: *vss.Lookup.Handles.filled(blank, c.verb, key) }
+                    } else {
+                        var hits = 0
+                        var at: Entity = 0
+                        if keyIn == "name" {
+                            target $Name not #Dead as n {
+                                if *vss.Lookup.Handles.sameKey(n.Name.text, key, caseless) {
+                                    hits += 1
+                                    at = n
+                                }
+                            }
+                        } else {
+                            target $Handle not #Dead as h {
+                                if *vss.Lookup.Handles.sameKey(h.Handle.key, key, caseless) {
+                                    hits += 1
+                                    at = h
+                                }
+                            }
+                        }
+                        if hits == 1 {
+                            emit @Pointed { what: c.what, at: at, key: key, rest: after, oneShot: c.oneShot }
+                        } else if hits == 0 {
+                            emit @Refused { who: 0, what: c.what, why: *vss.Lookup.Handles.filled(missing, c.verb, key) }
+                        } else {
+                            emit @Refused { who: 0, what: c.what, why: *vss.Lookup.Handles.filled(twice, c.verb, key) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,136 @@
+// vss/compositions/pointed_tasks — apps/tasks/tasks.vein's done, undo and remove, assembled.
+//   veinc run vss/compositions/pointed_tasks/pointed_tasks.vein --ticks 400
+//
+// apps/tasks writes "find task N, change it, or say it is not there" twice — a `found` flag, a scan comparing
+// `t.Task.id == int(c.rest)`, "usage: done <id>", "no task N" — and keeps `done` as a bool field set to true or false
+// (FRICTION.md #3: no helper could be written for it). Here a task wears the NEW candidate's $Handle { key: its number };
+// done, undo and remove are #Aimed verbs, so the NEW candidate Lookup (copy Point) finds the one task the number names
+// and says @Pointed, or refuses in apps/tasks' own words (vein.settings). The program acts on that ONE task with
+// `target … on p.at` (D22), and done is a mark (#Finished), never a field. The earlier candidates Commands (copy Cmds:
+// the verbs, help, quit, stderr for refusals), Table (copy Shown: the list, its widths from the data) and Typist (copy
+// Keys: the session) do the rest.
+// vein.settings: Point.missing = "no task {key}", Point.blank = "usage: {verb} <id>" (the new candidate's answers) and
+// Shown.empty (what an empty list prints).
+// The program's own part: the verbs, what add and each #Aimed verb do to the task, and saying the rows.
+bundle PointedTasks by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Lookup"
+    need "vss.Table"
+
+    shape $Todo { id: int, title: string }
+    mark #Todo
+    mark #Finished
+    mark #Add
+    mark #List
+    mark #Done
+    mark #Undo
+    mark #Remove
+
+    event @Listed { }
+
+    shard Keys from *vss.Typist.Keys.!Typist {
+        tune lines = "list; add buy milk; add pay bill; add call mum; done 2; done 9; done; remove 1; done 3; undo 3; list"
+        tune first = 5  tune gap = 5
+    }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "tasks> "  tune commandLine = false }
+    shard Point from *vss.Lookup.Handles.!Lookup
+    shard Shown from *vss.Table.Columns.!Table { tune table = "tasks"  tune columns = "id|done|task" }
+
+    shard Start {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>     a new task" }
+            mark add #Usable #Add
+            let list = spawn()
+            attach $Verb to list { word: "list", usage: "list            every task, oldest first" }
+            mark list #Usable #List
+            let done = spawn()
+            attach $Verb to done { word: "done", usage: "done <id>       mark one done" }
+            mark done #Usable #Done #Aimed
+            let undo = spawn()
+            attach $Verb to undo { word: "undo", usage: "undo <id>       mark it not done" }
+            mark undo #Usable #Undo #Aimed
+            let remove = spawn()
+            attach $Verb to remove { word: "remove", usage: "remove <id>     delete one" }
+            mark remove #Usable #Remove #Aimed
+        }
+    }
+
+    shard Tasks {
+        var nextId = 1
+
+        hear @Commanded as c {
+            if c.what carries #Add {
+                if c.rest == "" {
+                    emit @Refused { who: 0, what: c.what, why: "usage: add <title>" }
+                } else {
+                    let t = spawn()
+                    attach $Todo to t { id: nextId, title: c.rest }
+                    attach $Handle to t { key: "\(nextId)" }
+                    mark t #Todo
+                    nextId += 1
+                }
+            }
+            if c.what carries #List { emit @Listed { } }
+        }
+
+        // The one task the typed number names: no scan, no `found`, no "no task N" here.
+        hear @Pointed as p {
+            if p.what carries #Done { target $Todo on p.at as t { mark t #Finished } }
+            if p.what carries #Undo { target $Todo on p.at as t { unmark t #Finished } }
+            if p.what carries #Remove { target $Todo on p.at as t { destroy t } }
+        }
+
+        hear @Listed as l {
+            target $Todo #Todo by Todo.id as t {
+                var box = "[ ]"
+                if t carries #Finished { box = "[x]" }
+                emit @TableRow { table: "tasks", cells: "\(t.Todo.id)|\(box)|\(t.Todo.title)" }
+            }
+            emit @TableDone { table: "tasks" }
+        }
+    }
+
+    shard Check {
+        var lists: list<string> = []
+        var whys: list<string> = []
+
+        hear @Tabled as t {
+            if t.table == "tasks" { lists += t.text }
+        }
+        hear @Refused settled as r { whys += r.why }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")      // ends the prompt's line, so an ok or FAIL starts its own
+            var bad = 0
+            if len(lists) == 2 and lists[0] == "no tasks yet — add one with: add <title>" {
+                do print("ok   list before any task: vein.settings' Shown.empty line")
+            } else {
+                do print("FAIL the first list (Shown.empty): \(lists)")
+                bad += 1
+            }
+            let want = "id  done  task\n--  ----  --------\n 2  [x]   pay bill\n 3  [ ]   call mum"
+            if len(lists) == 2 and lists[1] == want {
+                do print("ok   done 2 finished task 2, remove 1 removed task 1, done 3 then undo 3 left task 3 open")
+            } else {
+                do print("FAIL the last list: \(lists)")
+                bad += 1
+            }
+            if len(whys) == 2 and whys[0] == "no task 9" {
+                do print("ok   done 9: vein.settings' Point.missing, said once")
+            } else {
+                do print("FAIL done 9 (Point.missing): \(whys)")
+                bad += 1
+            }
+            if len(whys) == 2 and whys[1] == "usage: done <id>" {
+                do print("ok   done with no id: vein.settings' Point.blank")
+            } else {
+                do print("FAIL done alone (Point.blank): \(whys)")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}

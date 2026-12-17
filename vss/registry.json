@@ -2774,6 +2774,47 @@
       ],
       "differsFrom": "vss.Table and vss.Listing SHOW rows (widths, alignment, markup) and count them in @Tabled.rows; Totals shows nothing and adds a ROW: the sums of the number columns, said under the rows so either shower lines it up with them. vss.Sift passes some rows on and counts them; Totals passes every row on and adds them up. vss.Status prints one line of $Health/$Purse values per body; Totals reads no shape, only rows.",
       "reason": "A total beside a listing was a running sum kept by hand in the program's own loop (money's basket, tasks' shown, file_words' wordCount), and after a vss.Sift the program cannot even compute it: it does not see which rows were kept. With Totals between the rows and Table/Listing, the total of what is shown is one copy: totalled_basket's `bill apple` totals the two lines the search kept with no adding code of its own."
+    },
+    {
+      "bundle": "vss.Lookup",
+      "shard": "*vss.Lookup.Handles.!Lookup",
+      "path": "vss/candidates/console/Lookup/Lookup.vein",
+      "status": "candidate",
+      "run": "2026-12-17T1227Z",
+      "uses": [
+        "@Commanded and $Verb (vss.Commands, earlier candidate)",
+        "@Refused (registry) — about the verb, so vss.Commands prints it to stderr and a one-shot run fails",
+        "$Name (registry) — keyIn = \"name\"",
+        "#Dead (registry) — a dead thing is never found",
+        "target … on p.at (D22) at the program's side"
+      ],
+      "declares": [
+        "$Handle { key: string = \"\" } (shared)",
+        "#Aimed (shared mark, on a $Verb)",
+        "@Pointed { what: Entity, at: Entity, key, rest, oneShot } (shared)",
+        "fns sameKey, filled (shared)"
+      ],
+      "settings": [
+        "keyIn: string = \"handle\" — \"handle\" ($Handle.key) or \"name\" ($Name.text)",
+        "whole: bool = false — the whole rest is the key; otherwise its first word, the rest passed on",
+        "caseless: bool = true — compare keys without regard to case",
+        "blank: string = \"say which one: {verb} <key>\" — why an #Aimed verb with no key is refused",
+        "missing: string = \"nothing is called {key}\" — why a key nothing carries is refused",
+        "twice: string = \"more than one is called {key}\" — why a key two or more carry is refused"
+      ],
+      "compositions": [
+        "vss/compositions/pointed_tasks"
+      ],
+      "tests": [
+        "vss/candidates/console/Lookup/tests/points.vein",
+        "vss/candidates/console/Lookup/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "apps/tasks/tasks.vein (done/undo and remove: two `found` scans comparing t.Task.id == int(c.rest), 'usage: done <id>', 'no task N')",
+        "apps/tasks/FRICTION.md #3 (no helper can 'find task N, change it, and say whether it existed')"
+      ],
+      "differsFrom": "vss.Menu reads a WHOLE line as one #Usable $Option's key and says the registry's @Used { who, what } — a choice, with no verb and no words after it. vss.Commands finds the VERB and hands the rest on as text. Lookup resolves the verb's ARGUMENT to one identity (not #Dead) by $Handle or $Name, passes the words after it on, and refuses missing / ambiguous / blank keys about the verb.",
+      "reason": "apps/tasks writes 'find task N, act on it, or say no task N' twice, and its FRICTION.md calls it the pilot's biggest design question; as a stage that emits @Pointed, the program acts on one identity with `target … on` and writes no scan."
     }
   ],
   "gates": {
@@ -2811,6 +2852,7 @@
     "2026-12-16T1227Z": "check/run/integration: see vss/reports/2026-12-16T1227Z.md",
     "2026-12-16T1827Z": "check/run/integration: see vss/reports/2026-12-16T1827Z.md — ALL PASS (fresh), 216 check ok, 160 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
     "2026-12-17T0027Z": "check/run/integration: see vss/reports/2026-12-17T0027Z.md — ALL PASS (fresh), 220 check ok, 163 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
-    "2026-12-17T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh: 224 check ok, 166 run ok). totalled_basket negatives: without Sum.label 2 FAIL, without Sum.counted 2 FAIL, without Find.column 1 FAIL. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
+    "2026-12-17T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh: 224 check ok, 166 run ok). totalled_basket negatives: without Sum.label 2 FAIL, without Sum.counted 2 FAIL, without Find.column 1 FAIL. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
+    "2026-12-17T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh: 228 check ok, 169 run ok). pointed_tasks negatives: without Point.missing 1 FAIL, without Point.blank 1 FAIL, without Shown.empty 1 FAIL. Lookup mutations: 5 of 5 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
   }
 }
