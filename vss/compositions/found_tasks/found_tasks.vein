@@ -1,0 +1,118 @@
+// vss/compositions/found_tasks — apps/tasks/tasks.vein's list, with a search, assembled.
+//   veinc run vss/compositions/found_tasks/found_tasks.vein --ticks 200
+//
+// apps/tasks filters inside its print loop (`if c.rest == "" or t.Task.done == wantDone`), counts `shown` by hand to
+// say "nothing open", and has no way to look for a word in a title; samples/text_search.vein's Filter writes the
+// word test in its loop again. Here the program says every task ONCE as rows of "tasks", in id order; the NEW
+// candidate Sift (copy Find) passes the rows whose title holds the typed word on as rows of "found"; the earlier
+// candidate Table (copy Shown) prints them in columns. `find <word>` sets the query at run time (`!Find.query`,
+// D28), and `find` alone shows every task (an empty query keeps every row). The earlier candidates Commands (copy
+// Cmds) and Typist (copy Keys) read and play the session.
+// vein.settings: Find.column = 1 (search the titles, not the ids: `find 1` finds "pay 1 bill" and not task 1) and
+// Shown.empty (what a search with no match prints).
+// The program's own part: the verbs, what add does, and saying the rows.
+bundle FoundTasks by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Table"
+    need "vss.Sift"
+
+    shape $Todo { id: int, title: string }
+    mark #Todo
+    mark #Add
+    mark #Find
+
+    event @Search { }
+
+    shard Keys from *vss.Typist.Keys.!Typist {
+        tune lines = "add buy milk; add pay 1 bill; add milk the cat; find milk; find 1; find; find MILK; find zebra"
+        tune first = 5  tune gap = 5
+    }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "tasks> "  tune commandLine = false }
+    shard Find from *vss.Sift.Rows.!Sift { tune table = "tasks"  tune into = "found" }
+    shard Shown from *vss.Table.Columns.!Table { tune table = "found"  tune columns = "id|task" }
+
+    shard Start {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>     a new task" }
+            mark add #Usable #Add
+            let find = spawn()
+            attach $Verb to find { word: "find", usage: "find [word]     the tasks whose title holds it" }
+            mark find #Usable #Find
+        }
+    }
+
+    shard Tasks {
+        var nextId = 1
+
+        hear @Commanded as c {
+            if c.what carries #Add {
+                if c.rest == "" {
+                    emit @Refused { who: 0, what: c.what, why: "usage: add <title>" }
+                } else {
+                    let t = spawn()
+                    attach $Todo to t { id: nextId, title: c.rest }
+                    mark t #Todo
+                    nextId += 1
+                }
+            }
+            if c.what carries #Find {
+                // A setting written in code lands at the commit (RULES 18e): the rows go out from the next event.
+                !Find.query = c.rest
+                emit @Search { }
+            }
+        }
+
+        hear @Search as s {
+            target $Todo #Todo by Todo.id as t {
+                emit @TableRow { table: "tasks", cells: "\(t.Todo.id)|\(t.Todo.title)" }
+            }
+            emit @TableDone { table: "tasks" }
+        }
+    }
+
+    shard Check {
+        var found: list<string> = []
+        var counts: list<string> = []
+
+        hear @Tabled as t {
+            if t.table == "found" { found += t.text }
+        }
+        hear @Sifted as s {
+            if s.table == "found" { counts += "\(s.kept)/\(s.of)" }
+        }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")      // ends the prompt's line, so an ok or FAIL starts its own
+            var bad = 0
+            let head = "id  task\n--  ------------\n"
+            if len(found) == 5 and found[0] == head + " 1  buy milk\n 3  milk the cat" and counts[0] == "2/3" {
+                do print("ok   find milk: tasks 1 and 3, in id order, ids to the right")
+            } else {
+                do print("FAIL find milk: \(len(found)) searches, \(counts)")
+                bad += 1
+            }
+            if len(found) == 5 and found[1] == "id  task\n--  ----------\n 2  pay 1 bill" and counts[1] == "1/3" {
+                do print("ok   find 1: only 'pay 1 bill' — vein.settings' Find.column = 1 searches titles, not ids")
+            } else {
+                do print("FAIL find 1 (Find.column): \(counts)")
+                bad += 1
+            }
+            if len(found) == 5 and counts[2] == "3/3" and counts[3] == "2/3" {
+                do print("ok   find alone shows every task; find MILK is caseless")
+            } else {
+                do print("FAIL find / find MILK: \(counts)")
+                bad += 1
+            }
+            if len(found) == 5 and found[4] == "no task has that" and counts[4] == "0/3" {
+                do print("ok   find zebra: vein.settings' Shown.empty line")
+            } else {
+                do print("FAIL find zebra (Shown.empty): \(counts)")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}

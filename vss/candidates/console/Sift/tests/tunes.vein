@@ -1,0 +1,93 @@
+// Sift with every setting changed somewhere: four copies over one table, one of them over another copy's output.
+//   veinc run vss/candidates/console/Sift/tests/tunes.vein --ticks 30
+// 1. Exact: sep ";", column 1, way "equals", caseless false — only "Done" in the second cell, trimmed, case kept
+//    ("Done twice" contains it and is left out).
+// 2. Open: the same cell, any case, drop = true — the rows whose second cell is NOT "done" (two sifts of one table).
+// 3. Chain: reads Open's output, keeps a row with any cell ending in "x" (a sift of a sift).
+// 4. Loop: into = table — passes nothing and says no @Sifted (it would hear its own rows forever).
+// 5. at run time, `!Exact.query = "done"` (D28): the next round keeps only the lower-case "done".
+bundle SiftTunes by vsstest {
+    need "vss.Sift"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Exact from *vss.Sift.Rows.!Sift {
+        tune table = "t"  tune into = "exact"  tune sep = ";"  tune column = 1  tune way = "equals"
+        tune caseless = false  tune query = "Done"
+    }
+    shard Open from *vss.Sift.Rows.!Sift {
+        tune table = "t"  tune into = "open"  tune sep = ";"  tune column = 1  tune way = "equals"  tune query = "done"
+        tune drop = true
+    }
+    shard Chain from *vss.Sift.Rows.!Sift { tune table = "open"  tune into = "chained"  tune sep = ";"  tune query = "X"  tune way = "ends" }
+    shard Loop from *vss.Sift.Rows.!Sift { tune table = "t"  tune into = "t" }
+    shard ShowExact from *vss.Table.Columns.!Table { tune table = "exact"  tune sep = ";"  tune echo = false }
+
+    shard Check {
+        var bad = 0
+        var exact = 0
+        var open = 0
+        var chained = 0
+        var other = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit @TableRow { table: "t", cells: "1;Done" }
+            emit @TableRow { table: "t", cells: "2;done" }
+            emit @TableRow { table: "t", cells: "3; Done " }
+            emit @TableRow { table: "t", cells: "Done;x" }
+            emit @TableRow { table: "t", cells: "6;Done twice" }
+            emit @TableDone { table: "t" }
+        }
+
+        // @Sifted is said right after the sifted @TableDone, so it comes BEFORE the showing copy's @Tabled.
+        var tabled = 0
+        hear @Tabled as t {
+            if t.table == "exact" {
+                tabled += 1
+                if tabled == 1 { do yes(t.text == "1  Done\n3  Done", "Exact's rows, as shown by a Table copy") }
+                if tabled == 2 { do yes(t.text == "4  done", "after the run-time query, the shown table holds only 4") }
+            }
+        }
+
+        hear @Sifted as s {
+            if s.table == "exact" {
+                exact += 1
+                if exact == 1 {
+                    do yes(s.kept == 2 and s.of == 5,
+                        "equals 'Done' in cell 1, trimmed, case kept (\(s.kept) of \(s.of))")
+                    !Exact.query = "done"
+                    emit @TableRow { table: "t", cells: "4;done" }
+                    emit @TableRow { table: "t", cells: "5;Done" }
+                    emit @TableDone { table: "t" }
+                }
+                if exact == 2 {
+                    do yes(s.kept == 1 and s.of == 2 and s.query == "done",
+                        "!Exact.query set at run time: the next round keeps only 'done' (\(s.kept) of \(s.of))")
+                }
+            } else if s.table == "open" {
+                open += 1
+                if open == 1 { do yes(s.kept == 2 and s.of == 5, "drop: only the rows whose cell 1 is not 'done', any case") }
+            } else if s.table == "chained" {
+                chained += 1
+                if chained == 1 { do yes(s.kept == 1 and s.of == 2, "a sift of a sift: 1 of Open's 2 rows ends in 'x', any case") }
+            } else {
+                other += 1
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                do yes(other == 0, "into = table passes nothing and says nothing (\(other) other sifts)")
+                do yes(exact == 2 and open == 2 and chained == 2, "two rounds each (\(exact), \(open), \(chained))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -2580,6 +2580,100 @@
       ],
       "differsFrom": "vss.Table prints the same rows as console columns (widths, rule, padding) with @Print; Listing writes them as one escaped HTML <table> @Html fragment (header row, caption, class, numbers by style) for vss.Page. Vein.Web's ListItem/Paragraph are one unescaped fragment per call with no rows contract. Same events, so a program says its rows once for either or both.",
       "reason": "A page could not show a program's rows without hand-built markup around their text; for visitors' text (a guestbook) that is unescaped output once per row. With Listing, Page + Form + Records + Listing assemble a guestbook a served site keeps (kept_guestbook), the composition the last two reports asked for."
+    },
+    {
+      "bundle": "vss.Sift",
+      "shard": "*vss.Sift.Rows.!Sift",
+      "path": "vss/candidates/console/Sift/Sift.vein",
+      "status": "candidate",
+      "run": "2026-12-17T0027Z",
+      "uses": [
+        "*vss.Table.Columns.@TableRow / @TableDone (candidate vss.Table's row contract: heard for `table`, said again for `into`)",
+        "*vss.Table.Columns.cellAt (candidate helper: the tested cell)",
+        "*vss.Table.Columns.!Table (candidate; shows the sifted rows: tests, vss/compositions/found_tasks)",
+        "*vss.Listing.Markup.!Listing (candidate; reads the same events, so a sifted table can be a page — not composed this run)",
+        "*vss.Commands.Verbs.!Commands, $Verb, @Commanded, #Usable (candidate; the `find` verb: found_tasks)",
+        "*vss.Typist.Keys.!Typist, @Typed (candidate; plays the session: found_tasks)",
+        "@Refused (registry; add's usage error in found_tasks)",
+        "settings in code `!Find.query = …` (D28)"
+      ],
+      "declares": [
+        "@Sifted { table, kept: int, of: int, query } (shared)",
+        "fn matches(cell, query, way, caseless) (shared)"
+      ],
+      "settings": [
+        "table: string = \"rows\" — which @TableRow / @TableDone this copy reads",
+        "into: string = \"sifted\" — the table the matching rows are said as (equal to table: nothing passes)",
+        "sep: string = \"|\" — what separates two cells",
+        "column: int = -1 — the cell tested, 0 first; -1: any cell",
+        "query: string = \"\" — the words looked for; empty: every row; set at run time with !Copy.query",
+        "way: string = \"contains\" — contains, starts, ends or equals",
+        "caseless: bool = true — compare without regard to case",
+        "drop: bool = false — pass the rows that do NOT match instead"
+      ],
+      "compositions": [
+        "vss/compositions/found_tasks"
+      ],
+      "tests": [
+        "vss/candidates/console/Sift/tests/rows.vein",
+        "vss/candidates/console/Sift/tests/tunes.vein"
+      ],
+      "guarantees": [
+        {
+          "name": "the matching rows of one table are said as rows of another, in order, then @TableDone and @Sifted",
+          "given": [
+            "@TableRow { table, cells } in the order the program wants"
+          ],
+          "when": "@TableDone { table }",
+          "then": [
+            "each row whose tested cell matches (or, with drop, does not) was said as @TableRow { table: into } as it came",
+            "@TableDone { table: into }",
+            "@Sifted { table: into, kept, of, query }, before the showing copy's @Tabled",
+            "the counts start again from zero"
+          ],
+          "test": "vss/candidates/console/Sift/tests/rows.vein"
+        },
+        {
+          "name": "an empty query keeps every row",
+          "given": [
+            "query = \"\""
+          ],
+          "when": "any row",
+          "then": [
+            "the row passes (drop: no row passes)"
+          ],
+          "test": "vss/candidates/console/Sift/tests/rows.vein"
+        },
+        {
+          "name": "a query set in code applies from the next event",
+          "given": [
+            "!Copy.query = v in a handler"
+          ],
+          "when": "rows emitted from that handler",
+          "then": [
+            "they are sifted by v"
+          ],
+          "test": "vss/candidates/console/Sift/tests/tunes.vein"
+        },
+        {
+          "name": "into equal to table passes nothing",
+          "given": [
+            "into == table"
+          ],
+          "when": "@TableRow / @TableDone",
+          "then": [
+            "no row, no @TableDone, no @Sifted is said"
+          ],
+          "test": "vss/candidates/console/Sift/tests/tunes.vein"
+        }
+      ],
+      "handRolledIn": [
+        "samples/text_search.vein Filter: `if startsWith(line, \"ERROR\")` inside its lines loop",
+        "apps/tasks/tasks.vein list: `if c.rest == \"\" or t.Task.done == wantDone` inside the print loop, `shown` counted by hand for \"nothing open\"",
+        "vss/reports/2026-12-16T1827Z next gap 2: a searched list (?q=) for kept_guestbook"
+      ],
+      "differsFrom": "vss.Table and vss.Listing cut rows only by POSITION (reverse, limit) and show them; Sift cuts by CONTENT (a query on a cell) and shows nothing: it says the kept rows again under another table name, so either shower (or another sift) follows unchanged. vss.Commands matches a typed line's FIRST word against $Verb words; Sift matches row cells against a settable query. StringParser cuts text into pieces and keeps all of them.",
+      "reason": "Searching a list was one more `if` inside each program's own row loop (text_search, tasks), with the count kept by hand for \"nothing matched\". With Sift between the rows and Table/Listing, a search is a copy plus `!Find.query = …`: found_tasks adds `find <word>` to a task list with no filtering code of its own."
     }
   ],
   "gates": {
@@ -2615,6 +2709,7 @@
     "2026-12-16T0027Z": "check/run/integration: see vss/reports/2026-12-16T0027Z.md — ALL PASS (fresh), 204 check ok, 151 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
     "2026-12-16T0627Z": "check/run/integration: see vss/reports/2026-12-16T0627Z.md",
     "2026-12-16T1227Z": "check/run/integration: see vss/reports/2026-12-16T1227Z.md",
-    "2026-12-16T1827Z": "check/run/integration: see vss/reports/2026-12-16T1827Z.md — ALL PASS (fresh), 216 check ok, 160 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures."
+    "2026-12-16T1827Z": "check/run/integration: see vss/reports/2026-12-16T1827Z.md — ALL PASS (fresh), 216 check ok, 160 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
+    "2026-12-17T0027Z": "check/run/integration: see vss/reports/2026-12-17T0027Z.md — ALL PASS (fresh), 220 check ok, 163 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures."
   }
 }

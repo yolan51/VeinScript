@@ -1,0 +1,71 @@
+// Sift, as copied with few settings: the rows of one table that match its query reach another, in order.
+//   veinc run vss/candidates/console/Sift/tests/rows.vein --ticks 30
+// 1. samples/text_search.vein's Filter, as a copy: rows whose cell STARTS with "error", any case, any cell; another
+//    table's row is not read; the order of the rows is kept; @Sifted says 2 of 4.
+// 2. the defaults: an empty query keeps every row (text_search's "a blank filter box drops nothing").
+// 3. a table with no rows still ends: vss.Table says its `empty` line, @Sifted 0 of 0.
+// 4. every round starts from zero: the counts of 2 are not added to 3.
+bundle SiftRows by vsstest {
+    need "vss.Sift"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Errors from *vss.Sift.Rows.!Sift { tune table = "log"  tune into = "errors"  tune query = "error"  tune way = "starts" }
+    shard Every from *vss.Sift.Rows.!Sift { tune table = "log2"  tune into = "every" }
+    shard ShowErrors from *vss.Table.Columns.!Table { tune table = "errors"  tune echo = false }
+    shard ShowEvery from *vss.Table.Columns.!Table { tune table = "every"  tune echo = false }
+
+    shard Check {
+        var bad = 0
+        var tables = 0
+        var sifts = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit @TableRow { table: "log", cells: "ok|started" }
+            emit @TableRow { table: "log", cells: "ERROR|no disk" }
+            emit @TableRow { table: "other", cells: "ERROR|not mine" }
+            emit @TableRow { table: "log", cells: "ok|ready" }
+            emit @TableRow { table: "log", cells: "warn| Error-prone disk" }
+            emit @TableDone { table: "log" }
+            emit @TableRow { table: "log2", cells: "a|1" }
+            emit @TableRow { table: "log2", cells: "b|2" }
+            emit @TableRow { table: "log2", cells: "c|3" }
+            emit @TableDone { table: "log2" }
+            emit @TableDone { table: "log2" }
+        }
+
+        hear @Tabled as t {
+            tables += 1
+            if t.table == "errors" {
+                do yes(t.rows == 2 and t.text == "ERROR  no disk\nwarn   Error-prone disk",
+                    "starts with 'error', any case, any cell, in order; the other table's row left out (\(t.rows) rows)")
+            }
+            if t.table == "every" and tables == 2 {
+                do yes(t.rows == 3 and t.text == "a  1\nb  2\nc  3", "an empty query keeps every row")
+            }
+            if t.table == "every" and tables == 3 {
+                do yes(t.rows == 0 and t.text == "(nothing)", "no row: the sifted table still ends, Table's empty line")
+            }
+        }
+
+        hear @Sifted as s {
+            sifts += 1
+            if sifts == 1 { do yes(s.table == "errors" and s.kept == 2 and s.of == 4 and s.query == "error", "@Sifted: 2 of 4 for 'error'") }
+            if sifts == 3 { do yes(s.table == "every" and s.kept == 0 and s.of == 0, "each round counts from zero (\(s.kept) of \(s.of))") }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                do yes(tables == 3 and sifts == 3, "three tables shown, three sifts said (\(tables), \(sifts))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.FoundTasks]
+# The NEW candidate Sift, at its Find copy: look in the titles only (the copy looks in every cell, the ids included).
+Find.column = 1
+# The earlier candidate Table, at its Shown copy: what a search that finds nothing prints (the copy says "(nothing)").
+Shown.empty = "no task has that"

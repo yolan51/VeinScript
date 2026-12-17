@@ -1,0 +1,100 @@
+// vss/candidates/console/Sift/Sift.vein — CANDIDATE (VSS shard factory, 2026-12-17T0027Z).
+//
+//   shard Find from *vss.Sift.Rows.!Sift { tune table = "tasks"  tune into = "found"  tune column = 1 }
+//   shard Shown from *vss.Table.Columns.!Table { tune table = "found" }       (or vss.Listing, for a page)
+//   !Find.query = c.rest                                   a typed word, a ?q= field: lands at the commit
+//   target $Task by Task.id as t { emit @TableRow { table: "tasks", cells: "\(t.Task.id)|\(t.Task.title)" } }
+//   emit @TableDone { table: "tasks" }                     only the matching rows reach "found"
+//   hear @Sifted as s { … s.kept … s.of … }                how many matched, of how many
+//
+// Programs that look for words in their rows write the test inside their own loop. samples/text_search.vein's Filter
+// walks `lines(…)` and keeps `if startsWith(line, "ERROR")`; its own comment warns that an empty needle must keep
+// every line, "because the opposite reading silently drops every line when a filter box is blank". apps/tasks/tasks.vein
+// filters its list inside the print loop (`if c.rest == "" or t.Task.done == wantDone`) and counts `shown` by hand to
+// say "nothing open". The last factory report asked for a searched list (`?q=` on vss/compositions/kept_guestbook):
+// with vss.Table and vss.Listing, a program says its rows once, but every search would be one more `if` in that loop,
+// and the loop would be written again for each table the search applies to.
+//
+// The ideas: a sift is a STAGE between a program's rows and what shows them. It hears vss.Table's @TableRow for one
+// table and says the rows that match as @TableRow of another (`into`), in the order they came, then @TableDone, so
+// vss.Table (console) or vss.Listing (page) copies show the result unchanged. The query is a setting, so a project
+// fixes it in vein.settings and a program sets it at run time (`!Find.query = …`, D28); an empty query keeps every
+// row. Which cell (`column`, -1: any), how (`way`: contains, starts, ends, equals), case and `drop` (keep the rows that
+// do NOT match) are settings too. @Sifted { kept, of } is said after each @TableDone, so "nothing matched" needs no
+// counter in the program; it comes BEFORE the showing copy's @Tabled (that copy hears the @TableDone first). Several
+// copies chain (a sift of a sift) or fan out (two sifts of one table). `into` equal to `table` passes nothing: the
+// copy would hear its own rows forever (cut at 10,000 events a drain).
+bundle Sift by vss {
+    need "vss.Table"
+    // A copy carries this need (D39); every name below is still written in full, as in every vss template.
+
+    publicator Rows {
+        shared("A sift passed on a table's rows: `kept` matched the query, of the `of` rows said for its `table`.")
+        event @Sifted { table: string = "sifted", kept: int = 0, of: int = 0, query: string = "" }
+
+        shared("Whether `cell` matches `query` the `way` given (contains, starts, ends, equals); an empty query matches.")
+        fn matches(cell: string, query: string, way: string, caseless: bool) return bool {
+            var c = trim(cell)
+            var q = trim(query)
+            if caseless {
+                c = lower(c)
+                q = lower(q)
+            }
+            if q == "" { return true }
+            if way == "starts" { return startsWith(c, q) }
+            if way == "ends" { return endsWith(c, q) }
+            if way == "equals" { return c == q }
+            return contains(c, q)
+        }
+
+        shared("Copy it: passes the @TableRow rows of one table that match its query on as rows of another, then @Sifted.")
+        shard Sift {
+            tune("Which table this copy reads: only @TableRow / @TableDone naming it.")
+            var table: string = "rows"
+            tune("The table the matching rows are said as (never the same as `table`: then nothing passes).")
+            var into: string = "sifted"
+            tune("What separates two cells in a row.")
+            var sep: string = "|"
+            tune("The cell tested, 0 first; -1: a row matches when any of its cells does.")
+            var column: int = -1
+            tune("The words looked for; empty: every row matches. A program sets it at run time with `!Copy.query = …`.")
+            var query: string = ""
+            tune("How a cell matches the query: \"contains\", \"starts\", \"ends\" or \"equals\" (anything else: contains).")
+            var way: string = "contains"
+            tune("Compare without regard to case.")
+            var caseless: bool = true
+            tune("Pass the rows that do NOT match instead.")
+            var drop: bool = false
+
+            var kept = 0
+            var seen = 0
+
+            hear *vss.Table.Columns.@TableRow as r {
+                if r.table == table and not (into == table) {
+                    seen += 1
+                    var hit = false
+                    if column >= 0 {
+                        hit = *vss.Sift.Rows.matches(*vss.Table.Columns.cellAt(r.cells, sep, column), query, way, caseless)
+                    } else {
+                        target split(r.cells, sep) as cell {
+                            if *vss.Sift.Rows.matches(cell, query, way, caseless) { hit = true }
+                        }
+                    }
+                    if (hit and not drop) or (drop and not hit) {
+                        kept += 1
+                        emit *vss.Table.Columns.@TableRow { table: into, cells: r.cells }
+                    }
+                }
+            }
+
+            hear *vss.Table.Columns.@TableDone as d {
+                if d.table == table and not (into == table) {
+                    emit *vss.Table.Columns.@TableDone { table: into }
+                    emit *vss.Sift.Rows.@Sifted { table: into, kept: kept, of: seen, query: query }
+                    kept = 0
+                    seen = 0
+                }
+            }
+        }
+    }
+}
