@@ -1,0 +1,91 @@
+// Totals with every setting changed somewhere, and after a vss.Sift (the total of what the sift kept).
+//   veinc run vss/candidates/console/Totals/tests/tunes.vein --ticks 30
+// 1. Named: sep ";", columns "2" (only the third cell added, though the second holds numbers too), label "sum" in
+//    cell 1, counted, places 1 (1.26 + 2.5 is 3.8).
+// 2. Named again with no row: onEmpty = true says a total row anyway ("sum (0)").
+// 3. Kept: reads a sift's output — the total is of the rows the sift kept, not of every row said.
+// 4. NoLabel: labelColumn -1 — every column of numbers added, the first one too. Over, the same rows with the label in
+//    cell 0 (the default): the label wins that cell, so its numbers are not added.
+// 5. Loop: into = table — passes nothing and says no @Totalled (it would hear its own rows forever).
+// 6. at run time, `!Named.label = "all"` (D28): the next round's label.
+bundle TotalsTunes by vsstest {
+    need "vss.Totals"
+    need "vss.Sift"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Named from *vss.Totals.Sums.!Totals {
+        tune table = "t"  tune into = "named"  tune sep = ";"  tune columns = "2"  tune label = "sum"  tune labelColumn = 1
+        tune counted = true  tune places = 1  tune onEmpty = true
+    }
+    shard Find from *vss.Sift.Rows.!Sift { tune table = "t2"  tune into = "found"  tune column = 0  tune query = "x" }
+    shard Kept from *vss.Totals.Sums.!Totals { tune table = "found"  tune into = "kept" }
+    shard NoLabel from *vss.Totals.Sums.!Totals { tune table = "t3"  tune into = "nolabel"  tune labelColumn = -1 }
+    shard Over from *vss.Totals.Sums.!Totals { tune table = "t3"  tune into = "over" }
+    shard Loop from *vss.Totals.Sums.!Totals { tune table = "t3"  tune into = "t3" }
+    shard ShowNamed from *vss.Table.Columns.!Table { tune table = "named"  tune sep = ";"  tune echo = false }
+
+    shard Check {
+        var bad = 0
+        var totals: list<string> = []
+        var named: list<string> = []
+        var frame = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit @TableRow { table: "t", cells: "a;1;1.26" }
+            emit @TableRow { table: "t", cells: "b;2;2.5" }
+            emit @TableDone { table: "t" }
+            emit @TableDone { table: "t" }
+            emit @TableRow { table: "t2", cells: "x1|5" }
+            emit @TableRow { table: "t2", cells: "y|7" }
+            emit @TableRow { table: "t2", cells: "x2|10" }
+            emit @TableDone { table: "t2" }
+            emit @TableRow { table: "t3", cells: "1|2" }
+            emit @TableRow { table: "t3", cells: "3|4" }
+            emit @TableDone { table: "t3" }
+        }
+
+        hear @Totalled as s { totals += "\(s.table):\(s.rows):\(s.cells)" }
+        hear @Tabled as t {
+            if t.table == "named" { named += t.text }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            frame = c.frame
+            if c.frame == 5 {
+                do yes(totals[0] == "named:2:;sum (2);3.8", "columns \"2\", label 'sum' in cell 1, counted, 1 place (\(totals[0]))")
+                do yes(len(named) == 2 and named[0] == "a  1        1.26\nb  2         2.5\n   sum (2)   3.8",
+                    "Table shows it under the rows, by the same sep (\(named))")
+                do yes(totals[1] == "named:0:;sum (0)" and named[1] == "  sum (0)", "onEmpty: a total row with no rows (\(totals[1]), '\(named[1])')")
+                // Kept is one hop later than NoLabel (the sift is a stage before it), so these two are found by name.
+                var kept = ""
+                var nolabel = ""
+                var over = ""
+                target totals as x {
+                    if startsWith(x, "kept:") { kept = x }
+                    if startsWith(x, "nolabel:") { nolabel = x }
+                    if startsWith(x, "over:") { over = x }
+                }
+                do yes(kept == "kept:2:total|15", "after a sift: the total of the 2 kept rows, not of 3 (\(kept))")
+                do yes(nolabel == "nolabel:2:4|6" and len(totals) == 5, "labelColumn -1: every column added; Loop says nothing (\(totals))")
+                do yes(over == "over:2:total|6", "the label wins its cell: a column of numbers under it is not added (\(over))")
+                !Named.label = "all"
+            }
+            if c.frame == 7 {
+                emit @TableRow { table: "t", cells: "c;3;1" }
+                emit @TableDone { table: "t" }
+            }
+            if c.frame == 20 {
+                do yes(len(totals) == 6 and totals[5] == "named:1:;all (1);1", "!Named.label at run time; a whole sum stays whole (\(totals))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

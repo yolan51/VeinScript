@@ -1,0 +1,141 @@
+// vss/candidates/console/Totals/Totals.vein — CANDIDATE (VSS shard factory, 2026-12-17T0627Z).
+//
+//   shard Sum from *vss.Totals.Sums.!Totals { tune table = "basket"  tune into = "bill" }
+//   shard Shown from *vss.Table.Columns.!Table { tune table = "bill"  tune columns = "item|qty|cents" }
+//   target $Line by Line.item as l { emit @TableRow { table: "basket", cells: "\(l.Line.item)|\(l.Line.qty)|\(l.Line.cents)" } }
+//   emit @TableDone { table: "basket" }               every row reaches "bill", then one "total|5|597" row
+//   hear @Totalled as t { … t.rows … t.cells … }      how many rows were added up, and the total row itself
+//
+// Programs that add up what they list write the sum beside their own loop. samples/money.vein's basket walks
+// `target $Amount #Item as a { … total += a.Amount.cents }` and prints the total on its own line; apps/tasks/tasks.vein
+// counts `shown = shown + 1` inside its list loop; samples/file_words.vein counts `wordCount = wordCount + 1` while it
+// walks the words for its report. Since vss.Table (2026-12-16T1227Z) a program says its rows once as events, and
+// vss.Sift (2026-12-17T0027Z) cuts them by a query — but a total of the rows SHOWN still has to be computed in the
+// program, beside the rows, and computed again after every sift: the program does not know which rows the sift kept.
+//
+// The ideas: a total is a STAGE, like a sift. It hears vss.Table's @TableRow for one `table`, says each row on as a
+// @TableRow of another (`into`) at once and unchanged, and on @TableDone says ONE more row: the sum of each column of
+// numbers, the `label` in its `labelColumn`, nothing in the other cells. Then @TableDone of `into`, so a vss.Table
+// (console) or vss.Listing (page) copy shows the rows and the total under them, lined up by the same widths; and
+// @Totalled { rows, cells }, so a program or a test reads the total without parsing a table. Which columns: every
+// column whose every filled cell is a number (`columns` empty), or the ones listed ("1,2"). Sums are rounded to
+// `places` (a sum with no fraction prints whole). A table with no rows says no total row (`onEmpty`), so the showing
+// copy's `empty` line still shows. Copies chain after a sift (`table` = the sift's `into`): the total is of what
+// was kept. `into` equal to `table` passes nothing: the copy would hear its own rows forever.
+bundle Totals by vss {
+    need "vss.Table"
+    need "Vein.Math"
+    // A copy carries these needs (D39); every name below is still written in full, as in every vss template.
+
+    publicator Sums {
+        shared("A total was said for `table`: `rows` rows were added up, `cells` is the total row as it was said.")
+        event @Totalled { table: string = "totalled", rows: int = 0, cells: string = "" }
+
+        shared("Whether `i` is in a list of column numbers written \"1,2\"; an empty list holds none.")
+        fn listed(columns: string, i: int) return bool {
+            var found = false
+            target split(columns, ",") as c {
+                if isNumber(trim(c)) and int(trim(c)) == i { found = true }
+            }
+            return found
+        }
+
+        shared("A sum as a cell, rounded to `places` decimals; a sum with no fraction prints whole (849, not 849.0).")
+        fn sumText(sum: float, places: int) return string {
+            return "\(*Vein.Math.Round.roundTo(sum, places))"
+        }
+
+        shared("Copy it: passes one table's @TableRow rows on as another's, then one total row, then @Totalled.")
+        shard Totals {
+            tune("Which table this copy reads: only @TableRow / @TableDone naming it.")
+            var table: string = "rows"
+            tune("The table the rows and the total row are said as (never the same as `table`: then nothing passes).")
+            var into: string = "totalled"
+            tune("What separates two cells in a row.")
+            var sep: string = "|"
+            tune("The columns added up, as their numbers from 0 (\"1,2\"); empty: every column whose cells are all numbers.")
+            var columns: string = ""
+            tune("The words in the total row's label cell.")
+            var label: string = "total"
+            tune("The cell the label goes in, 0 first; -1: no label.")
+            var labelColumn: int = 0
+            tune("Add how many rows were added up to the label: \"total (3)\".")
+            var counted: bool = false
+            tune("Decimal places a sum with a fraction is rounded to (a sum of whole numbers stays whole).")
+            var places: int = 2
+            tune("Say a total row for a table with no rows too; false: none, so the showing copy's `empty` line shows.")
+            var onEmpty: bool = false
+
+            var held: list<string> = []
+
+            hear *vss.Table.Columns.@TableRow as r {
+                if r.table == table and not (into == table) {
+                    held += r.cells
+                    emit *vss.Table.Columns.@TableRow { table: into, cells: r.cells }
+                }
+            }
+
+            hear *vss.Table.Columns.@TableDone as d {
+                if d.table == table and not (into == table) {
+                    let n = len(held)
+                    var cols = 0
+                    if labelColumn >= 0 { cols = labelColumn + 1 }
+                    target held as row {
+                        let c = len(split(row, sep))
+                        if c > cols { cols = c }
+                    }
+
+                    // Per column: the sum, how many cells are filled, how many are numbers.
+                    var sums: list<float> = []
+                    var filled: list<int> = []
+                    var numbers: list<int> = []
+                    repeat cols as j {
+                        sums += 0.0
+                        filled += 0
+                        numbers += 0
+                    }
+                    target held as row {
+                        repeat cols as j {
+                            let cell = *vss.Table.Columns.cellAt(row, sep, j)
+                            if not (cell == "") {
+                                filled[j] = filled[j] + 1
+                                if isNumber(cell) {
+                                    numbers[j] = numbers[j] + 1
+                                    sums[j] = sums[j] + float(cell)
+                                }
+                            }
+                        }
+                    }
+
+                    var name = label
+                    if counted { name = "\(label) (\(n))" }
+                    var cells: list<string> = []
+                    repeat cols as j {
+                        // The label wins its cell, so a column of numbers in it is not added.
+                        var added = *vss.Totals.Sums.listed(columns, j)
+                        if columns == "" { added = numbers[j] > 0 and numbers[j] == filled[j] }
+                        if j == labelColumn {
+                            cells += name
+                        } else if added {
+                            cells += *vss.Totals.Sums.sumText(sums[j], places)
+                        } else {
+                            cells += ""
+                        }
+                    }
+                    held = []
+
+                    let total = join(cells, sep)
+                    if n > 0 or onEmpty {
+                        emit *vss.Table.Columns.@TableRow { table: into, cells: total }
+                    }
+                    emit *vss.Table.Columns.@TableDone { table: into }
+                    if n > 0 or onEmpty {
+                        emit *vss.Totals.Sums.@Totalled { table: into, rows: n, cells: total }
+                    } else {
+                        emit *vss.Totals.Sums.@Totalled { table: into, rows: 0, cells: "" }
+                    }
+                }
+            }
+        }
+    }
+}

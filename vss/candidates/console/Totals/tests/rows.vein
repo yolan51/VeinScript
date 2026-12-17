@@ -1,0 +1,77 @@
+// Totals, as copied with only `table` and `into`: every row passes on, then one total row under them.
+//   veinc run vss/candidates/console/Totals/tests/rows.vein --ticks 30
+// 1. samples/money.vein's basket as rows: each row reaches "bill" unchanged and in order, then "total|6|600" — every
+//    column of numbers added, the label in cell 0; another table's row is not read; vss.Table lines the total up.
+// 2. a column of words and numbers is not added; a column with a fraction is rounded to 2 places (0.1 + 0.2 is 0.3).
+// 3. a table with no rows says no total row: vss.Table's empty line shows; @Totalled says 0 rows.
+// 4. every round starts from zero: the rows of 1 are not added into 3's.
+bundle TotalsRows by vsstest {
+    need "vss.Totals"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Sum from *vss.Totals.Sums.!Totals { tune table = "basket"  tune into = "bill" }
+    shard Mixed from *vss.Totals.Sums.!Totals { tune table = "mixed"  tune into = "mixedSum" }
+    shard ShowBill from *vss.Table.Columns.!Table { tune table = "bill"  tune echo = false }
+    shard ShowMixed from *vss.Table.Columns.!Table { tune table = "mixedSum"  tune echo = false }
+
+    shard Check {
+        var bad = 0
+        var bills = 0
+        var totals: list<string> = []
+        var said: list<string> = []
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit @TableRow { table: "basket", cells: "apple|2|199" }
+            emit @TableRow { table: "basket", cells: "pear|1|200" }
+            emit @TableRow { table: "other", cells: "plum|9|999" }
+            emit @TableRow { table: "basket", cells: "fig|3|201" }
+            emit @TableDone { table: "basket" }
+            emit @TableRow { table: "mixed", cells: "x|lot|0.1" }
+            emit @TableRow { table: "mixed", cells: "y|2|0.2" }
+            emit @TableDone { table: "mixed" }
+            emit @TableDone { table: "basket" }
+            emit @TableRow { table: "basket", cells: "kiwi|4|50" }
+            emit @TableDone { table: "basket" }
+        }
+
+        hear @TableRow as r {
+            if r.table == "bill" { said += r.cells }
+        }
+
+        hear @Tabled as t {
+            if t.table == "bill" {
+                bills += 1
+                if bills == 1 {
+                    do yes(t.rows == 4 and t.text == "apple  2  199\npear   1  200\nfig    3  201\ntotal  6  600",
+                        "rows in order, then 'total' with every column of numbers added, lined up by Table (\(t.rows) rows)")
+                }
+                if bills == 2 { do yes(t.rows == 0 and t.text == "(nothing)", "no row: no total row, Table's empty line") }
+                if bills == 3 { do yes(t.rows == 2 and t.text == "kiwi   4  50\ntotal  4  50", "each round counts from zero") }
+            }
+            if t.table == "mixedSum" {
+                do yes(t.text == "x      lot  0.1\ny      2    0.2\ntotal       0.3",
+                    "a column of words and a number is left empty; 0.1 + 0.2 rounded to 0.3")
+            }
+        }
+
+        hear @Totalled as s { totals += "\(s.table):\(s.rows):\(s.cells)" }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                do yes(len(said) == 6 and said[0] == "apple|2|199" and said[2] == "fig|3|201" and said[3] == "total|6|600" and said[5] == "total|4|50",
+                    "each row said on unchanged, then the total row (\(said))")
+                do yes(len(totals) == 4 and totals[0] == "bill:3:total|6|600" and totals[1] == "mixedSum:2:total||0.3" and
+                    totals[2] == "bill:0:" and totals[3] == "bill:1:total|4|50", "@Totalled for each round (\(totals))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

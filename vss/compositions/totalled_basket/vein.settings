@@ -1,0 +1,9 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.TotalledBasket]
+# The NEW candidate Totals, at its Sum copy: the total row's label, with the number of lines added up ("to pay (3)";
+# the copy says "total").
+Sum.label = "to pay"
+Sum.counted = true
+# The earlier candidate Sift, at its Find copy: look in the item names only (the copy looks in every cell, so
+# `bill 1` would find every line bought once).
+Find.column = 0

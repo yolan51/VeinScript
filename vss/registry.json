@@ -2674,6 +2674,106 @@
       ],
       "differsFrom": "vss.Table and vss.Listing cut rows only by POSITION (reverse, limit) and show them; Sift cuts by CONTENT (a query on a cell) and shows nothing: it says the kept rows again under another table name, so either shower (or another sift) follows unchanged. vss.Commands matches a typed line's FIRST word against $Verb words; Sift matches row cells against a settable query. StringParser cuts text into pieces and keeps all of them.",
       "reason": "Searching a list was one more `if` inside each program's own row loop (text_search, tasks), with the count kept by hand for \"nothing matched\". With Sift between the rows and Table/Listing, a search is a copy plus `!Find.query = …`: found_tasks adds `find <word>` to a task list with no filtering code of its own."
+    },
+    {
+      "bundle": "vss.Totals",
+      "shard": "*vss.Totals.Sums.!Totals",
+      "path": "vss/candidates/console/Totals/Totals.vein",
+      "status": "candidate",
+      "run": "2026-12-17T0627Z",
+      "uses": [
+        "*vss.Table.Columns.@TableRow / @TableDone (candidate vss.Table's row contract: heard for `table`, said again for `into`, plus one total row)",
+        "*vss.Table.Columns.cellAt (candidate helper: each cell read)",
+        "*vss.Table.Columns.!Table (candidate; shows the rows and the total row lined up: tests, vss/compositions/totalled_basket)",
+        "*vss.Sift.Rows.!Sift, @Sifted (candidate; a total after a sift is the total of the kept rows: tests/tunes.vein, totalled_basket)",
+        "*vss.Listing.Markup.!Listing (candidate; reads the same events, so a page gets a total row too — not composed this run)",
+        "*vss.Commands.Verbs.!Commands, $Verb, @Commanded, #Usable (candidate; the `add` and `bill` verbs: totalled_basket)",
+        "*vss.Typist.Keys.!Typist, @Typed (candidate; plays the session: totalled_basket)",
+        "*Vein.Math.Round.roundTo (stdlib; a sum with a fraction rounded to `places`)",
+        "@Refused (registry; add's usage error in totalled_basket)",
+        "settings in code `!Named.label = …` (D28, tests/tunes.vein)"
+      ],
+      "declares": [
+        "@Totalled { table, rows: int, cells } (shared)",
+        "fn listed(columns, i) (shared)",
+        "fn sumText(sum, places) (shared)"
+      ],
+      "settings": [
+        "table: string = \"rows\" — which @TableRow / @TableDone this copy reads",
+        "into: string = \"totalled\" — the table the rows and the total row are said as (equal to table: nothing passes)",
+        "sep: string = \"|\" — what separates two cells",
+        "columns: string = \"\" — the columns added, as numbers from 0 (\"1,2\"); empty: every column whose cells are all numbers",
+        "label: string = \"total\" — the words in the total row's label cell",
+        "labelColumn: int = 0 — the cell the label goes in; -1: no label",
+        "counted: bool = false — add the number of rows to the label: \"total (3)\"",
+        "places: int = 2 — decimal places a sum with a fraction is rounded to",
+        "onEmpty: bool = false — say a total row for a table with no rows too"
+      ],
+      "compositions": [
+        "vss/compositions/totalled_basket"
+      ],
+      "tests": [
+        "vss/candidates/console/Totals/tests/rows.vein",
+        "vss/candidates/console/Totals/tests/tunes.vein"
+      ],
+      "guarantees": [
+        {
+          "name": "every row of one table is said on as a row of another, unchanged and in order, then one total row, @TableDone and @Totalled",
+          "given": [
+            "@TableRow { table, cells } in the order the program wants"
+          ],
+          "when": "@TableDone { table }",
+          "then": [
+            "each row was said as @TableRow { table: into } as it came",
+            "one @TableRow { table: into } with the sum of each added column and the label",
+            "@TableDone { table: into }",
+            "@Totalled { table: into, rows, cells }",
+            "the next round starts from no rows"
+          ],
+          "test": "vss/candidates/console/Totals/tests/rows.vein"
+        },
+        {
+          "name": "a column of words is not added; the label wins its cell",
+          "given": [
+            "columns = \"\""
+          ],
+          "when": "a column with a filled cell that is not a number, or the labelColumn",
+          "then": [
+            "that cell of the total row is empty (or the label)"
+          ],
+          "test": "vss/candidates/console/Totals/tests/tunes.vein"
+        },
+        {
+          "name": "a table with no rows says no total row unless onEmpty",
+          "given": [
+            "onEmpty = false"
+          ],
+          "when": "@TableDone with no row",
+          "then": [
+            "@TableDone { table: into } only, so the showing copy's empty line shows; @Totalled { rows: 0, cells: \"\" }"
+          ],
+          "test": "vss/candidates/console/Totals/tests/rows.vein"
+        },
+        {
+          "name": "into equal to table passes nothing",
+          "given": [
+            "into == table"
+          ],
+          "when": "@TableRow / @TableDone",
+          "then": [
+            "no row, no @TableDone, no @Totalled is said"
+          ],
+          "test": "vss/candidates/console/Totals/tests/tunes.vein"
+        }
+      ],
+      "handRolledIn": [
+        "samples/money.vein: the basket `target $Amount #Item as a { … total += a.Amount.cents }`, total printed on its own line",
+        "apps/tasks/tasks.vein list: `shown = shown + 1` inside the print loop",
+        "samples/file_words.vein report: `wordCount = wordCount + 1` while walking the words",
+        "vss/compositions/found_tasks (Sift): the program cannot total the rows a sift kept, since it never sees which they were"
+      ],
+      "differsFrom": "vss.Table and vss.Listing SHOW rows (widths, alignment, markup) and count them in @Tabled.rows; Totals shows nothing and adds a ROW: the sums of the number columns, said under the rows so either shower lines it up with them. vss.Sift passes some rows on and counts them; Totals passes every row on and adds them up. vss.Status prints one line of $Health/$Purse values per body; Totals reads no shape, only rows.",
+      "reason": "A total beside a listing was a running sum kept by hand in the program's own loop (money's basket, tasks' shown, file_words' wordCount), and after a vss.Sift the program cannot even compute it: it does not see which rows were kept. With Totals between the rows and Table/Listing, the total of what is shown is one copy: totalled_basket's `bill apple` totals the two lines the search kept with no adding code of its own."
     }
   ],
   "gates": {
@@ -2710,6 +2810,7 @@
     "2026-12-16T0627Z": "check/run/integration: see vss/reports/2026-12-16T0627Z.md",
     "2026-12-16T1227Z": "check/run/integration: see vss/reports/2026-12-16T1227Z.md",
     "2026-12-16T1827Z": "check/run/integration: see vss/reports/2026-12-16T1827Z.md — ALL PASS (fresh), 216 check ok, 160 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
-    "2026-12-17T0027Z": "check/run/integration: see vss/reports/2026-12-17T0027Z.md — ALL PASS (fresh), 220 check ok, 163 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures."
+    "2026-12-17T0027Z": "check/run/integration: see vss/reports/2026-12-17T0027Z.md — ALL PASS (fresh), 220 check ok, 163 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
+    "2026-12-17T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh: 224 check ok, 166 run ok). totalled_basket negatives: without Sum.label 2 FAIL, without Sum.counted 2 FAIL, without Find.column 1 FAIL. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
   }
 }

@@ -1,0 +1,4 @@
+{
+  "Principal": "totalled_basket.vein",
+  "Bundles": [ "../../candidates/console" ]
+}

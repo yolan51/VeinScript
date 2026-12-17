@@ -1,0 +1,129 @@
+// vss/compositions/totalled_basket — samples/money.vein's basket as a console tool, with a search and a total, assembled.
+//   veinc run vss/compositions/totalled_basket/totalled_basket.vein --ticks 200
+//
+// samples/money.vein totals its basket by hand (`target $Amount #Item as a { … total += a.Amount.cents }`) and prints
+// the total on a line of its own; apps/tasks/tasks.vein counts `shown` inside its list loop. Here the program says every
+// line of the basket ONCE as rows of "basket", in the order they were added; the earlier candidate Sift (copy Find)
+// passes the rows whose item holds the typed word on as "found"; the NEW candidate Totals (copy Sum) passes them on as
+// "bill" with one total row under them — the total of what the search KEPT, which the program never computes; the
+// earlier candidate Table (copy Shown) prints the bill in columns. Money stays whole cents in an int (Vein.Money), so
+// the cents column adds up exactly. The earlier candidates Commands (copy Cmds) and Typist (copy Keys) read and play
+// the session.
+// vein.settings: Sum.label and Sum.counted (the NEW candidate: the total row reads "to pay (3)") and Find.column = 0
+// (Sift: search the item names only, so `bill 1` does not match a quantity).
+// The program's own part: the verbs, what add does, and saying the rows.
+bundle TotalledBasket by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Table"
+    need "vss.Sift"
+    need "vss.Totals"
+
+    shape $Line { n: int, item: string, qty: int, cents: int }
+    mark #Line
+    mark #Add
+    mark #Bill
+
+    event @Show { }
+
+    shard Keys from *vss.Typist.Keys.!Typist {
+        tune lines = "add apple 2 199; add pear 1 200; add pineapple 1 450; add plum; bill; bill apple; bill 1; bill zebra"
+        tune first = 5  tune gap = 5
+    }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "basket> "  tune commandLine = false }
+    shard Find from *vss.Sift.Rows.!Sift { tune table = "basket"  tune into = "found" }
+    shard Sum from *vss.Totals.Sums.!Totals { tune table = "found"  tune into = "bill" }
+    shard Shown from *vss.Table.Columns.!Table { tune table = "bill"  tune columns = "item|qty|cents" }
+
+    shard Start {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <item> <qty> <cents>     a line of the basket" }
+            mark add #Usable #Add
+            let bill = spawn()
+            attach $Verb to bill { word: "bill", usage: "bill [word]     the lines whose item holds it, and their total" }
+            mark bill #Usable #Bill
+        }
+    }
+
+    shard Basket {
+        var next = 1
+
+        hear @Commanded as c {
+            if c.what carries #Add {
+                let parts = words(c.rest)
+                if len(parts) == 3 and isNumber(parts[1]) and isNumber(parts[2]) {
+                    let l = spawn()
+                    attach $Line to l { n: next, item: parts[0], qty: int(parts[1]), cents: int(parts[2]) }
+                    mark l #Line
+                    next += 1
+                } else {
+                    emit @Refused { who: 0, what: c.what, why: "usage: add <item> <qty> <cents>" }
+                }
+            }
+            if c.what carries #Bill {
+                // A setting written in code lands at the commit (RULES 18e): the rows go out from the next event.
+                !Find.query = c.rest
+                emit @Show { }
+            }
+        }
+
+        hear @Show as s {
+            target $Line #Line by Line.n as l {
+                emit @TableRow { table: "basket", cells: "\(l.Line.item)|\(l.Line.qty)|\(l.Line.cents)" }
+            }
+            emit @TableDone { table: "basket" }
+        }
+    }
+
+    shard Check {
+        var bills: list<string> = []
+        var totals: list<string> = []
+        var refused = 0
+
+        hear @Tabled as t {
+            if t.table == "bill" { bills += t.text }
+        }
+        hear @Totalled as s {
+            if s.table == "bill" { totals += "\(s.rows):\(s.cells)" }
+        }
+        hear @Refused as r { refused += 1 }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")      // ends the prompt's line, so an ok or FAIL starts its own
+            var bad = 0
+            let whole = "item        qty  cents\n" +
+                "----------  ---  -----\n" +
+                "apple         2    199\n" +
+                "pear          1    200\n" +
+                "pineapple     1    450\n" +
+                "to pay (3)    4    849"
+            if len(bills) == 4 and bills[0] == whole and totals[0] == "3:to pay (3)|4|849" {
+                do print("ok   bill: every line, then 'to pay (3)' with qty 4 and 849 cents, lined up by Table")
+            } else {
+                do print("FAIL bill: \(len(bills)) bills, \(totals)")
+                bad += 1
+            }
+            if len(totals) == 4 and totals[1] == "2:to pay (2)|3|649" {
+                do print("ok   bill apple: the total of the 2 lines the search kept (apple, pineapple), not of all 3")
+            } else {
+                do print("FAIL bill apple: \(totals)")
+                bad += 1
+            }
+            if len(totals) == 4 and totals[2] == "0:" and bills[2] == "(nothing)" {
+                do print("ok   bill 1: no line — vein.settings' Find.column = 0 searches the item names, not the quantities")
+            } else {
+                do print("FAIL bill 1 (Find.column): \(totals)")
+                bad += 1
+            }
+            if len(totals) == 4 and totals[3] == "0:" and bills[3] == "(nothing)" and refused == 1 {
+                do print("ok   bill zebra: no total row, Table's empty line; 'add plum' refused")
+            } else {
+                do print("FAIL bill zebra / add plum: \(totals), \(refused) refused")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}
