@@ -1,0 +1,100 @@
+// vss/candidates/console/Numbers/Numbers.vein — CANDIDATE (VSS shard factory, 2026-12-17T1827Z).
+//
+//   shard Number from *vss.Numbers.Counting.!Numbers { tune reuse = true }
+//   attach $Handle to t { }   mark t #Unnumbered          a new task: it wants the next number
+//   hear @Numbered as n { do print("added \(n.key)") }    the number it got (n.at the thing, n.number as an int)
+//
+// Five programs hand out "the next number" themselves, each its own way:
+// - apps/tasks/tasks.vein: `var nextId = 1`, raised past every loaded id (`if row.id >= nextId { nextId = row.id + 1 }`),
+//   then `nextId = nextId + 1` after each add — a number is never handed out twice in a run;
+// - vss/compositions/kept_ledger: `fn nextNumber()`, a scan for the highest `$Task.n` plus one — a removed top
+//   number comes back;
+// - vss/compositions/found_tasks and pointed_tasks: a `nextId` var again, and pointed_tasks writes the same number
+//   twice, into `$Todo.id` and into vss.Lookup's `$Handle.key`;
+// - stdlib Desktop's `nextNumber` (the planner's board): the highest number after an id's first letter ("c12"),
+//   over three shapes of its own, plus one.
+// vss.Lookup finds a thing by the `$Handle` key a person types, but nothing GIVES that key.
+//
+// The ideas: a thing that wants a number wears vss.Lookup's $Handle and the mark #Unnumbered (a state, never an empty
+// key tested in an `if`). Every frame the copy finds the highest number among the keys already given — loaded ones
+// included, `prefix` stripped — and gives each #Unnumbered thing the next, in spawn order: key = prefix + number
+// (padded to `pad` digits), the mark taken off, @Numbered { at, number, key } said. `reuse` false remembers the highest
+// number it ever gave, so a removed top number is not handed out again (apps/tasks); true is the highest now there
+// plus one (kept_ledger). A key that is not prefix + a whole number counts for nothing. A #Dead thing's number is
+// still taken. Settings: first, step, prefix, pad, reuse.
+bundle Numbers by vss {
+    need "vss.Lookup"
+    // A copy carries this need (D39); every name below is still written in full, as in every vss template.
+
+    publicator Counting {
+        shared("This thing wants the next number as its $Handle key: a Numbers copy gives it one and takes the mark off.")
+        mark #Unnumbered
+
+        shared("A Numbers copy gave a thing its number: `at` the thing, `number` as an int, `key` the text its $Handle now holds.")
+        event @Numbered { at: Entity, number: int = 0, key: string = "" }
+
+        shared("The number in `key` after `prefix`, or -1 when the key is not prefix + a whole number.")
+        fn numberIn(key: string, prefix: string) return int {
+            if not startsWith(key, prefix) { return -1 }
+            let rest = substring(key, len(prefix), len(key))
+            if rest == "" or not isNumber(rest) { return -1 }
+            if contains(rest, ".") or contains(rest, "-") or contains(rest, "+") or contains(rest, " ") { return -1 }
+            return int(rest)
+        }
+
+        shared("The key for `number`: `prefix`, then the number padded with zeros to `pad` digits (0: as it is).")
+        fn keyFor(number: int, prefix: string, pad: int) return string {
+            if pad > 0 { return prefix + padLeft(number, pad, "0") }
+            return prefix + "\(number)"
+        }
+
+        shared("Copy it: each #Unnumbered $Handle gets the next number as its key, in spawn order, and @Numbered says which.")
+        shard Numbers {
+            tune("The number the first thing gets when no key holds one yet.")
+            var first: int = 1
+            tune("How much each number is above the one before it.")
+            var step: int = 1
+            tune("Text written before the number in the key (\"t\" gives t1, t2…); a key without it counts for nothing.")
+            var prefix: string = ""
+            tune("Digits the number is padded to with zeros (3 gives 007); 0 writes it as it is.")
+            var pad: int = 0
+            tune("Hand out a removed top number again (the highest now there + step); false: never twice in a run.")
+            var reuse: bool = false
+
+            // The highest number this copy gave in the run: what `reuse = false` keeps above.
+            var highest: int = 0
+            var given: bool = false
+
+            each tick {
+                var waiting = 0
+                target $Handle *vss.Numbers.Counting.#Unnumbered as w { waiting += 1 }
+                if waiting > 0 {
+                    var top = 0
+                    var seen = false
+                    target $Handle not *vss.Numbers.Counting.#Unnumbered as h {
+                        let n = *vss.Numbers.Counting.numberIn(h.Handle.key, prefix)
+                        if n >= 0 {
+                            if not seen or n > top { top = n }
+                            seen = true
+                        }
+                    }
+                    if not reuse and given {
+                        if not seen or highest > top { top = highest }
+                        seen = true
+                    }
+                    var next = first
+                    if seen and top + step > first { next = top + step }
+                    target $Handle *vss.Numbers.Counting.#Unnumbered as w {
+                        let key = *vss.Numbers.Counting.keyFor(next, prefix, pad)
+                        w.Handle.key = key
+                        unmark w *vss.Numbers.Counting.#Unnumbered
+                        emit @Numbered { at: w, number: next, key: key }
+                        highest = next
+                        given = true
+                        next += step
+                    }
+                }
+            }
+        }
+    }
+}

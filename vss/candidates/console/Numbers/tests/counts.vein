@@ -1,0 +1,92 @@
+// Numbers.Numbers at its defaults (first 1, step 1, no prefix, no padding, reuse false).
+//   veinc run vss/candidates/console/Numbers/tests/counts.vein --ticks 20
+// Already there, as if loaded: handles "1", "5" on a #Dead thing (the highest: still taken), "x9" (not a number: counts
+// for nothing), "3", "2.5" (not whole: nothing). Two #Unnumbered things from the start get 6 and 7, in spawn order, the same frame.
+// Frame 4: the thing numbered 7 is destroyed and a new #Unnumbered one comes: 8 — a removed top number is not handed
+// out twice in a run (apps/tasks). Frame 8: a thing with no #Unnumbered is never touched. Quits by frame 12.
+bundle NumbersCounts by vsstest {
+    need "vss.Lookup"
+    need "vss.Numbers"
+    need "Vein.Console"
+
+    shard Number from *vss.Numbers.Counting.!Numbers
+
+    shard Seed {
+        var a: Entity = 0
+        var b: Entity = 0
+        var c: Entity = 0
+        var plain: Entity = 0
+        var said = ""
+
+        run once {
+            let k1 = spawn()
+            attach $Handle to k1 { key: "1" }
+            let k5 = spawn()
+            attach $Handle to k5 { key: "5" }
+            mark k5 #Dead
+            let kx = spawn()
+            attach $Handle to kx { key: "x9" }
+            let k3 = spawn()
+            attach $Handle to k3 { key: "3" }
+            let kf = spawn()
+            attach $Handle to kf { key: "2.5" }
+            a = spawn()
+            attach $Handle to a { }
+            mark a #Unnumbered
+            b = spawn()
+            attach $Handle to b { }
+            mark b #Unnumbered
+            plain = spawn()
+            attach $Handle to plain { }
+        }
+
+        hear @Numbered as n {
+            var who = "?"
+            if n.at == a { who = "a" }
+            if n.at == b { who = "b" }
+            if n.at == c { who = "c" }
+            said += "[\(who):\(n.number):\(n.key)]"
+        }
+
+        each tick as t {
+            if t.frame == 4 {
+                destroy b
+                c = spawn()
+                attach $Handle to c { }
+                mark c #Unnumbered
+            }
+            if t.frame == 8 {
+                var bad = 0
+                if said == "[a:6:6][b:7:7][c:8:8]" {
+                    do print("ok   loaded keys counted (x9, 2.5 not; the #Dead 5 yes), two at once in spawn order, 7 not given twice")
+                } else {
+                    do print("FAIL numbered \(said)")
+                    bad += 1
+                }
+                var keys = ""
+                target $Handle on a as h { keys += "a=\(h.Handle.key) " }
+                target $Handle on c as h { keys += "c=\(h.Handle.key) " }
+                target $Handle on plain as h { keys += "plain=\(h.Handle.key)" }
+                if keys == "a=6 c=8 plain=" {
+                    do print("ok   the key is written on the $Handle; a thing not #Unnumbered is left alone")
+                } else {
+                    do print("FAIL keys \(keys)")
+                    bad += 1
+                }
+                var left = 0
+                target $Handle #Unnumbered as w { left += 1 }
+                if left == 0 {
+                    do print("ok   #Unnumbered is taken off what was numbered")
+                } else {
+                    do print("FAIL \(left) still #Unnumbered")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 12 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

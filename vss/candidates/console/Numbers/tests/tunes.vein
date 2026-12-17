@@ -1,0 +1,83 @@
+// Numbers.Numbers with every tune changed at the copy: first 10, step 5, prefix "t", pad 3, reuse true; then
+// `!Num.prefix = ""` and `!Num.pad = 0` at run time (D28, landing at the commit).
+//   veinc run vss/candidates/console/Numbers/tests/tunes.vein --ticks 20
+// Already there: handles "15" (no prefix: counts for nothing while the prefix is "t") and "x99" (another prefix:
+// never). Two #Unnumbered things from the start: t010 (first, as no "t" key holds a number) and t015. Frame 3: t015
+// is destroyed and a new one comes: t015 again (reuse: the highest now there + step). Frame 5: the settings change;
+// frame 7: one more comes: "t010"/"t015" are no numbers without a prefix, "15" is, so it gets 20, unpadded. Quits by
+// frame 12.
+bundle NumbersTunes by vsstest {
+    need "vss.Lookup"
+    need "vss.Numbers"
+    need "Vein.Console"
+
+    shard Num from *vss.Numbers.Counting.!Numbers {
+        tune first = 10
+        tune step = 5
+        tune prefix = "t"
+        tune pad = 3
+        tune reuse = true
+    }
+
+    shard Seed {
+        var said = ""
+
+        run once {
+            let old = spawn()
+            attach $Handle to old { key: "15" }
+            let other = spawn()
+            attach $Handle to other { key: "x99" }
+            repeat 2 {
+                let w = spawn()
+                attach $Handle to w { }
+                mark w #Unnumbered
+            }
+        }
+
+        hear @Numbered as n { said += "[\(n.number):\(n.key)]" }
+
+        each tick as t {
+            if t.frame == 3 {
+                target $Handle as h { if h.Handle.key == "t015" { destroy h } }
+                let w = spawn()
+                attach $Handle to w { }
+                mark w #Unnumbered
+            }
+            if t.frame == 5 {
+                !Num.prefix = ""
+                !Num.pad = 0
+            }
+            if t.frame == 7 {
+                let w = spawn()
+                attach $Handle to w { }
+                mark w #Unnumbered
+            }
+            if t.frame == 9 {
+                var bad = 0
+                if startsWith(said, "[10:t010][15:t015]") {
+                    do print("ok   first 10, step 5, prefix t, padded to 3; keys without the prefix (15, x99) counted for nothing")
+                } else {
+                    do print("FAIL first two \(said)")
+                    bad += 1
+                }
+                if startsWith(said, "[10:t010][15:t015][15:t015]") {
+                    do print("ok   reuse: the removed top number t015 was handed out again")
+                } else {
+                    do print("FAIL reuse \(said)")
+                    bad += 1
+                }
+                if said == "[10:t010][15:t015][15:t015][20:20]" {
+                    do print("ok   prefix and pad changed at run time: 15 counted now, the next is 20, unpadded")
+                } else {
+                    do print("FAIL after the change \(said)")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 12 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

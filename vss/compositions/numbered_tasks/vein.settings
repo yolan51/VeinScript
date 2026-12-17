@@ -1,0 +1,7 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.NumberedTasks]
+# The NEW candidate Numbers, at its Number copy: kept_ledger's rule — a removed top number is handed out again
+# (the default, false, is apps/tasks': never twice in a run, so "ring dad" would be 4).
+Number.reuse = true
+# The earlier candidate Lookup, at its Point copy: apps/tasks' own words for a task that is not there.
+Point.missing = "no task {key}"

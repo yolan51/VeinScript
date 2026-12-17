@@ -2815,6 +2815,45 @@
       ],
       "differsFrom": "vss.Menu reads a WHOLE line as one #Usable $Option's key and says the registry's @Used { who, what } — a choice, with no verb and no words after it. vss.Commands finds the VERB and hands the rest on as text. Lookup resolves the verb's ARGUMENT to one identity (not #Dead) by $Handle or $Name, passes the words after it on, and refuses missing / ambiguous / blank keys about the verb.",
       "reason": "apps/tasks writes 'find task N, act on it, or say no task N' twice, and its FRICTION.md calls it the pilot's biggest design question; as a stage that emits @Pointed, the program acts on one identity with `target … on` and writes no scan."
+    },
+    {
+      "bundle": "vss.Numbers",
+      "shard": "*vss.Numbers.Counting.!Numbers",
+      "path": "vss/candidates/console/Numbers/Numbers.vein",
+      "status": "candidate",
+      "run": "2026-12-17T1827Z",
+      "uses": [
+        "$Handle { key } (vss.Lookup, earlier candidate) — the key it writes is the one Lookup finds",
+        "#Dead (registry) — a dead thing's number is still taken",
+        "each tick, `target … not #M`, spawn order (RULES 14b)"
+      ],
+      "declares": [
+        "#Unnumbered (shared mark: wants the next number)",
+        "@Numbered { at: Entity, number: int, key: string } (shared)",
+        "fns numberIn, keyFor (shared)"
+      ],
+      "settings": [
+        "first: int = 1 — the number the first thing gets when no key holds one",
+        "step: int = 1 — how much each number is above the one before",
+        "prefix: string = \"\" — text before the number (\"t\" gives t1); a key without it counts for nothing",
+        "pad: int = 0 — digits the number is padded to with zeros (3 gives 007)",
+        "reuse: bool = false — hand out a removed top number again (kept_ledger); false: never twice in a run (apps/tasks)"
+      ],
+      "compositions": [
+        "vss/compositions/numbered_tasks"
+      ],
+      "tests": [
+        "vss/candidates/console/Numbers/tests/counts.vein",
+        "vss/candidates/console/Numbers/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "apps/tasks/tasks.vein (var nextId, raised past every loaded id, bumped after each add)",
+        "vss/compositions/kept_ledger (fn nextNumber: the highest $Task.n plus one)",
+        "vss/compositions/found_tasks and pointed_tasks (var nextId; pointed_tasks writes it into $Todo.id AND $Handle.key)",
+        "stdlib Desktop's nextNumber / idNumber (samples/desktop/planner: the highest number after an id's first letter, plus one)"
+      ],
+      "differsFrom": "stdlib Desktop's nextNumber is an fn over its own three task-board shapes: it answers max+1 and assigns nothing (and cannot remember a removed top number). vss.Lookup FINDS a thing by its $Handle key; nothing GAVE that key. Numbers assigns it: each #Unnumbered $Handle gets prefix + the next number, in spawn order, loaded keys counted, a removed top number reused or not (a setting), and @Numbered says which.",
+      "reason": "five programs hand out 'the next number' themselves, three different ways (a run counter, a max+1 scan, a prefixed max+1); as a stage driven by a mark, a program marks a new thing #Unnumbered and prints the number in hear @Numbered."
     }
   ],
   "gates": {
@@ -2853,6 +2892,7 @@
     "2026-12-16T1827Z": "check/run/integration: see vss/reports/2026-12-16T1827Z.md — ALL PASS (fresh), 216 check ok, 160 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
     "2026-12-17T0027Z": "check/run/integration: see vss/reports/2026-12-17T0027Z.md — ALL PASS (fresh), 220 check ok, 163 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
     "2026-12-17T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh: 224 check ok, 166 run ok). totalled_basket negatives: without Sum.label 2 FAIL, without Sum.counted 2 FAIL, without Find.column 1 FAIL. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
-    "2026-12-17T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh: 228 check ok, 169 run ok). pointed_tasks negatives: without Point.missing 1 FAIL, without Point.blank 1 FAIL, without Shown.empty 1 FAIL. Lookup mutations: 5 of 5 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
+    "2026-12-17T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh: 228 check ok, 169 run ok). pointed_tasks negatives: without Point.missing 1 FAIL, without Point.blank 1 FAIL, without Shown.empty 1 FAIL. Lookup mutations: 5 of 5 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
+    "2026-12-17T1827Z": "vss.Numbers: check ok (bundle, 2 tests, vss/compositions/numbered_tasks). Tests: counts 3 ok, tunes 3 ok; integration numbered_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 232 check ok, 172 run ok (228/169 before). numbered_tasks negatives: without Number.reuse 2 FAIL, without Point.missing 1 FAIL. Numbers mutations: 7 of 7 caught (the prefix one after a key \"x99\" was added to tunes.vein). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
   }
 }
