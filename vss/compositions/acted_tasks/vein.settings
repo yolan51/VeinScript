@@ -1,0 +1,8 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.ActedTasks]
+# The NEW candidate Acts, at its Act copy: what `remove` says (the default is apps/tasks' "removed {key}").
+Act.removeLine = "deleted task {key}"
+# The NEW candidate Acts: a second `done` of a finished task is refused in these words (the default "" does it again).
+Act.already = "task {key} is already done"
+# The earlier candidate Lookup, at its Point copy: apps/tasks' own words for a task that is not there.
+Point.missing = "no task {key}"

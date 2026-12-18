@@ -2898,6 +2898,48 @@
       ],
       "differsFrom": "vss.Totals sums numeric columns of rows a program SAYS as @TableRow events, once per @TableDone; Progress counts IDENTITIES by a state mark, derived from the world in settled every frame and said only when a count changed, so no handler repaints. vss.Status shows $Health/$Purse numbers of named bodies. stdlib Desktop's board progress is tied to its $TaskLane/$TaskCard widgets and a window, with fixed words.",
       "reason": "Two desktop samples and the stdlib board each count all and done by hand in settled with their own words and plural; done lives in a bool field there (RULES-OF-THUMB 5), so nothing shared could count it. The vss task tools never say how many are left."
+    },
+    {
+      "bundle": "vss.Acts",
+      "shard": "*vss.Acts.Deeds.!Acts",
+      "path": "vss/candidates/console/Acts/Acts.vein",
+      "status": "candidate",
+      "run": "2026-12-18T0627Z",
+      "uses": [
+        "@Pointed and #Aimed (vss.Lookup, earlier candidate) — the thing a verb names",
+        "#Complete (vss.Progress, earlier candidate) — given and taken, so Progress counts every act",
+        "$Verb and @Commanded (vss.Commands, through Lookup)",
+        "@Refused (registry) — already / notDone refusals, printed and failCode'd by vss.Commands",
+        "vss.Lookup.Handles.filled (shared fn) for {key}",
+        "target-free: acts on p.at (D22)"
+      ],
+      "declares": [
+        "#Completes, #Reopens, #Removes (shared marks a verb wears to say what it does)",
+        "@Acted { what, at, key, line } (shared)"
+      ],
+      "settings": [
+        "doneLine: string = \"done {key}\" — said after a #Completes verb",
+        "undoLine: string = \"undo {key}\" — said after a #Reopens verb",
+        "removeLine: string = \"removed {key}\" — said after a #Removes verb",
+        "already: string = \"\" — why finishing a #Complete thing is refused; empty: done again",
+        "notDone: string = \"\" — why reopening an open thing is refused; empty: reopened anyway",
+        "echo: bool = true — print each line"
+      ],
+      "compositions": [
+        "vss/compositions/acted_tasks"
+      ],
+      "tests": [
+        "vss/candidates/console/Acts/tests/acts.vein",
+        "vss/candidates/console/Acts/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "apps/tasks/tasks.vein (done/undo via a `toggle` var and a shared block after the match, remove by a second find loop; FRICTION.md #3)",
+        "vss/compositions/tallied_tasks (shard Tasks: hear @Pointed → mark/unmark #Complete, destroy)",
+        "vss/compositions/pointed_tasks (the same three lines, #Finished)",
+        "vss/compositions/numbered_tasks (the same three lines, #Finished)"
+      ],
+      "differsFrom": "vss.Lookup finds the one thing a verb names and stops (@Pointed); vss.Progress counts #Complete and gives nothing; vss.Remedy/Turns act on the registry's @Used for game items (heal, strike). Acts is the step between Lookup and Progress: a verb says by a shared mark what it does to the named thing (finish, reopen, remove), since a mark held in a value cannot be given (COMPILER-LIMITS note 2026-12-18T0027Z).",
+      "reason": "apps/tasks and three vss task compositions hand-write the same done/undo/remove on the thing Lookup found; with Acts the task tool's own code is only what `add` makes (acted_tasks)."
     }
   ],
   "gates": {
@@ -2938,6 +2980,7 @@
     "2026-12-17T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh: 224 check ok, 166 run ok). totalled_basket negatives: without Sum.label 2 FAIL, without Sum.counted 2 FAIL, without Find.column 1 FAIL. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
     "2026-12-17T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh: 228 check ok, 169 run ok). pointed_tasks negatives: without Point.missing 1 FAIL, without Point.blank 1 FAIL, without Shown.empty 1 FAIL. Lookup mutations: 5 of 5 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
     "2026-12-17T1827Z": "vss.Numbers: check ok (bundle, 2 tests, vss/compositions/numbered_tasks). Tests: counts 3 ok, tunes 3 ok; integration numbered_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 232 check ok, 172 run ok (228/169 before). numbered_tasks negatives: without Number.reuse 2 FAIL, without Point.missing 1 FAIL. Numbers mutations: 7 of 7 caught (the prefix one after a key \"x99\" was added to tunes.vein). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
-    "2026-12-18T0027Z": "vss.Progress: check ok (bundle, 2 tests, vss/compositions/tallied_tasks). Tests: counts 2 ok, tunes 2 ok; integration tallied_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 236 check ok, 175 run ok (232/172 before). tallied_tasks negatives: without Left.layout 1 FAIL, without Point.missing 1 FAIL. Progress mutations: 6 of 6 caught. A first shape name $Tally clashed with ranked_board's (VS0220), renamed $Tallied before commit. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
+    "2026-12-18T0027Z": "vss.Progress: check ok (bundle, 2 tests, vss/compositions/tallied_tasks). Tests: counts 2 ok, tunes 2 ok; integration tallied_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 236 check ok, 175 run ok (232/172 before). tallied_tasks negatives: without Left.layout 1 FAIL, without Point.missing 1 FAIL. Progress mutations: 6 of 6 caught. A first shape name $Tally clashed with ranked_board's (VS0220), renamed $Tallied before commit. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
+    "2026-12-18T0627Z": "vss.Acts: check ok (bundle, 2 tests, vss/compositions/acted_tasks). Tests: acts 4 ok, tunes 3 ok; integration acted_tasks 3 ok. acted_tasks negatives: without Act.removeLine 1 FAIL, without Act.already 2 FAIL, without Point.missing 1 FAIL. Acts mutations: 7 of 7 caught. See vss/reports/2026-12-18T0627Z.md for vss/check-all.sh and dotnet test."
   }
 }

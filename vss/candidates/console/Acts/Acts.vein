@@ -1,0 +1,88 @@
+// vss/candidates/console/Acts/Acts.vein — CANDIDATE (VSS shard factory, 2026-12-18T0627Z).
+//
+//   shard Point from *vss.Lookup.Handles.!Lookup  { tune missing = "no task {key}" }
+//   shard Act from *vss.Acts.Deeds.!Acts
+//   attach $Verb to done { word: "done", usage: "done <id>" }      mark done #Usable #Aimed #Completes
+//   attach $Verb to undo { word: "undo", usage: "undo <id>" }      mark undo #Usable #Aimed #Reopens
+//   attach $Verb to remove { word: "remove", usage: "remove <id>" } mark remove #Usable #Aimed #Removes
+//   hear @Acted as a { … a.what … a.at … a.line }                  said after each act (a save hears it)
+//
+// "done N", "undo N" and "remove N" are written by hand in every task tool:
+// - apps/tasks/tasks.vein: a `toggle` var set in two `when` arms and a shared block after the `match` (its FRICTION.md
+//   #3: "flip a task and say whether it existed" has no helper), a second copy of the find loop for `remove`, and the
+//   lines "done 2" / "undo 2" / "removed 2" printed by hand;
+// - vss/compositions/pointed_tasks, numbered_tasks and tallied_tasks: the same three `if p.what carries #Done { target
+//   $Todo on p.at as t { mark t #Finished } }` lines in a shard of their own, after vss.Lookup already found the task.
+// vss.Lookup stops at "this verb names that one" (@Pointed); vss.Progress counts what is #Complete. Nothing between them
+// gives or takes the mark, because a mark held in a value cannot be given (vss/COMPILER-LIMITS.md, note of
+// 2026-12-18T0027Z): a generic "this verb sets that mark" template cannot be written.
+//
+// The ideas: the state is one shared mark that already exists (vss.Progress's #Complete), so no setting has to name a
+// mark; the verb SAYS what it does by wearing one of three shared marks (#Completes, #Reopens, #Removes), as #Aimed
+// says that it names one thing; the copy acts on the one identity @Pointed names (D22, no scan), then says @Acted with
+// its line (printed when `echo`) so a save or a log hears one event, not three. Finishing what is already finished, or
+// reopening what is open, is done again silently unless a setting gives it words: then it is the registry's @Refused,
+// which vss.Commands prints and turns into a one-shot run's failCode. Every line is a setting with {key} in it.
+bundle Acts by vss {
+    need "vss.Lookup"
+    need "vss.Progress"
+    // A copy carries these needs (D39); every name below is still written in full, as in every vss template.
+
+    publicator Deeds {
+        shared("On an #Aimed verb: the thing it names becomes vss.Progress's #Complete.")
+        mark #Completes
+
+        shared("On an #Aimed verb: the thing it names is no longer #Complete.")
+        mark #Reopens
+
+        shared("On an #Aimed verb: the thing it names is destroyed.")
+        mark #Removes
+
+        shared("An Acts copy acted: `what` the verb, `at` the thing (destroyed after a remove), `key` as typed, and its line.")
+        event @Acted { what: Entity, at: Entity, key: string = "", line: string = "" }
+
+        shared("Copy it: an #Aimed verb wearing #Completes, #Reopens or #Removes acts on the one thing @Pointed names; @Acted.")
+        shard Acts {
+            tune("The line after a #Completes verb; {key} is the key typed. Empty: say nothing (still @Acted).")
+            var doneLine: string = "done {key}"
+            tune("The line after a #Reopens verb; {key} as above.")
+            var undoLine: string = "undo {key}"
+            tune("The line after a #Removes verb; {key} as above.")
+            var removeLine: string = "removed {key}"
+            tune("Why finishing a thing already #Complete is refused; empty: finish it again, silently ok.")
+            var already: string = ""
+            tune("Why reopening a thing that is not #Complete is refused; empty: reopen it anyway, silently ok.")
+            var notDone: string = ""
+            tune("Print each act's line; false: only say it as @Acted.")
+            var echo: bool = true
+
+            hear *vss.Lookup.Handles.@Pointed as p {
+                if p.what carries *vss.Acts.Deeds.#Completes {
+                    if p.at carries *vss.Progress.Tally.#Complete and not (already == "") {
+                        emit @Refused { who: 0, what: p.what, why: *vss.Lookup.Handles.filled(already, "", p.key) }
+                    } else {
+                        mark p.at *vss.Progress.Tally.#Complete
+                        emit @Acted { what: p.what, at: p.at, key: p.key, line: *vss.Lookup.Handles.filled(doneLine, "", p.key) }
+                    }
+                }
+                if p.what carries *vss.Acts.Deeds.#Reopens {
+                    if not (p.at carries *vss.Progress.Tally.#Complete) and not (notDone == "") {
+                        emit @Refused { who: 0, what: p.what, why: *vss.Lookup.Handles.filled(notDone, "", p.key) }
+                    } else {
+                        unmark p.at *vss.Progress.Tally.#Complete
+                        emit @Acted { what: p.what, at: p.at, key: p.key, line: *vss.Lookup.Handles.filled(undoLine, "", p.key) }
+                    }
+                }
+                if p.what carries *vss.Acts.Deeds.#Removes {
+                    destroy p.at
+                    emit @Acted { what: p.what, at: p.at, key: p.key, line: *vss.Lookup.Handles.filled(removeLine, "", p.key) }
+                }
+            }
+
+            // Printed where it is said, so a hearer of @Acted and the person read the same line.
+            hear @Acted as a {
+                if echo and not (a.line == "") { emit *Vein.Console.Io.@Print { text: a.line } }
+            }
+        }
+    }
+}

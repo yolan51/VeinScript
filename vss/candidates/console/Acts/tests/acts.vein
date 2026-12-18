@@ -1,0 +1,111 @@
+// Acts.Acts at its defaults, behind vss.Commands and vss.Lookup copies: typed verbs act on the one task they name.
+//   veinc run vss/candidates/console/Acts/tests/acts.vein --ticks 30
+// Tasks keyed "1", "2", "3". Verbs: done (#Completes), undo (#Reopens), remove (#Removes), all #Aimed; rename (#Aimed
+// only: Acts leaves it alone). Typed: "done 2" (task 2 #Complete), "done 2" again (already "": done again, said again),
+// "undo 2" (open again), "undo 1" (never done; notDone "": said anyway), "remove 3" (destroyed), "rename 1 x" (no act),
+// "done 9" (Lookup refuses: no act). "quit" must end the run (frame 25 FAILs if it is still running).
+bundle ActsDefaults by vsstest {
+    need "vss.Commands"
+    need "vss.Lookup"
+    need "vss.Progress"
+    need "vss.Acts"
+    need "Vein.Console"
+
+    shard Cmds from *vss.Commands.Verbs.!Commands
+    shard Point from *vss.Lookup.Handles.!Lookup
+    shard Act from *vss.Acts.Deeds.!Acts
+
+    shard Seed {
+        var one: Entity = 0
+        var two: Entity = 0
+        var three: Entity = 0
+        var lines: list<string> = []
+        var removedThree = false
+        var states = ""
+        var whys: list<string> = []
+
+        run once {
+            let done = spawn()
+            attach $Verb to done { word: "done", usage: "done <id>" }
+            mark done #Usable #Aimed #Completes
+            let undo = spawn()
+            attach $Verb to undo { word: "undo", usage: "undo <id>" }
+            mark undo #Usable #Aimed #Reopens
+            let remove = spawn()
+            attach $Verb to remove { word: "remove", usage: "remove <id>" }
+            mark remove #Usable #Aimed #Removes
+            let rename = spawn()
+            attach $Verb to rename { word: "rename", usage: "rename <id> <title>" }
+            mark rename #Usable #Aimed
+            repeat 3 as i {
+                let t = spawn()
+                attach $Handle to t { key: "\(i + 1)" }
+                if i == 0 { one = t }
+                if i == 1 { two = t }
+                if i == 2 { three = t }
+            }
+        }
+
+        hear @Acted as a {
+            lines += a.line
+            if a.at == three and a.key == "3" { removedThree = true }
+        }
+        hear @Refused as r { whys += r.why }
+
+        each tick as t {
+            if t.frame == 2 { emit *Vein.Console.Io.@Input { text: "done 2" } }
+            if t.frame == 4 { emit *Vein.Console.Io.@Input { text: "done 2" } }
+            if t.frame == 6 { emit *Vein.Console.Io.@Input { text: "undo 2" } }
+            if t.frame == 8 { emit *Vein.Console.Io.@Input { text: "undo 1" } }
+            if t.frame == 10 { emit *Vein.Console.Io.@Input { text: "remove 3" } }
+            if t.frame == 12 { emit *Vein.Console.Io.@Input { text: "rename 1 x" } }
+            if t.frame == 14 { emit *Vein.Console.Io.@Input { text: "done 9" } }
+            // What task 2 is, frame by frame: after done, after done again, after undo.
+            if t.frame == 3 or t.frame == 5 or t.frame == 7 {
+                if two carries #Complete { states += "x" } else { states += "o" }
+            }
+            if t.frame == 16 {
+                do print("")     // ends the prompt's line, so an ok or FAIL starts its own
+                var bad = 0
+                if join(lines, ",") == "done 2,done 2,undo 2,undo 1,removed 3" {
+                    do print("ok   each act said its default line once: done twice, undo of an open task, removed")
+                } else {
+                    do print("FAIL lines \(lines)")
+                    bad += 1
+                }
+                if states == "xxo" {
+                    do print("ok   done gave task 2 #Complete, done again kept it, undo took it")
+                } else {
+                    do print("FAIL task 2 states \(states) (want xxo)")
+                    bad += 1
+                }
+                var left = 0
+                var gone = true
+                var oneOpen = true
+                target $Handle as h {
+                    left += 1
+                    if h == three { gone = false }
+                    if h == one and h carries #Complete { oneOpen = false }
+                }
+                if left == 2 and gone and removedThree and oneOpen {
+                    do print("ok   remove 3 destroyed task 3 (@Acted named it); undo 1 left task 1 open")
+                } else {
+                    do print("FAIL remove: \(left) left, gone \(gone), said \(removedThree), one open \(oneOpen)")
+                    bad += 1
+                }
+                if len(whys) == 1 and whys[0] == "nothing is called 9" {
+                    do print("ok   rename (no act mark) and done 9 (Lookup refused) acted on nothing")
+                } else {
+                    do print("FAIL refusals \(whys)")
+                    bad += 1
+                }
+                if bad > 0 { do quit(1) }
+            }
+            if t.frame == 18 { emit *Vein.Console.Io.@Input { text: "quit" } }
+            if t.frame == 25 {
+                do print("FAIL the quit word did not end the run")
+                do quit(1)
+            }
+        }
+    }
+}
