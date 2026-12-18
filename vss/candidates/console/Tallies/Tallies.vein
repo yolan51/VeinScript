@@ -1,0 +1,98 @@
+// vss/candidates/console/Tallies/Tallies.vein — CANDIDATE (VSS shard factory, 2026-12-18T1227Z).
+//
+//   shard Groups from *vss.Tallies.PerGroup.!Tallies { tune layout = "{group}: {left} of {all} left" }
+//   attach $Tallied to t { group: "home" }           a thing to count, in a group the PROGRAM names at run time
+//   mark t #Complete   /   unmark t #Complete       done / not done (vss.Progress's shared mark)
+//   hear @Progressed as p { … p.group … p.left … p.line }     said per group, when that group's counts change
+//
+// vss.Progress counts ONE group per copy, and the group is a setting: a program has to know its groups when it is
+// written. Two programs make their groups while they run, and count each by hand:
+// - samples/desktop/todo.vein: the user names groups in a box; its Status shard walks every `$Group #Shown`, calls
+//   `fn total(group)` and `fn left(group)` (two scans of every $Task per group) and writes "N of M left" or "empty"
+//   into that group's status text, every frame;
+// - samples/desktop/kanban.vein: lanes are made with "new lane"; its settled block walks every `#LaneCount` label and
+//   writes `plural(cards(l), "card")` for its lane, again by hand.
+// The report of 2026-12-18T0027Z named this ("one copy per group name today; worth it only if a second program asks");
+// those are the two.
+//
+// The ideas: the SAME words as vss.Progress — $Tallied { group }, #Complete, @Progressed and progressLine — so a thing
+// counted by a Progress copy is counted here too, with no new shape, mark or event. Groups are found in the world, in
+// the order their first thing was spawned (RULES 14b); the counts are derived in `settled` (RULES-OF-THUMB 7); a group
+// is said only when ITS counts changed, and once more, with `empty`, when its last thing is gone (then forgotten).
+// Things with an empty group are left out unless `ungrouped` names them. {group} is written into the line as well as
+// Progress's {all} {done} {left} {word}.
+bundle Tallies by vss {
+    need "vss.Progress"
+    // A copy carries this need (D39); every name below is still written in full, as in every vss template.
+
+    publicator PerGroup {
+        shared("Copy it: counts $Tallied things per group, found at run time; says @Progressed for each group that changed.")
+        shard Tallies {
+            tune("The line per group: {group} is its name; {all}, {done}, {left} and {word} as vss.Progress's layout.")
+            var layout: string = "{group}: {left} of {all} left"
+            tune("The line once a group has nothing left in it ({group} written in); empty: the layout, with 0s.")
+            var empty: string = "{group}: empty"
+            tune("{word} when exactly one thing is in the group.")
+            var one: string = "task"
+            tune("{word} for any other count.")
+            var many: string = "tasks"
+            tune("The group name things with an empty group are counted under; empty: they are not counted.")
+            var ungrouped: string = ""
+            tune("Print each line when it is said; false: only say it as @Progressed.")
+            var echo: bool = true
+
+            var names: list<string> = []
+            var alls: list<int> = []
+            var dones: list<int> = []
+
+            settled {
+                var seen: list<string> = []
+                var all: list<int> = []
+                var done: list<int> = []
+                target $Tallied as t {
+                    var g = t.Tallied.group
+                    if g == "" { g = ungrouped }
+                    if not (g == "") {
+                        var at = -1
+                        target seen as s { if s == g { at = Index } }
+                        if at < 0 {
+                            at = len(seen)
+                            seen += g
+                            all += 0
+                            done += 0
+                        }
+                        all[at] = all[at] + 1
+                        if t carries *vss.Progress.Tally.#Complete { done[at] = done[at] + 1 }
+                    }
+                }
+                // Each group seen now: said when it is new or one of its counts moved.
+                target seen as g {
+                    let i = Index
+                    var was = -1
+                    target names as n { if n == g { was = Index } }
+                    var moved = was < 0
+                    if was >= 0 { moved = not (alls[was] == all[i]) or not (dones[was] == done[i]) }
+                    if moved {
+                        let line = replace(*vss.Progress.Tally.progressLine(layout, all[i], done[i], one, many), "{group}", g)
+                        if echo { emit *Vein.Console.Io.@Print { text: line } }
+                        emit *vss.Progress.Tally.@Progressed { group: g, all: all[i], done: done[i], left: all[i] - done[i], line: line }
+                    }
+                }
+                // Each group gone since: said once, empty, then forgotten.
+                target names as n {
+                    var still = false
+                    target seen as g { if g == n { still = true } }
+                    if not still {
+                        var line = replace(*vss.Progress.Tally.progressLine(layout, 0, 0, one, many), "{group}", n)
+                        if not (empty == "") { line = replace(empty, "{group}", n) }
+                        if echo { emit *Vein.Console.Io.@Print { text: line } }
+                        emit *vss.Progress.Tally.@Progressed { group: n, all: 0, done: 0, left: 0, line: line }
+                    }
+                }
+                names = seen
+                alls = all
+                dones = done
+            }
+        }
+    }
+}

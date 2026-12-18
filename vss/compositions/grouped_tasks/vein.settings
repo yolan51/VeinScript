@@ -1,0 +1,10 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.GroupedTasks]
+# The NEW candidate Tallies, at its Groups copy: kanban's way of saying a lane ("{done}/{all}"), in jobs.
+Groups.layout = "{group}: {done}/{all} {word} done"
+Groups.one = "job"
+Groups.many = "jobs"
+# The NEW candidate Tallies: a group whose last task was removed (the default is "{group}: empty").
+Groups.empty = "{group}: nothing left"
+# The earlier candidate Acts, at its Act copy: what `remove` says (the default is apps/tasks' "removed {key}").
+Act.removeLine = "deleted task {key}"

@@ -1,0 +1,83 @@
+// Tallies.Tallies at its defaults ("{group}: {left} of {all} left", empty "{group}: empty", task/tasks, no ungrouped,
+// echo).
+//   veinc run vss/candidates/console/Tallies/tests/groups.vein --ticks 20
+// run once: a $Tallied thing with no group — never counted (ungrouped is empty). Frame 2: a(home), b(work), c(home) →
+// home then work, in the order their first thing was spawned. Frame 4: c #Complete → only home is said. Frame 6: b
+// #Complete and d(work) spawned → only work. Frame 8: b and d destroyed → "work: empty", once. Frame 10: a #Complete
+// and c unmarked in one frame → home still 1 of 2 done: nothing said. Frame 12: e(work) → work is new again.
+// Quits at frame 14.
+bundle TalliesGroups by vsstest {
+    need "vss.Progress"
+    need "vss.Tallies"
+    need "Vein.Console"
+
+    shard Groups from *vss.Tallies.PerGroup.!Tallies
+
+    shard Seed {
+        var a: Entity = 0
+        var b: Entity = 0
+        var c: Entity = 0
+        var d: Entity = 0
+        var lines: list<string> = []
+        var counts: list<string> = []
+
+        run once {
+            let loose = spawn()
+            attach $Tallied to loose { }
+        }
+
+        hear @Progressed as p {
+            lines += p.line
+            counts += "\(p.group)=\(p.all)/\(p.done)/\(p.left)"
+        }
+
+        each tick as t {
+            if t.frame == 2 {
+                a = spawn()
+                attach $Tallied to a { group: "home" }
+                b = spawn()
+                attach $Tallied to b { group: "work" }
+                c = spawn()
+                attach $Tallied to c { group: "home" }
+            }
+            if t.frame == 4 { mark c #Complete }
+            if t.frame == 6 {
+                mark b #Complete
+                d = spawn()
+                attach $Tallied to d { group: "work" }
+            }
+            if t.frame == 8 {
+                destroy b
+                destroy d
+            }
+            if t.frame == 10 {
+                mark a #Complete
+                unmark c #Complete
+            }
+            if t.frame == 12 {
+                let e = spawn()
+                attach $Tallied to e { group: "work" }
+            }
+            if t.frame == 14 {
+                var bad = 0
+                if join(lines, ",") == "home: 2 of 2 left,work: 1 of 1 left,home: 1 of 2 left,work: 1 of 2 left,work: empty,work: 1 of 1 left" {
+                    do print("ok   each group said when its own counts moved, in spawn order; a group gone said empty once, then new again")
+                } else {
+                    do print("FAIL lines \(lines)")
+                    bad += 1
+                }
+                if join(counts, ",") == "home=2/0/2,work=1/0/1,home=2/1/1,work=2/1/1,work=0/0/0,work=1/0/1" {
+                    do print("ok   group, all, done and left on @Progressed; a thing with no group never counted; a swap in one frame said nothing")
+                } else {
+                    do print("FAIL counts \(counts)")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 18 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

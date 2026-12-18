@@ -1,0 +1,75 @@
+// Tallies.Tallies with every setting at the copy (kanban's lane line), beside a vss.Progress copy counting all.
+//   veinc run vss/candidates/console/Tallies/tests/tunes.vein --ticks 20
+// Lanes: layout "FAIL {group}: {all} {word}, {done} done" (a TRIPWIRE: echo is false, so it must never be printed —
+// a printed line beginning FAIL fails vss/check-all.sh), one "card", many "cards", empty "" (the layout with 0s),
+// ungrouped "inbox". All: vss.Progress at its defaults with echo false — it hears the same things.
+// Frame 2: x (no group), y(todo), z(todo) → inbox, then todo. Frame 4: z #Complete → todo. Frame 6: x destroyed →
+// inbox with 0s. Frame 7: `!Lanes.ungrouped = ""` at run time; frame 8: w with no group → not in any lane, nothing said
+// by Lanes; All counts it (2 of 3 left).
+// Quits at frame 10.
+bundle TalliesTunes by vsstest {
+    need "vss.Progress"
+    need "vss.Tallies"
+    need "Vein.Console"
+
+    mark #Pending
+
+    shard Lanes from *vss.Tallies.PerGroup.!Tallies {
+        tune layout = "FAIL {group}: {all} {word}, {done} done"
+        tune one = "card"
+        tune many = "cards"
+        tune empty = ""
+        tune ungrouped = "inbox"
+        tune echo = false
+    }
+    shard All from *vss.Progress.Tally.!Progress { tune echo = false }
+
+    shard Seed {
+        var x: Entity = 0
+        var lanes: list<string> = []
+        var alls: list<string> = []
+
+        hear @Progressed as p {
+            if p.group == "" { alls += p.line } else { lanes += p.line }
+        }
+
+        each tick as t {
+            if t.frame == 2 {
+                x = spawn()
+                attach $Tallied to x { }
+                let y = spawn()
+                attach $Tallied to y { group: "todo" }
+                let z = spawn()
+                attach $Tallied to z { group: "todo" }
+                mark z #Pending
+            }
+            if t.frame == 4 { target $Tallied #Pending as z { mark z #Complete } }
+            if t.frame == 6 { destroy x }
+            if t.frame == 7 { !Lanes.ungrouped = "" }
+            if t.frame == 8 {
+                let w = spawn()
+                attach $Tallied to w { }
+            }
+            if t.frame == 10 {
+                var bad = 0
+                if join(lanes, ",") == "FAIL inbox: 1 card, 0 done,FAIL todo: 2 cards, 0 done,FAIL todo: 2 cards, 1 done,FAIL inbox: 0 cards, 0 done" {
+                    do print("ok   layout, one/many, empty \"\" (the layout with 0s), ungrouped and echo false at the copy")
+                } else {
+                    do print("FAIL lanes \(lanes)")
+                    bad += 1
+                }
+                if join(alls, ",") == "3 of 3 left,2 of 3 left,1 of 2 left,2 of 3 left" {
+                    do print("ok   a vss.Progress copy counts the same things, w too; ungrouped set empty at run time left w out of the lanes")
+                } else {
+                    do print("FAIL all \(alls)")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 14 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}
