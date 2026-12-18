@@ -2977,6 +2977,45 @@
       ],
       "differsFrom": "vss.Progress counts ONE group per copy and the group is a setting, so the groups must be known when the program is written (todo's and kanban's are made by the user at run time). Tallies finds the groups in the world, says @Progressed per group only when that group's counts move, and says a group once more (`empty`) when its last thing is gone. Same shape, mark, event and line function as Progress: nothing new declared.",
       "reason": "Named as a gap by the 2026-12-18T0027Z report ('worth it only if a second program asks'): todo.vein (groups) and kanban.vein (lanes) are the two programs, both counting per run-time group by hand."
+    },
+    {
+      "bundle": "vss.Readout",
+      "shard": "*vss.Readout.Shown.!Readout",
+      "path": "vss/candidates/desktop/Readout/Readout.vein",
+      "status": "candidate",
+      "run": "2026-12-18T1827Z",
+      "uses": [
+        "@Progressed { group, all, done, left, line } (vss.Progress, earlier candidate) — said by a Progress copy (group \"\") or a Tallies copy (per group); Readout is its first HEARER that shows it",
+        "vss.Progress.Tally.progressLine (shared fn) for a widget's own layout: {all} {done} {left} {word}, plus {group}",
+        "*Vein.UI.Widgets.$Text (stdlib) — a Label, Heading or Badge's text",
+        "*Vein.Desktop $Progress { value, max } (stdlib) — a Progress bar",
+        "Vein.Desktop builders Window, Label, Badge, Progress, Column, Input, Check and events @Submitted, @Toggled (in tests and shown_tasks)",
+        "#Complete and $Tallied (vss.Progress) — in shown_tasks a ticked Check is #Complete",
+        "settled (RULES-OF-THUMB 7)"
+      ],
+      "declares": [
+        "$Readout { group: string = \"\", layout: string = \"\" } — on a widget: which group it shows, and an optional layout of its own"
+      ],
+      "settings": [
+        "one: string = \"task\" — {word} in a widget's own layout when exactly one thing is counted",
+        "many: string = \"tasks\" — {word} otherwise",
+        "unsaid: string = \"empty\" — a $Text whose group was never said; a widget with its own layout shows that with 0s",
+        "fills: string = \"done\" — what a $Progress bar fills with: \"done\" or \"left\" (of all)"
+      ],
+      "compositions": [
+        "vss/compositions/shown_tasks"
+      ],
+      "tests": [
+        "vss/candidates/desktop/Readout/tests/widgets.vein",
+        "vss/candidates/desktop/Readout/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/desktop/todo.vein (Status shard walks every $Group #Shown then every $Owner of it; SF show(w, all, open) writes \"N of M left\"/\"empty\" into #Status, value/max into the #DoneBar $Progress, the open count into #TabBadge)",
+        "samples/desktop/kanban.vein (settled writes plural(cards(l), \"card\") into each #LaneCount label and \"N cards, M done\" into #Status)",
+        "stdlib/Desktop.vein board (#LaneStatus, #BoardProgress) — read-only, the same two lines by hand"
+      ],
+      "differsFrom": "vss.Progress and vss.Tallies COUNT and SAY (@Progressed, and a printed line); Readout counts nothing and shows what they said in window widgets. vss.Status prints one console line of bodies' hp/coins; vss.Gauge stretches a game picture by a body's $Health. Readout writes a Desktop/UI widget's $Text or $Progress from a group's counts, chosen by data on the widget ($Readout.group), with a per-widget layout.",
+      "reason": "Next gap 1 of the 2026-12-18T1227Z report: Tallies gave todo.vein and kanban.vein their counts, but their widgets still had to be written by hand (todo's SF show and its climb from group to owner to widget; kanban's #LaneCount and #Status). With Readout a desktop program's widgets say what they show and nothing repaints by hand (shown_tasks)."
     }
   ],
   "gates": {
@@ -3019,6 +3058,7 @@
     "2026-12-17T1827Z": "vss.Numbers: check ok (bundle, 2 tests, vss/compositions/numbered_tasks). Tests: counts 3 ok, tunes 3 ok; integration numbered_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 232 check ok, 172 run ok (228/169 before). numbered_tasks negatives: without Number.reuse 2 FAIL, without Point.missing 1 FAIL. Numbers mutations: 7 of 7 caught (the prefix one after a key \"x99\" was added to tunes.vein). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
     "2026-12-18T0027Z": "vss.Progress: check ok (bundle, 2 tests, vss/compositions/tallied_tasks). Tests: counts 2 ok, tunes 2 ok; integration tallied_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 236 check ok, 175 run ok (232/172 before). tallied_tasks negatives: without Left.layout 1 FAIL, without Point.missing 1 FAIL. Progress mutations: 6 of 6 caught. A first shape name $Tally clashed with ranked_board's (VS0220), renamed $Tallied before commit. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
     "2026-12-18T0627Z": "vss.Acts: check ok (bundle, 2 tests, vss/compositions/acted_tasks). Tests: acts 4 ok, tunes 3 ok; integration acted_tasks 3 ok. acted_tasks negatives: without Act.removeLine 1 FAIL, without Act.already 2 FAIL, without Point.missing 1 FAIL. Acts mutations: 7 of 7 caught. See vss/reports/2026-12-18T0627Z.md for vss/check-all.sh and dotnet test.",
-    "2026-12-18T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh, 244 check ok, 181 run ok). grouped_tasks negatives: each of its five vein.settings lines removed in turn gives a FAIL. Tallies mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
+    "2026-12-18T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh, 244 check ok, 181 run ok). grouped_tasks negatives: each of its five vein.settings lines removed in turn gives a FAIL. Tallies mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
+    "2026-12-18T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 248 check ok, 184 run ok). shown_tasks negatives: each of its three vein.settings lines removed in turn gives a FAIL. Readout mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
   }
 }

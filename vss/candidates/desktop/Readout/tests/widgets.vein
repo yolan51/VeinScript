@@ -1,0 +1,110 @@
+// Readout.Readout at its defaults, fed by a vss.Tallies copy (per group) and a vss.Progress copy (the whole list).
+//   veinc run vss/candidates/desktop/Readout/tests/widgets.vein --ticks 20
+// A window holds todo.vein's three widgets for group "home" (a status label, a badge with its own layout "{left}", a
+// $Progress bar), a label for group "work" (never said) and a label for the whole list (group "").
+// Frame 2: two home things. Frame 4: one of them #Complete. Frame 5: checks. Frame 6: a home label made late.
+// Frame 7: checks the late label. Frame 8: both home things gone. Frame 10: checks, quits.
+bundle ReadoutWidgets by vsstest {
+    need "vss.Progress"
+    need "vss.Tallies"
+    need "vss.Readout"
+    need "Vein.Desktop"
+    need "Vein.UI"
+    need "Vein.Console"
+
+    mark #Home
+    mark #Pending
+
+    shard Groups from *vss.Tallies.PerGroup.!Tallies { tune echo = false }
+    shard All from *vss.Progress.Tally.!Progress { tune echo = false }
+    shard Shown from *vss.Readout.Shown.!Readout
+
+    shard Seed {
+        var w: Entity = 0
+        var status: Entity = 0
+        var badge: Entity = 0
+        var bar: Entity = 0
+        var work: Entity = 0
+        var whole: Entity = 0
+        var late: Entity = 0
+        var bad: int = 0
+
+        SF expect(what: string, good: bool, got: string) {
+            if good { do print("ok   " + what) } else {
+                do print("FAIL " + what + " — got " + got)
+                bad += 1
+            }
+        }
+
+        run once {
+            bring Window("Readout", 400.0, 300.0) as win
+            w = win
+            bring Label(win, "") as s
+            attach $Readout to s { group: "home" }
+            status = s
+            bring Badge(win, "") as b
+            attach $Readout to b { group: "home", layout: "{left}" }
+            badge = b
+            bring Progress(win, 0.0, 1.0) as p
+            attach $Readout to p { group: "home" }
+            bar = p
+            bring Label(win, "") as k
+            attach $Readout to k { group: "work" }
+            work = k
+            bring Label(win, "") as a
+            attach $Readout to a { }
+            whole = a
+        }
+
+        each tick as t {
+            if t.frame == 2 {
+                repeat 2 {
+                    let e = spawn()
+                    attach $Tallied to e { group: "home" }
+                    mark e #Home #Pending
+                }
+            }
+            if t.frame == 4 {
+                var one = true
+                target $Tallied #Pending as e {
+                    if one {
+                        mark e #Complete
+                        unmark e #Pending
+                        one = false
+                    }
+                }
+            }
+            if t.frame == 5 {
+                target $Text on status as s { do expect("a $Text shows its group's line", s.Text.content == "home: 1 of 2 left", s.Text.content) }
+                target $Text on badge as b { do expect("a $Text with its own layout {left}", b.Text.content == "1", b.Text.content) }
+                target $Progress on bar as p {
+                    do expect("a $Progress bar fills done of all", p.Progress.value == 1.0 and p.Progress.max == 2.0, "\(p.Progress.value)/\(p.Progress.max)")
+                }
+                target $Text on work as k { do expect("a group never said shows unsaid", k.Text.content == "empty", k.Text.content) }
+                target $Text on whole as a { do expect("group \"\" shows the whole-list Progress copy", a.Text.content == "1 of 2 left", a.Text.content) }
+            }
+            if t.frame == 6 {
+                bring Label(w, "") as l
+                attach $Readout to l { group: "home" }
+                late = l
+            }
+            if t.frame == 7 {
+                target $Text on late as l { do expect("a widget made after its group was said still shows it", l.Text.content == "home: 1 of 2 left", l.Text.content) }
+            }
+            if t.frame == 8 { target $Tallied #Home as e { destroy e } }
+            if t.frame == 10 {
+                target $Text on status as s { do expect("a group emptied shows Tallies' empty line", s.Text.content == "home: empty", s.Text.content) }
+                target $Text on badge as b { do expect("its own layout with 0s", b.Text.content == "0", b.Text.content) }
+                target $Progress on bar as p {
+                    do expect("an empty group's bar is 0 of 1", p.Progress.value == 0.0 and p.Progress.max == 1.0, "\(p.Progress.value)/\(p.Progress.max)")
+                }
+                target $Text on whole as a { do expect("the whole list emptied", a.Text.content == "empty", a.Text.content) }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 14 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

@@ -1,0 +1,101 @@
+// Readout.Readout with every setting at the copy (kanban's cards), fed by a vss.Tallies copy.
+//   veinc run vss/candidates/desktop/Readout/tests/tunes.vein --ticks 20
+// Shown: one "card", many "cards", unsaid "no cards yet", fills "left". A lane label with its own layout
+// "{group}: {all} {word}", a plain lane label, a lane bar, and a label for lane "done" (never said).
+// Frame 2: three cards in "todo". Frame 4: one #Complete. Frame 5: checks. Frame 6: `!Shown.fills = "done"` at run time.
+// Frame 8: two cards destroyed (one left, done). Frame 10: checks, quits.
+bundle ReadoutTunes by vsstest {
+    need "vss.Progress"
+    need "vss.Tallies"
+    need "vss.Readout"
+    need "Vein.Desktop"
+    need "Vein.UI"
+    need "Vein.Console"
+
+    mark #Pending
+
+    shard Lanes from *vss.Tallies.PerGroup.!Tallies {
+        tune layout = "{group}: {done} of {all} {word} done"
+        tune one = "card"
+        tune many = "cards"
+        tune echo = false
+    }
+    shard Shown from *vss.Readout.Shown.!Readout {
+        tune one = "card"
+        tune many = "cards"
+        tune unsaid = "no cards yet"
+        tune fills = "left"
+    }
+
+    shard Seed {
+        var sized: Entity = 0
+        var plain: Entity = 0
+        var bar: Entity = 0
+        var done: Entity = 0
+        var bad: int = 0
+
+        SF expect(what: string, good: bool, got: string) {
+            if good { do print("ok   " + what) } else {
+                do print("FAIL " + what + " — got " + got)
+                bad += 1
+            }
+        }
+
+        run once {
+            bring Window("Lanes", 400.0, 300.0) as win
+            bring Label(win, "") as c
+            attach $Readout to c { group: "todo", layout: "{group}: {all} {word}" }
+            sized = c
+            bring Label(win, "") as l
+            attach $Readout to l { group: "todo" }
+            plain = l
+            bring Progress(win, 0.0, 1.0) as p
+            attach $Readout to p { group: "todo" }
+            bar = p
+            bring Label(win, "") as d
+            attach $Readout to d { group: "done" }
+            done = d
+        }
+
+        each tick as t {
+            if t.frame == 2 {
+                repeat 3 {
+                    let e = spawn()
+                    attach $Tallied to e { group: "todo" }
+                    mark e #Pending
+                }
+            }
+            if t.frame == 4 {
+                var one = true
+                target $Tallied #Pending as e {
+                    if one {
+                        mark e #Complete
+                        unmark e #Pending
+                        one = false
+                    }
+                }
+            }
+            if t.frame == 5 {
+                target $Text on sized as c { do expect("its own layout with {group} {all} {word} (many)", c.Text.content == "todo: 3 cards", c.Text.content) }
+                target $Text on plain as l { do expect("a plain label shows the Tallies copy's own layout", l.Text.content == "todo: 1 of 3 cards done", l.Text.content) }
+                target $Progress on bar as p {
+                    do expect("fills \"left\": 2 left of 3", p.Progress.value == 2.0 and p.Progress.max == 3.0, "\(p.Progress.value)/\(p.Progress.max)")
+                }
+                target $Text on done as d { do expect("unsaid at the copy", d.Text.content == "no cards yet", d.Text.content) }
+            }
+            if t.frame == 6 { !Shown.fills = "done" }
+            if t.frame == 8 { target $Tallied #Pending as e { destroy e } }
+            if t.frame == 10 {
+                target $Text on sized as c { do expect("{word} is one for a single card", c.Text.content == "todo: 1 card", c.Text.content) }
+                target $Progress on bar as p {
+                    do expect("fills set to \"done\" at run time: 1 of 1", p.Progress.value == 1.0 and p.Progress.max == 1.0, "\(p.Progress.value)/\(p.Progress.max)")
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 14 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

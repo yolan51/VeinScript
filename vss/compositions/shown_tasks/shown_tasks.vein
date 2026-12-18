@@ -1,0 +1,167 @@
+// vss/compositions/shown_tasks — samples/desktop/todo.vein's window, with no counting and no repainting written in it.
+//   veinc run vss/compositions/shown_tasks/shown_tasks.vein --ticks 40      (its rules alone, with no window drawn)
+//
+// todo.vein spends its Status shard, `SF show(w, all, open)`, `fn total(group)` and `fn left(group)` on one thing: put
+// each group's "N of M left" into its status label, its done count into its bar and its open count into its tab badge.
+// Here each of those widgets only SAYS what it shows, as data — `$Readout { group, layout }` — and three copies do
+// the rest:
+//   Groups (vss.Tallies)  counts each group the user makes, found at run time, and says @Progressed per group;
+//   All    (vss.Progress) counts the whole list, for the window's top line;
+//   Shown  (vss.Readout, NEW) writes every @Progressed into the $Text and $Progress widgets that name its group.
+// The ideas: data first (a task IS its checkbox: a Check carrying $Tallied); a state is a mark (ticked = #Complete);
+// handlers change data, and nothing here writes a count. The program's own part: what a group is made of, what Enter
+// in a box adds, and what a tick means.
+// vein.settings: Shown.unsaid (the NEW candidate), Groups.layout (Tallies), All.layout (Progress) — each asserted.
+// The Hands shard stands for the user: it raises the events the window host raises (@Submitted, @Toggled).
+bundle ShownTasks by vsscomp {
+    need "Vein.Console"
+    need "Vein.Desktop"
+    need "Vein.UI"
+    need "Vein.Core"
+    need "vss.Progress"
+    need "vss.Tallies"
+    need "vss.Readout"
+
+    shape $Group { name: string }
+    mark #Group
+    mark #Top           // the window
+    mark #NewGroup      // the window's "new group" box
+    mark #NewTask       // a group's "add a task" box
+    mark #Status        // a group's status label
+    mark #Count         // a group's badge
+    mark #Bar           // a group's bar
+    mark #Whole         // the window's top line
+
+    shard Groups from *vss.Tallies.PerGroup.!Tallies { tune echo = false }
+    shard All from *vss.Progress.Tally.!Progress { tune echo = false }
+    shard Shown from *vss.Readout.Shown.!Readout
+
+    // ---- the screen: built from data, each widget saying what it shows ------------------------------------
+
+    shard Screen {
+        var top: Entity = 0
+
+        run once {
+            bring Window("Shown tasks", 520.0, 480.0) as w
+            mark w #Top
+            top = w
+            bring Label(w, "") as whole
+            attach $Readout to whole { }
+            mark whole #Whole
+            bring Input(w, "", "New group") as box
+            mark box #NewGroup
+        }
+
+        // A group IS its column: heading, status, badge, bar, then its box and its tasks under it.
+        SF addGroup(name: string) {
+            bring Column(top, 6.0) as g
+            attach $Group to g { name: name }
+            mark g #Group
+            bring Heading(g, name, 18.0)
+            bring Label(g, "") as status
+            attach $Readout to status { group: name }
+            mark status #Status
+            bring Badge(g, "") as badge
+            attach $Readout to badge { group: name, layout: "{left}" }
+            mark badge #Count
+            bring Progress(g, 0.0, 1.0) as bar
+            attach $Readout to bar { group: name }
+            mark bar #Bar
+            bring Input(g, "", "Add a task to " + name) as box
+            mark box #NewTask
+        }
+
+        hear @Submitted as s {
+            target $Field #NewGroup on s.target as box {
+                if not (trim(s.value) == "") { do addGroup(trim(s.value)) }
+                box.Field.value = ""
+            }
+            target $Parent $Field #NewTask on s.target as box {
+                target $Group on box.Parent.of as g {
+                    if not (trim(s.value) == "") {
+                        bring Check(g, trim(s.value), false) as row
+                        attach $Tallied to row { group: g.Group.name }
+                    }
+                }
+                box.Field.value = ""
+            }
+        }
+
+        // A tick is a state: #Complete on, #Complete off.
+        hear @Toggled as e {
+            target $Tallied on e.target as t { if e.checked { mark t #Complete } else { unmark t #Complete } }
+        }
+    }
+
+    // ---- the user, as the window host would report them -------------------------------------------------
+
+    shard Hands {
+        var bad: int = 0
+
+        SF submitGroup(name: string) {
+            target $Field #NewGroup as b { emit @Submitted { target: b, value: name } }
+        }
+        SF submitTask(group: string, title: string) {
+            target $Parent $Field #NewTask as b {
+                target $Group on b.Parent.of as g { if g.Group.name == group { emit @Submitted { target: b, value: title } } }
+            }
+        }
+        SF ticked(title: string, checked: bool) {
+            target $Toggle $Tallied as t { if t.Toggle.label == title { emit @Toggled { target: t, checked: checked } } }
+        }
+        SF expect(what: string, good: bool, got: string) {
+            if good { do print("ok   " + what) } else {
+                do print("FAIL " + what + " — got " + got)
+                bad += 1
+            }
+        }
+        SF statusOf(group: string, want: string) {
+            target $Parent $Text #Status as s {
+                target $Group on s.Parent.of as g {
+                    if g.Group.name == group { do expect("\(group)'s status label: \(want)", s.Text.content == want, s.Text.content) }
+                }
+            }
+        }
+
+        each tick as t {
+            if t.frame == 2 { do submitGroup("home") }
+            if t.frame == 3 { do submitGroup("work") }
+            if t.frame == 5 {
+                do statusOf("home", "nothing yet")
+                do statusOf("work", "nothing yet")
+                target $Text #Whole as w { do expect("the top line before any task (Shown.unsaid)", w.Text.content == "nothing yet", w.Text.content) }
+            }
+            if t.frame == 6 { do submitTask("home", "buy milk") }
+            if t.frame == 7 { do submitTask("home", "call mum") }
+            if t.frame == 8 { do submitTask("work", "send report") }
+            if t.frame == 10 { do ticked("buy milk", true) }
+            if t.frame == 12 {
+                do statusOf("home", "home: 1/2 done")
+                do statusOf("work", "work: 0/1 done")
+                target $Parent $Text #Count as b {
+                    target $Group on b.Parent.of as g {
+                        if g.Group.name == "home" { do expect("home's badge: its open count", b.Text.content == "1", b.Text.content) }
+                    }
+                }
+                target $Parent $Progress #Bar as p {
+                    target $Group on p.Parent.of as g {
+                        if g.Group.name == "home" {
+                            do expect("home's bar: 1 done of 2", p.Progress.value == 1.0 and p.Progress.max == 2.0, "\(p.Progress.value)/\(p.Progress.max)")
+                        }
+                    }
+                }
+                target $Text #Whole as w { do expect("the top line (All.layout)", w.Text.content == "2 open of 3", w.Text.content) }
+            }
+            if t.frame == 13 { do ticked("buy milk", false) }
+            if t.frame == 15 {
+                do statusOf("home", "home: 0/2 done")
+                target $Text #Whole as w { do expect("an untick reopens it", w.Text.content == "3 open of 3", w.Text.content) }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 30 {
+                do print("FAIL the composition did not end")
+                do quit(1)
+            }
+        }
+    }
+}

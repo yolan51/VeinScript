@@ -1,0 +1,8 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.ShownTasks]
+# The NEW candidate Readout, at its Shown copy: what a group's status label says before anything is in it.
+Shown.unsaid = "nothing yet"
+# The earlier candidate Tallies, at its Groups copy: kanban's way of saying a lane — shown by Readout in each status label.
+Groups.layout = "{group}: {done}/{all} done"
+# The earlier candidate Progress, at its All copy: the whole list, shown by Readout in the window's top label.
+All.layout = "{left} open of {all}"

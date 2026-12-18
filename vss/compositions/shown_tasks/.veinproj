@@ -1,0 +1,4 @@
+{
+  "Principal": "shown_tasks.vein",
+  "Bundles": [ "../../candidates/console", "../../candidates/desktop" ]
+}

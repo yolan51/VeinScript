@@ -1,0 +1,110 @@
+// vss/candidates/desktop/Readout/Readout.vein — CANDIDATE (VSS shard factory, 2026-12-18T1827Z).
+//
+//   shard Shown from *vss.Readout.Shown.!Readout { tune unsaid = "empty" }
+//   bring Label(head, "") as status      attach $Readout to status { group: "home" }               its line
+//   bring Badge(tab, "") as badge        attach $Readout to badge { group: "home", layout: "{left}" }
+//   bring Progress(g, 0.0, 1.0) as bar   attach $Readout to bar { group: "home" }                  done of all
+//
+// vss.Progress and vss.Tallies SAY how far along a list is (@Progressed { group, all, done, left, line }); nothing
+// SHOWS it in a window. Every desktop program that counts writes the same numbers into its widgets by hand, in
+// `settled`, every frame:
+// - samples/desktop/todo.vein: its Status shard walks every `$Group #Shown`, then every `$Owner` of that group, and its
+//   `SF show(w, all, open)` writes "N of M left" / "empty" into the #Status label, `value`/`max` into the #DoneBar
+//   $Progress (max 1 when the group is empty) and the open count into the #TabBadge;
+// - samples/desktop/kanban.vein: `target $Owner $Text #LaneCount` writes `plural(cards(l), "card")` into each lane's
+//   label, and `target $Text #Status` the board's "N cards, M done";
+// - stdlib Desktop's own board (#LaneStatus, #BoardProgress): the same two lines, again by hand.
+// Tallies (2026-12-18T1227Z) gave todo and kanban their counts; their widgets still had no way to receive them.
+//
+// The ideas: a widget SAYS what it shows by wearing data, `$Readout { group, layout }` (RULES-OF-THUMB 1: the link is
+// a value on the widget, so no climb from group to owner to widget); the latest counts per group are kept from
+// @Progressed, and every $Readout widget is written from them — at once for the group just said, and in `settled`
+// for every one, so a widget made after its group was last said still shows it (RULES-OF-THUMB 7). A $Text gets the
+// group's line, or its own `layout` with {group} {all} {done} {left} {word}; a Desktop $Progress bar gets done (or
+// left) of all. A group never said shows `unsaid`. It counts nothing itself: a Progress or Tallies copy does.
+bundle Readout by vss {
+    need "vss.Progress"
+    need "Vein.UI"
+    need "Vein.Desktop"
+    // A copy carries these needs (D39). Names from them are still written in full where two bundles could answer.
+
+    publicator Shown {
+        shared("On a widget: show `group`'s @Progressed counts (\"\" = a whole-list Progress copy); `layout` \"\" = the line said.")
+        shape $Readout { group: string = "", layout: string = "" }
+
+        shared("Copy it: writes each group's latest @Progressed into the $Text and $Progress widgets wearing $Readout.")
+        shard Readout {
+            tune("{word} in a widget's own layout when exactly one thing is counted.")
+            var one: string = "task"
+            tune("{word} in a widget's own layout for any other count.")
+            var many: string = "tasks"
+            tune("A $Text whose group was never said (nothing counted in it yet); a widget with its own layout shows it with 0s.")
+            var unsaid: string = "empty"
+            tune("What a $Progress bar fills with: \"done\" (done of all) or \"left\" (left of all).")
+            var fills: string = "done"
+
+            var names: list<string> = []
+            var alls: list<int> = []
+            var dones: list<int> = []
+            var lines: list<string> = []
+
+            hear *vss.Progress.Tally.@Progressed as p {
+                var at = -1
+                target names as n { if n == p.group { at = Index } }
+                if at < 0 {
+                    names += p.group
+                    alls += p.all
+                    dones += p.done
+                    lines += p.line
+                } else {
+                    alls[at] = p.all
+                    dones[at] = p.done
+                    lines[at] = p.line
+                }
+                do paint(p.group, false)
+            }
+
+            settled { do paint("", true) }
+
+            // Writes the widgets of `which` (every widget when `every`) from the counts kept for their group.
+            SF paint(which: string, every: bool) {
+                target $Readout $Text as r {
+                    if every or r.Readout.group == which {
+                        var at = -1
+                        target names as n { if n == r.Readout.group { at = Index } }
+                        var all = 0
+                        var done = 0
+                        var text = unsaid
+                        if at >= 0 {
+                            all = alls[at]
+                            done = dones[at]
+                            text = lines[at]
+                        }
+                        if not (r.Readout.layout == "") {
+                            text = replace(*vss.Progress.Tally.progressLine(r.Readout.layout, all, done, one, many), "{group}", r.Readout.group)
+                        }
+                        if not (r.Text.content == text) { r.Text.content = text }
+                    }
+                }
+                target $Readout $Progress as b {
+                    if every or b.Readout.group == which {
+                        var at = -1
+                        target names as n { if n == b.Readout.group { at = Index } }
+                        var all = 0
+                        var done = 0
+                        if at >= 0 {
+                            all = alls[at]
+                            done = dones[at]
+                        }
+                        var value = done
+                        if fills == "left" { value = all - done }
+                        var max = all
+                        if all == 0 { max = 1 }
+                        if not (b.Progress.value == float(value)) { b.Progress.value = float(value) }
+                        if not (b.Progress.max == float(max)) { b.Progress.max = float(max) }
+                    }
+                }
+            }
+        }
+    }
+}
