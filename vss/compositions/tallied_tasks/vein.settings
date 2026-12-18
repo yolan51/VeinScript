@@ -1,0 +1,7 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.TalliedTasks]
+# The NEW candidate Progress, at its Left copy: the line a person reads after each change (the default is
+# "{left} of {all} left", samples/desktop/todo.vein's).
+Left.layout = "{left} open, {done} done"
+# The earlier candidate Lookup, at its Point copy: apps/tasks' own words for a task that is not there.
+Point.missing = "no task {key}"

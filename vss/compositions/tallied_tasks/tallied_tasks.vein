@@ -1,0 +1,114 @@
+// vss/compositions/tallied_tasks — a task tool that says how far along it is, with no count in the program.
+//   veinc run vss/compositions/tallied_tasks/tallied_tasks.vein --ticks 400
+//
+// samples/desktop/todo.vein counts every task and the open ones with two fns and writes "N of M left" in `settled`;
+// samples/desktop/kanban.vein writes "N cards, M done" the same way; numbered_tasks and pointed_tasks (earlier runs)
+// mark a task #Finished and never say how many are left. Here a task wears the NEW candidate's $Tallied, done is its
+// shared #Complete mark — so `undo` is an `unmark` — and the NEW candidate Progress (copy Left) says the line after
+// every change that moved a count, from the world, in `settled`. The earlier candidates Typist (copy Keys: the
+// session), Commands (copy Cmds: the verbs), Lookup (copy Point: "done 2" finds the task keyed 2) and Numbers (copy
+// Number: the keys) do the rest.
+// vein.settings: Left.layout = "{left} open, {done} done" (the NEW candidate) and Point.missing (Lookup).
+// The program's own part: the verbs, and what add and each #Aimed verb do to the one task.
+bundle TalliedTasks by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Lookup"
+    need "vss.Numbers"
+    need "vss.Progress"
+
+    shape $Todo { title: string }
+    mark #Todo
+    mark #Add
+    mark #Done
+    mark #Undo
+    mark #Remove
+
+    shard Keys from *vss.Typist.Keys.!Typist {
+        tune lines = "add buy milk; add pay bill; add call mum; done 2; undo 2; done 1; remove 3; done 9"
+        tune first = 5  tune gap = 5
+    }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "tasks> "  tune commandLine = false }
+    shard Point from *vss.Lookup.Handles.!Lookup
+    shard Number from *vss.Numbers.Counting.!Numbers
+    shard Left from *vss.Progress.Tally.!Progress
+
+    shard Start {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>     a new task" }
+            mark add #Usable #Add
+            let done = spawn()
+            attach $Verb to done { word: "done", usage: "done <id>       mark one done" }
+            mark done #Usable #Done #Aimed
+            let undo = spawn()
+            attach $Verb to undo { word: "undo", usage: "undo <id>       mark it not done" }
+            mark undo #Usable #Undo #Aimed
+            let remove = spawn()
+            attach $Verb to remove { word: "remove", usage: "remove <id>     delete one" }
+            mark remove #Usable #Remove #Aimed
+        }
+    }
+
+    shard Tasks {
+        hear @Commanded as c {
+            if c.what carries #Add {
+                if c.rest == "" {
+                    emit @Refused { who: 0, what: c.what, why: "usage: add <title>" }
+                } else {
+                    // Counted from the next commit on: Left says the new line, no handler repaints.
+                    let t = spawn()
+                    attach $Todo to t { title: c.rest }
+                    attach $Handle to t { }
+                    attach $Tallied to t { }
+                    mark t #Todo #Unnumbered
+                }
+            }
+        }
+
+        // The one task the typed number names; done and undo are the mark, nothing else.
+        hear @Pointed as p {
+            if p.what carries #Done { target $Todo on p.at as t { mark t #Complete } }
+            if p.what carries #Undo { target $Todo on p.at as t { unmark t #Complete } }
+            if p.what carries #Remove { target $Todo on p.at as t { destroy t } }
+        }
+    }
+
+    shard Check {
+        var lines: list<string> = []
+        var whys: list<string> = []
+        var lefts: list<int> = []
+
+        hear @Progressed as p {
+            lines += p.line
+            lefts += p.left
+        }
+        hear @Refused settled as r { whys += r.why }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")      // ends the prompt's line, so an ok or FAIL starts its own
+            var bad = 0
+            let want = "1 open, 0 done,2 open, 0 done,3 open, 0 done,2 open, 1 done,3 open, 0 done,2 open, 1 done,1 open, 1 done"
+            if join(lines, ",") == want {
+                do print("ok   a line after every change, in vein.settings' Left.layout; undo 2 took the count back")
+            } else {
+                do print("FAIL progress lines (Left.layout): \(lines)")
+                bad += 1
+            }
+            if join(lefts, ",") == "1,2,3,2,3,2,1" {
+                do print("ok   @Progressed's left follows add, done, undo and remove (Lookup found each task Numbers keyed)")
+            } else {
+                do print("FAIL left counts: \(lefts)")
+                bad += 1
+            }
+            if len(whys) == 1 and whys[0] == "no task 9" {
+                do print("ok   done 9 changes no count, and is refused in vein.settings' Point.missing words")
+            } else {
+                do print("FAIL done 9 (Point.missing): \(whys)")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}

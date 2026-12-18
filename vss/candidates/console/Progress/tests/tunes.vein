@@ -1,0 +1,66 @@
+// Progress.Progress with every tune at the copy (kanban's lane line), beside a second copy at its defaults.
+//   veinc run vss/candidates/console/Progress/tests/tunes.vein --ticks 20
+// Lane: group "lane1", layout "{all} {word}, {done} done", one "card", many "cards", empty "" (the layout then too),
+// echo false, atStart true. All: defaults, echo false.
+// First frame: Lane says "0 cards, 0 done" at once (atStart); All says nothing yet. Frame 2: x in lane1, y in lane2 →
+// Lane "1 card, 0 done", All "2 of 2 left". Frame 4: y #Complete → only All changes ("1 of 2 left"; lane2 is not
+// Lane's). Frame 6: `!Lane.layout = "{done}/{all} {word}"` at run time; frame 8: x #Complete → Lane "1/1 card".
+// Quits at frame 10.
+bundle ProgressTunes by vsstest {
+    need "vss.Progress"
+    need "Vein.Console"
+
+    shard Lane from *vss.Progress.Tally.!Progress {
+        tune group = "lane1"
+        tune layout = "{all} {word}, {done} done"
+        tune one = "card"
+        tune many = "cards"
+        tune empty = ""
+        tune echo = false
+        tune atStart = true
+    }
+    shard All from *vss.Progress.Tally.!Progress { tune echo = false }
+
+    shard Seed {
+        var x: Entity = 0
+        var y: Entity = 0
+        var lane: list<string> = []
+        var all: list<string> = []
+
+        hear @Progressed as p {
+            if p.group == "lane1" { lane += p.line } else { all += p.line }
+        }
+
+        each tick as t {
+            if t.frame == 2 {
+                x = spawn()
+                attach $Tallied to x { group: "lane1" }
+                y = spawn()
+                attach $Tallied to y { group: "lane2" }
+            }
+            if t.frame == 4 { mark y #Complete }
+            if t.frame == 6 { !Lane.layout = "{done}/{all} {word}" }
+            if t.frame == 8 { mark x #Complete }
+            if t.frame == 10 {
+                var bad = 0
+                if join(lane, ",") == "0 cards, 0 done,1 card, 0 done,1/1 card" {
+                    do print("ok   group, layout, one/many, empty \"\" and atStart at the copy; layout changed at run time")
+                } else {
+                    do print("FAIL lane \(lane)")
+                    bad += 1
+                }
+                if join(all, ",") == "2 of 2 left,1 of 2 left,0 of 2 left" {
+                    do print("ok   a second copy with no group counts every group; a lane2 change is not lane1's")
+                } else {
+                    do print("FAIL all \(all)")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 14 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

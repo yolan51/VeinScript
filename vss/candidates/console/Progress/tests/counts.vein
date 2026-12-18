@@ -1,0 +1,79 @@
+// Progress.Progress at its defaults (every group, "{left} of {all} left", empty "empty", task/tasks, echo, not atStart).
+//   veinc run vss/candidates/console/Progress/tests/counts.vein --ticks 20
+// Frame 1: nothing tallied — nothing said (atStart false); a thing #Complete with no $Tallied is never counted.
+// Frame 2: three $Tallied things → "3 of 3 left". Frame 4: b #Complete → "2 of 3 left". Frame 6: a #Complete and b
+// unmarked (undo) in one frame → still 1 of 3 done: NOT said again. Frame 8: a (the done one) destroyed → "2 of 2 left".
+// Frame 10: b and c destroyed → "empty". Frame 12: one thing in another group → counted (empty group: all) →
+// "1 of 1 left". Quits at frame 14.
+bundle ProgressCounts by vsstest {
+    need "vss.Progress"
+    need "Vein.Console"
+
+    shape $Stray { n: int = 0 }
+
+    shard Count from *vss.Progress.Tally.!Progress
+
+    shard Seed {
+        var a: Entity = 0
+        var b: Entity = 0
+        var c: Entity = 0
+        var lines: list<string> = []
+        var counts: list<string> = []
+
+        run once {
+            let stray = spawn()
+            attach $Stray to stray { }
+            mark stray #Complete
+        }
+
+        hear @Progressed as p {
+            lines += p.line
+            counts += "\(p.all)/\(p.done)/\(p.left)"
+        }
+
+        each tick as t {
+            if t.frame == 2 {
+                a = spawn()
+                attach $Tallied to a { }
+                b = spawn()
+                attach $Tallied to b { }
+                c = spawn()
+                attach $Tallied to c { }
+            }
+            if t.frame == 4 { mark b #Complete }
+            if t.frame == 6 {
+                mark a #Complete
+                unmark b #Complete
+            }
+            if t.frame == 8 { destroy a }
+            if t.frame == 10 {
+                destroy b
+                destroy c
+            }
+            if t.frame == 12 {
+                let d = spawn()
+                attach $Tallied to d { group: "other" }
+            }
+            if t.frame == 14 {
+                var bad = 0
+                if join(lines, ",") == "3 of 3 left,2 of 3 left,2 of 2 left,empty,1 of 1 left" {
+                    do print("ok   said only when a count changed: an undo in the same frame as a finish said nothing; empty when none")
+                } else {
+                    do print("FAIL lines \(lines)")
+                    bad += 1
+                }
+                if join(counts, ",") == "3/0/3,3/1/2,2/0/2,0/0/0,1/0/1" {
+                    do print("ok   all, done and left on @Progressed; a #Complete thing with no $Tallied never counted")
+                } else {
+                    do print("FAIL counts \(counts)")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 18 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

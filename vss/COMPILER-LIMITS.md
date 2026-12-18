@@ -433,3 +433,28 @@ file that is the principal of nothing and needed by nobody), or is a unique test
   `^FAIL` grep does not see (its `^ok` count dropped from 3 to 2 the same way). By design (that is what a prompt is),
   not a limit. Workaround in vss/candidates/console/Commands/tests and vss/compositions/typed_ledger: `do print("")`
   before the checks, so each ok/FAIL starts its own line. A test of any shard that prints inline needs the same.
+- (2026-12-18T0027Z) A Mark held in a VALUE cannot be given or taken: `mark` / `unmark` take a `#Name` written in the
+  source, never a `Mark` field or var (VS0100 "Expected #Mark"). So a shard cannot be told by data which state a verb
+  sets — one generic "this verb gives that mark" template (apps/tasks' done/undo, kanban's lanes) cannot be written;
+  each program writes `if p.what carries #Done { mark t #Finished }` itself, or uses a template's own shared mark (what
+  vss.Progress does with `#Complete`). Probably by design (marks are names the compiler checks, RULES-OF-THUMB 5), the
+  same family as the note above. Repro:
+  ```vein
+  bundle MarkVals by you {
+      mark #Finished
+      mark #Thing
+      shape $Sets { give: Mark }
+      shard A {
+          run once {
+              let t = spawn()
+              attach $Sets to t { give: #Finished }
+              mark t #Thing
+          }
+          each tick { target $Sets #Thing not #Finished as s { mark s s.Sets.give } }
+      }
+  }
+  ```
+  ```
+  m.vein:15:61: error VS0100: Expected #Mark, found Ident 's'.
+  ```
+  An owner question (a mark from a `Mark` value at `mark`/`unmark`), not something the factory changes.

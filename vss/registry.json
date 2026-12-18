@@ -2854,6 +2854,50 @@
       ],
       "differsFrom": "stdlib Desktop's nextNumber is an fn over its own three task-board shapes: it answers max+1 and assigns nothing (and cannot remember a removed top number). vss.Lookup FINDS a thing by its $Handle key; nothing GAVE that key. Numbers assigns it: each #Unnumbered $Handle gets prefix + the next number, in spawn order, loaded keys counted, a removed top number reused or not (a setting), and @Numbered says which.",
       "reason": "five programs hand out 'the next number' themselves, three different ways (a run counter, a max+1 scan, a prefixed max+1); as a stage driven by a mark, a program marks a new thing #Unnumbered and prints the number in hear @Numbered."
+    },
+    {
+      "bundle": "vss.Progress",
+      "shard": "*vss.Progress.Tally.!Progress",
+      "path": "vss/candidates/console/Progress/Progress.vein",
+      "status": "candidate",
+      "run": "2026-12-18T0027Z",
+      "uses": [
+        "vss.Lookup ($Handle, @Pointed: done/undo/remove name one task)",
+        "vss.Numbers (#Unnumbered, the keys)",
+        "vss.Commands (#Aimed verbs, @Commanded, @Refused)",
+        "vss.Typist (the session)",
+        "@Refused (registry)",
+        "*Vein.Console.Io.@Print"
+      ],
+      "declares": [
+        "$Tallied { group: string = \"\" } (shared)",
+        "#Complete (shared)",
+        "@Progressed { group, all, done, left, line } (shared)",
+        "fn progressLine (shared)"
+      ],
+      "settings": [
+        "group: string = \"\" — which $Tallied group the copy counts; empty: all",
+        "layout: string = \"{left} of {all} left\" — the line, {all} {done} {left} {word}",
+        "empty: string = \"empty\" — the line when nothing is counted; empty: the layout",
+        "one: string = \"task\" — {word} for exactly one",
+        "many: string = \"tasks\" — {word} otherwise",
+        "echo: bool = true — print the line",
+        "atStart: bool = false — say the counts before anything was counted"
+      ],
+      "compositions": [
+        "vss/compositions/tallied_tasks"
+      ],
+      "tests": [
+        "vss/candidates/console/Progress/tests/counts.vein",
+        "vss/candidates/console/Progress/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/desktop/todo.vein (fn total, fn left, \"N of M left\" / \"empty\" in settled)",
+        "samples/desktop/kanban.vein (plural(all, \"card\") + \", \" + done + \" done\" in settled)",
+        "stdlib/Desktop.vein board (#LaneStatus, #BoardProgress: \"N of M left\", \"N of M tasks done\")"
+      ],
+      "differsFrom": "vss.Totals sums numeric columns of rows a program SAYS as @TableRow events, once per @TableDone; Progress counts IDENTITIES by a state mark, derived from the world in settled every frame and said only when a count changed, so no handler repaints. vss.Status shows $Health/$Purse numbers of named bodies. stdlib Desktop's board progress is tied to its $TaskLane/$TaskCard widgets and a window, with fixed words.",
+      "reason": "Two desktop samples and the stdlib board each count all and done by hand in settled with their own words and plural; done lives in a bool field there (RULES-OF-THUMB 5), so nothing shared could count it. The vss task tools never say how many are left."
     }
   ],
   "gates": {
@@ -2893,6 +2937,7 @@
     "2026-12-17T0027Z": "check/run/integration: see vss/reports/2026-12-17T0027Z.md — ALL PASS (fresh), 220 check ok, 163 run ok; dotnet test src/Vein.Tests 2662/2671, the same 9 container-only failures.",
     "2026-12-17T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh: 224 check ok, 166 run ok). totalled_basket negatives: without Sum.label 2 FAIL, without Sum.counted 2 FAIL, without Find.column 1 FAIL. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
     "2026-12-17T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh: 228 check ok, 169 run ok). pointed_tasks negatives: without Point.missing 1 FAIL, without Point.blank 1 FAIL, without Shown.empty 1 FAIL. Lookup mutations: 5 of 5 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
-    "2026-12-17T1827Z": "vss.Numbers: check ok (bundle, 2 tests, vss/compositions/numbered_tasks). Tests: counts 3 ok, tunes 3 ok; integration numbered_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 232 check ok, 172 run ok (228/169 before). numbered_tasks negatives: without Number.reuse 2 FAIL, without Point.missing 1 FAIL. Numbers mutations: 7 of 7 caught (the prefix one after a key \"x99\" was added to tunes.vein). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
+    "2026-12-17T1827Z": "vss.Numbers: check ok (bundle, 2 tests, vss/compositions/numbered_tasks). Tests: counts 3 ok, tunes 3 ok; integration numbered_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 232 check ok, 172 run ok (228/169 before). numbered_tasks negatives: without Number.reuse 2 FAIL, without Point.missing 1 FAIL. Numbers mutations: 7 of 7 caught (the prefix one after a key \"x99\" was added to tunes.vein). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
+    "2026-12-18T0027Z": "vss.Progress: check ok (bundle, 2 tests, vss/compositions/tallied_tasks). Tests: counts 2 ok, tunes 2 ok; integration tallied_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 236 check ok, 175 run ok (232/172 before). tallied_tasks negatives: without Left.layout 1 FAIL, without Point.missing 1 FAIL. Progress mutations: 6 of 6 caught. A first shape name $Tally clashed with ranked_board's (VS0220), renamed $Tallied before commit. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures."
   }
 }

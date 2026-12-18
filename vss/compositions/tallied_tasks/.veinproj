@@ -1,0 +1,4 @@
+{
+  "Principal": "tallied_tasks.vein",
+  "Bundles": [ "../../candidates/console" ]
+}

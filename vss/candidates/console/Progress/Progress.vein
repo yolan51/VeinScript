@@ -1,0 +1,90 @@
+// vss/candidates/console/Progress/Progress.vein — CANDIDATE (VSS shard factory, 2026-12-18T0027Z).
+//
+//   shard Left from *vss.Progress.Tally.!Progress { tune layout = "{left} of {all} left" }
+//   attach $Tallied to t { }                          a thing to count (a task, a card)
+//   mark t #Complete   /   unmark t #Complete       it is done / not done any more: the only state there is
+//   hear @Progressed as p { … p.all … p.done … p.left … p.line }     said when the counts change
+//
+// Programs that keep a list of things to do say how far along it is, and each derives it by hand, in `settled`:
+// - samples/desktop/todo.vein: `fn total(group)` and `fn left(group)` (two scans of every $Task), then per group
+//   `if all == 0 { "empty" } else { open + " of " + all + " left" }`, and a progress bar from the same two numbers;
+// - samples/desktop/kanban.vein: `plural(all, "card") + ", " + done + " done"`, counting every $Card and the ones whose
+//   `done` field is true, with its own `fn plural`;
+// - stdlib Desktop's board (`#LaneStatus`, `#BoardProgress`): "N of M left" and "N of M tasks done", again by hand,
+//   tied to its own $TaskLane / $TaskCard widgets and a window;
+// - the vss task tools (vss/compositions/numbered_tasks, pointed_tasks) mark a task #Finished and never say how many
+//   are left, since that would be one more loop in the program.
+// Each keeps "done" as a bool field (todo, kanban, apps/tasks) or a private mark, so no shared shard could count it.
+//
+// The ideas: what is counted is a shape (`$Tallied`, with a `group` so one program keeps several tallies); done is a
+// shared MARK (`#Complete`, RULES-OF-THUMB 5), so "undo" is an `unmark`; the counts are derived in `settled` from the
+// world (RULES-OF-THUMB 7), so no handler that adds, finishes or removes a thing has to repaint; the line is said
+// (and printed, `echo`) only when a count changed. Every word is a setting: the layout with {all} {done} {left}
+// {word}, the line for nothing at all, and the noun in one and many.
+bundle Progress by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every stdlib name below is written in full.
+
+    publicator Tally {
+        shared("A thing a Progress copy counts; `group` says which tally it is in (a copy with an empty group counts all).")
+        shape $Tallied { group: string = "" }
+
+        shared("A counted thing that is done: in a tally's `done`, not in its `left`. Unmark it to undo.")
+        mark #Complete
+
+        shared("A Progress copy's counts changed: how many in all, done and left, and its line as a person reads it.")
+        event @Progressed { group: string = "", all: int = 0, done: int = 0, left: int = 0, line: string = "" }
+
+        shared("`layout` with {all} {done} {left} written in, and {word}: `one` when all is 1, else `many`.")
+        fn progressLine(layout: string, all: int, done: int, one: string, many: string) return string {
+            var word = many
+            if all == 1 { word = one }
+            var line = replace(layout, "{all}", "\(all)")
+            line = replace(line, "{done}", "\(done)")
+            line = replace(line, "{left}", "\(all - done)")
+            return replace(line, "{word}", word)
+        }
+
+        shared("Copy it: counts $Tallied things and the #Complete ones in settled; says @Progressed when a count changes.")
+        shard Progress {
+            tune("Which $Tallied group this copy counts; empty: every tallied thing, whatever its group.")
+            var group: string = ""
+            tune("The line: {all}, {done} and {left} are counts, {word} is `one` or `many` by {all}.")
+            var layout: string = "{left} of {all} left"
+            tune("The line when nothing is counted; empty: the layout is used then too.")
+            var empty: string = "empty"
+            tune("{word} when exactly one thing is counted.")
+            var one: string = "task"
+            tune("{word} for any other count (0 too).")
+            var many: string = "tasks"
+            tune("Print the line when it is said; false: only say it as @Progressed.")
+            var echo: bool = true
+            tune("Say the counts before anything was ever counted (the empty line at the start); false: wait for a first thing.")
+            var atStart: bool = false
+
+            var lastAll: int = -1
+            var lastDone: int = -1
+
+            settled {
+                var all = 0
+                var done = 0
+                target $Tallied as t {
+                    if group == "" or t.Tallied.group == group {
+                        all += 1
+                        if t carries *vss.Progress.Tally.#Complete { done += 1 }
+                    }
+                }
+                if lastAll < 0 and all == 0 and not atStart {
+                    lastAll = 0
+                    lastDone = 0
+                } else if not (all == lastAll) or not (done == lastDone) {
+                    lastAll = all
+                    lastDone = done
+                    var line = *vss.Progress.Tally.progressLine(layout, all, done, one, many)
+                    if all == 0 and not (empty == "") { line = empty }
+                    if echo { emit *Vein.Console.Io.@Print { text: line } }
+                    emit @Progressed { group: group, all: all, done: done, left: all - done, line: line }
+                }
+            }
+        }
+    }
+}
