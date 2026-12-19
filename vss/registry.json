@@ -3098,6 +3098,50 @@
       ],
       "differsFrom": "vss.Records reads a file only through the program's own loom hook (identities, a save round); FileRows needs no program code and says the lines as vss.Table rows, so Sift, Table, Totals and Listing apply to a file. StringParser's parseLines says @Line events that no row reader hears, with no skip/number/cell settings. vss.Typist types lines from a setting as @Input, not from a file.",
       "reason": "Two samples hand-write the same read-walk-filter-number-count loop over a log file; with FileRows the existing Sift/Table stages do the filter and the showing, and the program writes no loop (scanned_log)."
+    },
+    {
+      "bundle": "vss.ConfigFile",
+      "shard": "*vss.ConfigFile.Keys.!ConfigFile",
+      "path": "vss/candidates/console/ConfigFile/ConfigFile.vein",
+      "status": "candidate",
+      "run": "2026-12-19T1227Z",
+      "uses": [
+        "*Vein.Files.Io.@ReadFile / @FileLoaded / @FileMissing / @WriteFile / @FileWritten",
+        "lines, trim, indexOf, substring, startsWith, endsWith, contains, join (built-ins)",
+        "!FileRows (cellsBy \"=\", comment \"#\") and !Table show the edited file (edited_config)",
+        "!Commands / !Typist / !Menu can say @SetConfig from a typed line (not composed this run)"
+      ],
+      "declares": [
+        "@ReadConfig { file } (shared)",
+        "@ConfigValue { file, key, value, line } (shared)",
+        "@ConfigRead { file, keys, found, why } (shared)",
+        "@SetConfig { file, key, value } (shared)",
+        "@ConfigSet { file, key, value, changed } (shared)",
+        "@ConfigSaved { file, changed, written, why } (shared)",
+        "fn keyOf(line, eq, comment), valueOf(line, eq), withValue(line, eq, value), setIn(text, key, value, eq, comment, spaced, add) (shared)"
+      ],
+      "settings": [
+        "file: string = \"app.conf\" — the config file; at run time `!Copy.file = …` then @ReadConfig",
+        "eq: string = \"=\" — what separates a key from its value (\":\" for a YAML-like file)",
+        "comment: string = \"#\" — lines starting with this (after spaces) are comments: never read, never changed",
+        "spaced: bool = true — an appended key is written `key = value`; false: `key=value`",
+        "addMissing: bool = true — a set of a key no line has appends it; false: refused",
+        "create: bool = true — a set on a missing file writes a new file; false: refused",
+        "atStart: bool = true — read and say the keys at the start; false: only on @ReadConfig"
+      ],
+      "compositions": [
+        "vss/compositions/edited_config"
+      ],
+      "tests": [
+        "vss/candidates/console/ConfigFile/tests/defaults.vein",
+        "vss/candidates/console/ConfigFile/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/file_edit.vein (Config: replace(f.text, \"fullscreen = false\", \"fullscreen = true\") with the old value spelt out, an `if not (updated == f.text)` guard against its own write loop, then @WriteFile)",
+        "samples/file_tags.vein (Route, #Config arm: lines(f.text), startsWith(l, \"fullscreen\") — which also matches `fullscreenMode` and a commented line)"
+      ],
+      "differsFrom": "vss.FileRows says a file's lines as table rows and never writes; ConfigFile reads by KEY (one event per key, its line) and edits one key in place, keeping comments, order, spacing and line ends, writing only when the text changed. vss.Records, Vein.Editing's LevelFile and toText<Ini/KeyValue> write the whole file from identities, so comments and hand-made order are lost. vein.settings is compile-time project configuration (D21), not a file the program edits at run time.",
+      "reason": "Two samples hand-write a key = value config: file_edit replaces a whole old line and needs a hand guard so its write does not loop; file_tags finds a key by startsWith, which matches the wrong lines. ConfigFile reads and sets by key, applies sets heard together in one write, and never writes an unchanged file (edited_config: no line of the program touches the file)."
     }
   ],
   "gates": {

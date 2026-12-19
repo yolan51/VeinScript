@@ -1,0 +1,101 @@
+// vss/compositions/edited_config — samples/file_edit.vein's config edit and samples/file_tags.vein's config lookup,
+// assembled.
+//   veinc run vss/compositions/edited_config/edited_config.vein --ticks 60
+//
+// file_edit's Config reads config.txt, does `replace(f.text, "fullscreen = false", "fullscreen = true")` (the old
+// value spelt out), guards `if not (updated == f.text)` so its own write does not loop, prints "config: fullscreen
+// switched on" and writes. file_tags' #Config arm walks the lines for one that `startsWith(l, "fullscreen")` and prints
+// it. Here no line of the program reads, walks, replaces or writes the config:
+// - the NEW candidate ConfigFile (copy Conf) says each key as @ConfigValue and sets `fullscreen` to true in place;
+// - the earlier candidate FileRows (copy Rows) reads the edited file as rows of "config", `key|value`, comments out;
+// - the earlier candidate Table (copy Shown) prints them in columns.
+// vein.settings: Conf.file (the NEW candidate), Rows.file (FileRows), Shown.columns (Table). Each is asserted below.
+// The program's own part: writing file_edit's config (its own seed, word for word), the one decision (switch
+// fullscreen on), and the checks.
+bundle EditedConfig by vsscomp {
+    need "Vein.Console"
+    need "vss.ConfigFile"
+    need "vss.FileRows"
+    need "vss.Table"
+
+    shard Conf from *vss.ConfigFile.Keys.!ConfigFile { tune atStart = false }
+    shard Rows from *vss.FileRows.Read.!FileRows { tune table = "config"  tune cellsBy = "="  tune comment = "#"  tune atStart = false }
+    shard Shown from *vss.Table.Columns.!Table { tune table = "config" }
+
+    shard Seed {
+        run once {
+            emit *Vein.Files.Io.@WriteFile {
+                path: "out/edited/config.txt", append: false, tag: "seed",
+                text: "# demo config\n" +
+                      "fullscreen = false\n" +
+                      "vsync = true\n" +
+                      "volume = 80\n"
+            }
+        }
+        hear *Vein.Files.Io.@FileWritten as w {
+            if w.tag == "seed" { emit @ReadConfig { } }
+        }
+    }
+
+    // The decision file_edit makes, said once: whatever the file says, fullscreen goes on.
+    shard Fullscreen {
+        hear @ConfigValue as v {
+            if v.key == "fullscreen" {
+                do print("config: fullscreen = \(v.value)")
+                if not (v.value == "true") { emit @SetConfig { key: "fullscreen", value: "true" } }
+            }
+        }
+        hear @ConfigSaved as s {
+            if s.written { do print("config: fullscreen switched on") }
+            emit @ReadRows { table: "config" }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        var reads = 0
+        var tables = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        hear @ConfigRead as r {
+            reads += 1
+            if reads == 1 {
+                do yes(r.found and r.keys == 3 and r.file == "out/edited/config.txt",
+                    "Conf.file: the settings' config was read, 3 keys (\(r.keys), \(r.file))")
+            }
+        }
+
+        hear @ConfigSaved as s {
+            do yes(s.written and s.changed == 1 and s.file == "out/edited/config.txt",
+                "one key changed, the config written once (\(s.changed))")
+        }
+
+        hear @RowsRead as r {
+            do yes(r.found and r.rows == 3 and r.file == "out/edited/config.txt",
+                "Rows.file: the same config read as 3 rows, the comment left out (\(r.rows), \(r.file))")
+        }
+
+        hear @Tabled as t {
+            tables += 1
+            do yes(t.rows == 3 and t.text == "key         value\n----------  -----\nfullscreen  true\nvsync       true\nvolume      80",
+                "Shown.columns: the edited config under its header, fullscreen now true (\(t.text))")
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 30 {
+                // Read it again: fullscreen is true now, so nothing is set and nothing written — file_edit's loop cannot start.
+                emit @ReadConfig { }
+            }
+            if c.frame == 45 {
+                do yes(reads == 2 and tables == 1, "a second read sets nothing: no second save, no second table (\(reads), \(tables))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

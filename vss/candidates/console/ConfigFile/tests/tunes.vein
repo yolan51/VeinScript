@@ -1,0 +1,113 @@
+// ConfigFile with its settings changed at three copies: a YAML-like file with \r\n line ends, a `key=value` file, a
+// file that must not be created.
+//   veinc run vss/candidates/console/ConfigFile/tests/tunes.vein --ticks 60
+// Files under out/ (git-ignored), written by this test each run before they are read.
+// 1. Yaml (eq ":", comment ";", addMissing false): its keys are read by ":", a ";" line is a comment.
+// 2. one @SetConfig with no file reaches every copy: Yaml changes `port:80` to `port:81` and keeps its \r\n line ends
+//    and the commented `; port: 1`; Plain (spaced false) appends `port=81`.
+// 3. a set of a key Yaml has no line for is refused (addMissing false): said changed false, nothing appended.
+// 4. Gone (create false): a set on a missing file — the no-file set of 2, then one naming it — is refused, said with
+//    why, and the file is still missing.
+bundle ConfigTunes by vsstest {
+    need "vss.ConfigFile"
+    need "Vein.Console"
+
+    shard Yaml from *vss.ConfigFile.Keys.!ConfigFile {
+        tune file = "out/conf_tunes.yaml"
+        tune eq = ":"
+        tune comment = ";"
+        tune addMissing = false
+        tune atStart = false
+    }
+    shard Plain from *vss.ConfigFile.Keys.!ConfigFile { tune file = "out/conf_tunes.conf"  tune spaced = false  tune atStart = false }
+    // A file no run has made yet: its name is this run's clock, set at run time (D28).
+    shard Gone from *vss.ConfigFile.Keys.!ConfigFile { tune file = "out/conf_gone/none.conf"  tune create = false  tune atStart = false }
+
+    shard Check {
+        var bad = 0
+        var said = ""
+        var sets = ""
+        var seeded = 0
+        var gone = ""
+        var goneSaves = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            gone = "out/conf_gone/" + replace(replace(now(), ":", ""), "-", "") + ".conf"
+            !Gone.file = gone
+            emit *Vein.Files.Io.@WriteFile { path: "out/conf_tunes.yaml", append: false, tag: "seed", text: "; note\r\nhost: box\r\nport:80\r\n; port: 1\r\n" }
+            emit *Vein.Files.Io.@WriteFile { path: "out/conf_tunes.conf", append: false, tag: "seed", text: "a = 1\n" }
+        }
+
+        hear *Vein.Files.Io.@FileWritten as w {
+            if w.tag == "seed" {
+                seeded += 1
+                if seeded == 2 { emit @ReadConfig { file: "out/conf_tunes.yaml" } }
+            }
+        }
+
+        hear @ConfigValue as v { said += "[\(v.file):\(v.line):\(v.key)=\(v.value)]" }
+
+        hear @ConfigRead as r {
+            if r.file == "out/conf_tunes.yaml" {
+                do yes(r.found and r.keys == 2 and said == "[out/conf_tunes.yaml:2:host=box][out/conf_tunes.yaml:3:port=80]",
+                    "eq ':' and comment ';': two keys, the ';' lines left out, \\r stripped from values (\(said))")
+                emit @SetConfig { key: "port", value: "81" }
+                emit @SetConfig { file: "out/conf_tunes.yaml", key: "user", value: "x" }
+            }
+        }
+
+        hear @ConfigSet as s { sets += "[\(s.file):\(s.key):\(s.changed)]" }
+
+        hear @ConfigSaved as s {
+            if s.file == "out/conf_tunes.yaml" {
+                do yes(s.written and s.changed == 1 and contains(sets, "[out/conf_tunes.yaml:port:true]") and
+                    contains(sets, "[out/conf_tunes.yaml:user:false]"),
+                    "addMissing false: port changed, user refused, one write (\(sets))")
+                emit *Vein.Files.Io.@ReadFile { path: "out/conf_tunes.yaml", tag: "rawyaml" }
+            }
+            if s.file == "out/conf_tunes.conf" {
+                do yes(s.written and s.changed == 1, "a set with no file reaches the other copy too")
+                emit *Vein.Files.Io.@ReadFile { path: "out/conf_tunes.conf", tag: "rawconf" }
+            }
+            if s.file == gone {
+                goneSaves += 1
+                // 1: the set with no file (port) reached it too; 2: the set naming it (speed).
+                var key = "port"
+                if goneSaves == 2 { key = "speed" }
+                do yes(not s.written and s.changed == 0 and not (s.why == "") and contains(sets, "[\(gone):\(key):false]"),
+                    "create false: a set of \(key) on a missing file is refused, with why")
+                emit *Vein.Files.Io.@ReadFile { path: gone, tag: "rawgone" }
+            }
+        }
+
+        hear *Vein.Files.Io.@FileLoaded as f {
+            if f.tag == "rawyaml" {
+                do yes(f.text == "; note\r\nhost: box\r\nport:81\r\n; port: 1\r\n",
+                    "the YAML-like file: one value changed, \\r\\n line ends and the commented key kept")
+            }
+            if f.tag == "rawconf" {
+                do yes(f.text == "a = 1\nport=81\n", "spaced false: the missing key appended as key=value")
+            }
+            if f.tag == "rawgone" { do yes(false, "create false: the missing file was written") }
+        }
+
+        hear *Vein.Files.Io.@FileMissing as m {
+            if m.tag == "rawgone" { do yes(true, "create false: the file is still missing") }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 { emit @SetConfig { file: gone, key: "speed", value: "3" } }
+            if c.frame == 45 {
+                do yes(goneSaves == 2, "the missing file's copy heard both sets (\(goneSaves))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

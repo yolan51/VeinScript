@@ -1,0 +1,203 @@
+// vss/candidates/console/ConfigFile/ConfigFile.vein — CANDIDATE (VSS shard factory, 2026-12-19T1227Z).
+//
+//   shard Conf from *vss.ConfigFile.Keys.!ConfigFile { tune file = "app.conf" }
+//   hear @ConfigValue as v { if v.key == "volume" { … int(v.value) … } }     each key of the file, in file order
+//   hear @ConfigRead as r { … r.keys … r.found … }                           the whole file was said (or was missing)
+//   emit @SetConfig { key: "fullscreen", value: "true" }                     change one key IN the file, keep the rest
+//   hear @ConfigSaved as s { … s.changed … s.written … }                     the edit landed (or nothing needed writing)
+//
+// Two samples hand-write a `key = value` config file. samples/file_edit.vein's Config shard reads config.txt, does
+// `replace(f.text, "fullscreen = false", "fullscreen = true")` — the OLD value spelt out, so the edit does nothing the
+// day the file says `fullscreen=false` — and guards `if not (updated == f.text)`, because a write answered by a re-read
+// loops forever without it. samples/file_tags.vein's #Config arm walks `lines(f.text)` for the line that
+// `startsWith(l, "fullscreen")` — which also matches `fullscreenMode = …` and a commented `# fullscreen = …`.
+// Nothing in stdlib/, the registry or vss/ reads or edits one: vss.FileRows says a file's lines as table rows (it can
+// SHOW a config: `cellsBy "="`), vss.Records and Vein.Editing write the whole file from identities (comments and
+// order lost), the built-in Ini / KeyValue formats weave records and `toText` writes them back the same way.
+//
+// The ideas: a key is the text before the first `eq` on a line that is not blank and not a comment; its value is the
+// rest, trimmed. A set changes only that key's lines — the key as written, the spaces after `eq`, every other line,
+// comment and blank line, and the file's line ending (\n or \r\n) are kept — and appends `key = value` when no line
+// has the key (`addMissing`). Every set reads the file again first, so an edit made by hand in between is kept, and
+// sets heard before the read answers are applied together, in the order they were heard, then written ONCE. The file
+// is written only when its text changed: the file_edit loop cannot start. What is out of scope, said so: sections
+// (`[name]`, an Ini's), a comment after a value on the same line (`volume = 80 # loud` reads "80 # loud"), quotes.
+bundle ConfigFile by vss {
+    // No `need`: a copy reads as the bundle that copies it (D27), so every stdlib name below is written in full.
+
+    publicator Keys {
+        shared("Read the config file again and say its keys. `file` empty: every copy; else only the copy of that file.")
+        event @ReadConfig { file: string = "" }
+
+        shared("One key of a config file and its value (trimmed), with the number of its line in the file (1 first).")
+        event @ConfigValue { file: string = "", key: string = "", value: string = "", line: int = 0 }
+
+        shared("A config file's keys were all said: `keys` of them; `found` false: the file is missing, `why` says why.")
+        event @ConfigRead { file: string = "", keys: int = 0, found: bool = false, why: string = "" }
+
+        shared("Change one key in a config file, keeping every other line. `file` empty: every copy's file.")
+        event @SetConfig { file: string = "", key: string = "", value: string = "" }
+
+        shared("A set was applied to the text: `changed` false when the key already had that value (or was refused).")
+        event @ConfigSet { file: string = "", key: string = "", value: string = "", changed: bool = false }
+
+        shared("The sets heard since the last read are done: `changed` of them changed the text; `written`: the file was.")
+        event @ConfigSaved { file: string = "", changed: int = 0, written: bool = false, why: string = "" }
+
+        shared("The key a config line sets: the text before the first `eq`, trimmed; blank, comment or no `eq`: empty.")
+        fn keyOf(line: string, eq: string, comment: string) return string {
+            let bare = trim(line)
+            if bare == "" { return "" }
+            if not (comment == "") and startsWith(bare, comment) { return "" }
+            let at = indexOf(line, eq)
+            if at < 0 { return "" }
+            return trim(substring(line, 0, at))
+        }
+
+        shared("The value a config line sets: the text after the first `eq`, trimmed.")
+        fn valueOf(line: string, eq: string) return string {
+            return trim(substring(line, indexOf(line, eq) + len(eq)))
+        }
+
+        shared("A config line with its value replaced: the key as written, `eq` and the spaces after it kept.")
+        fn withValue(line: string, eq: string, value: string) return string {
+            let at = indexOf(line, eq) + len(eq)
+            let after = substring(line, at)
+            let old = trim(after)
+            var gap = after
+            if not (old == "") { gap = substring(after, 0, indexOf(after, old)) }
+            return substring(line, 0, at) + gap + value
+        }
+
+        shared("A config text with `key` set to `value` on every line that sets it, or appended when none does and `add`.")
+        fn setIn(text: string, key: string, value: string, eq: string, comment: string, spaced: bool, add: bool) return string {
+            var nl = "\n"
+            if contains(text, "\r\n") { nl = "\r\n" }
+            let all = lines(text)
+            var last = len(all)
+            // lines() gives one empty entry after a final line break, and one for an empty text: not a line.
+            if last > 0 {
+                if all[last - 1] == "" and (text == "" or endsWith(text, "\n")) { last -= 1 }
+            }
+            var out: list<string> = []
+            var found = false
+            repeat last as i {
+                let line = all[i]
+                if *vss.ConfigFile.Keys.keyOf(line, eq, comment) == key {
+                    out += *vss.ConfigFile.Keys.withValue(line, eq, value)
+                    found = true
+                } else {
+                    out += line
+                }
+            }
+            if add and not found {
+                if spaced { out += key + " " + eq + " " + value } else { out += key + eq + value }
+            }
+            if len(out) == 0 { return text }
+            if text == "" or endsWith(text, "\n") { return join(out, nl) + nl }
+            return join(out, nl)
+        }
+
+        shared("Copy it: says a key = value file's keys as events, and changes one key in place on @SetConfig.")
+        shard ConfigFile {
+            tune("The config file, under the host's files root; set at run time with `!Copy.file = …`, then @ReadConfig.")
+            var file: string = "app.conf"
+            tune("What separates a key from its value on a line (\":\" for a YAML-like file).")
+            var eq: string = "="
+            tune("Lines that start with this (after spaces) are comments: never read, never changed; empty: none.")
+            var comment: string = "#"
+            tune("A key appended by a set is written `key = value`; false: `key=value`.")
+            var spaced: bool = true
+            tune("A set of a key no line has appends it at the end; false: refused (@ConfigSet changed false).")
+            var addMissing: bool = true
+            tune("A set on a missing file writes a new file with that key; false: refused, nothing written.")
+            var create: bool = true
+            tune("Read the file at the start and say its keys; false: only on @ReadConfig.")
+            var atStart: bool = true
+
+            // The sets heard since the last set-read was asked, in the order heard: applied together when it answers.
+            var keys: list<string> = []
+            var values: list<string> = []
+
+            run once {
+                if atStart { emit *Vein.Files.Io.@ReadFile { path: file, tag: "vss.ConfigFile/read/" + file } }
+            }
+
+            hear *vss.ConfigFile.Keys.@ReadConfig as r {
+                if r.file == "" or r.file == file {
+                    emit *Vein.Files.Io.@ReadFile { path: file, tag: "vss.ConfigFile/read/" + file }
+                }
+            }
+
+            hear *vss.ConfigFile.Keys.@SetConfig as s {
+                if (s.file == "" or s.file == file) and not (trim(s.key) == "") {
+                    if len(keys) == 0 { emit *Vein.Files.Io.@ReadFile { path: file, tag: "vss.ConfigFile/set/" + file } }
+                    keys += trim(s.key)
+                    values += s.value
+                }
+            }
+
+            SF apply(text: string) {
+                var now = text
+                var changed = 0
+                repeat len(keys) as i {
+                    // A key no line has, with addMissing false, leaves the text as it was: refused, not changed.
+                    let next = *vss.ConfigFile.Keys.setIn(now, keys[i], values[i], eq, comment, spaced, addMissing)
+                    let did = not (next == now)
+                    if did { changed += 1 }
+                    emit *vss.ConfigFile.Keys.@ConfigSet { file: file, key: keys[i], value: values[i], changed: did }
+                    now = next
+                }
+                keys = []
+                values = []
+                if changed > 0 {
+                    emit *Vein.Files.Io.@WriteFile { path: file, text: now, append: false, tag: "vss.ConfigFile/write/" + file + "/" + changed }
+                } else {
+                    emit *vss.ConfigFile.Keys.@ConfigSaved { file: file, changed: 0, written: false }
+                }
+            }
+
+            hear *Vein.Files.Io.@FileLoaded as f {
+                if f.tag == "vss.ConfigFile/read/" + file {
+                    let all = lines(f.text)
+                    var said = 0
+                    repeat len(all) as i {
+                        let key = *vss.ConfigFile.Keys.keyOf(all[i], eq, comment)
+                        if not (key == "") {
+                            said += 1
+                            emit *vss.ConfigFile.Keys.@ConfigValue { file: file, key: key, value: *vss.ConfigFile.Keys.valueOf(all[i], eq), line: i + 1 }
+                        }
+                    }
+                    emit *vss.ConfigFile.Keys.@ConfigRead { file: file, keys: said, found: true }
+                }
+                if f.tag == "vss.ConfigFile/set/" + file { do apply(f.text) }
+            }
+
+            hear *Vein.Files.Io.@FileMissing as m {
+                if m.tag == "vss.ConfigFile/read/" + file {
+                    emit *vss.ConfigFile.Keys.@ConfigRead { file: file, keys: 0, found: false, why: m.reason }
+                }
+                if m.tag == "vss.ConfigFile/set/" + file {
+                    if create { do apply("") } else {
+                        repeat len(keys) as i {
+                            emit *vss.ConfigFile.Keys.@ConfigSet { file: file, key: keys[i], value: values[i], changed: false }
+                        }
+                        keys = []
+                        values = []
+                        emit *vss.ConfigFile.Keys.@ConfigSaved { file: file, changed: 0, written: false, why: m.reason }
+                    }
+                }
+                if startsWith(m.tag, "vss.ConfigFile/write/" + file + "/") {
+                    emit *vss.ConfigFile.Keys.@ConfigSaved { file: file, changed: 0, written: false, why: m.reason }
+                }
+            }
+
+            hear *Vein.Files.Io.@FileWritten as w {
+                if startsWith(w.tag, "vss.ConfigFile/write/" + file + "/") {
+                    let n = int(substring(w.tag, len("vss.ConfigFile/write/" + file + "/")))
+                    emit *vss.ConfigFile.Keys.@ConfigSaved { file: file, changed: n, written: true }
+                }
+            }
+        }
+    }
+}

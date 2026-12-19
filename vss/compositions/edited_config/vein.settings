@@ -1,0 +1,8 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.EditedConfig]
+# The NEW candidate ConfigFile, at its Conf copy: the config it edits (the copy says "app.conf").
+Conf.file = "out/edited/config.txt"
+# The earlier candidate FileRows, at its Rows copy: the same file, shown as rows (the copy says "lines.txt").
+Rows.file = "out/edited/config.txt"
+# The earlier candidate Table, at its Shown copy: the header (the copy has none).
+Shown.columns = "key|value"

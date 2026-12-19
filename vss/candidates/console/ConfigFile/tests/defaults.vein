@@ -1,0 +1,118 @@
+// ConfigFile with its defaults: read a config, set three keys at once, set one again, a missing file.
+//   veinc run vss/candidates/console/ConfigFile/tests/defaults.vein --ticks 60
+// The file is out/conf_defaults.conf (git-ignored), written by this test each run before it is read.
+// 1. @ReadConfig says each key in file order with its line, the comment, the blank line, `fullscreenMode` apart;
+//    @ConfigRead counts them.
+// 2. three @SetConfig in one frame — a key written `key = value`, one written `key=value`, a new one — are applied
+//    together and written ONCE: the comment `# fullscreen = no`, `fullscreenMode` and the blank line are untouched, the
+//    spacing of each line kept, the new key appended as `key = value`.
+// 3. the same set again changes nothing and writes nothing (file_edit's loop cannot start).
+// 4. a copy whose file is missing says @ConfigRead found false; a set there creates the file (create true).
+bundle ConfigDefaults by vsstest {
+    need "vss.ConfigFile"
+    need "Vein.Console"
+
+    shard Conf from *vss.ConfigFile.Keys.!ConfigFile { tune file = "out/conf_defaults.conf"  tune atStart = false }
+    // A file no run has made yet: its name is this run's clock, set at run time (D28) before it is read.
+    shard Fresh from *vss.ConfigFile.Keys.!ConfigFile { tune file = "out/conf_fresh/none.conf"  tune atStart = false }
+
+    shard Check {
+        var bad = 0
+        var said = ""
+        var sets = ""
+        var saves = 0
+        var writes = 0
+        var step = 0
+        var fresh = ""
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            fresh = "out/conf_fresh/" + replace(replace(now(), ":", ""), "-", "") + ".conf"
+            !Fresh.file = fresh
+            emit *Vein.Files.Io.@WriteFile {
+                path: "out/conf_defaults.conf", append: false, tag: "seed",
+                text: "# demo config\nfullscreen = false\n# fullscreen = no\nfullscreenMode = window\n\nvolume=80\n  name   =  ann  \n"
+            }
+        }
+
+        hear *Vein.Files.Io.@FileWritten as w {
+            if w.tag == "seed" {
+                step = 1
+                emit @ReadConfig { file: "out/conf_defaults.conf" }
+            }
+            if startsWith(w.tag, "vss.ConfigFile/write/out/conf_defaults.conf") { writes += 1 }
+        }
+
+        hear @ConfigValue as v {
+            if v.file == "out/conf_defaults.conf" { said += "[\(v.line):\(v.key)=\(v.value)]" }
+        }
+
+        hear @ConfigRead as r {
+            if r.file == "out/conf_defaults.conf" and step == 1 {
+                do yes(r.found and r.keys == 4 and
+                    said == "[2:fullscreen=false][4:fullscreenMode=window][6:volume=80][7:name=ann]",
+                    "each key in file order with its line; comments and the blank line are not keys (\(r.keys): \(said))")
+                step = 2
+                emit @SetConfig { file: "out/conf_defaults.conf", key: "fullscreen", value: "true" }
+                emit @SetConfig { file: "out/conf_defaults.conf", key: "volume", value: "60" }
+                emit @SetConfig { file: "out/conf_defaults.conf", key: " theme ", value: "dark" }
+            }
+            if r.file == fresh {
+                do yes(not r.found and r.keys == 0 and not (r.why == ""), "a missing file: @ConfigRead found false, with why")
+            }
+        }
+
+        hear @ConfigSet as s {
+            if s.file == "out/conf_defaults.conf" { sets += "[\(s.key)=\(s.value):\(s.changed)]" }
+        }
+
+        hear @ConfigSaved as s {
+            if s.file == "out/conf_defaults.conf" {
+                saves += 1
+                if saves == 1 {
+                    do yes(s.written and s.changed == 3 and
+                        sets == "[fullscreen=true:true][volume=60:true][theme=dark:true]",
+                        "three sets in one frame: each said in the order heard, the key trimmed, one save (\(sets))")
+                    emit *Vein.Files.Io.@ReadFile { path: "out/conf_defaults.conf", tag: "raw" }
+                }
+                if saves == 2 {
+                    do yes(not s.written and s.changed == 0 and endsWith(sets, "[fullscreen=true:false]"),
+                        "the same set again: not changed, nothing written (\(sets))")
+                    step = 3
+                }
+            }
+            if s.file == fresh {
+                do yes(s.written and s.changed == 1, "a set on a missing file creates it (create true)")
+                emit *Vein.Files.Io.@ReadFile { path: fresh, tag: "rawfresh" }
+            }
+        }
+
+        hear *Vein.Files.Io.@FileLoaded as f {
+            if f.tag == "raw" {
+                do yes(f.text == "# demo config\nfullscreen = true\n# fullscreen = no\nfullscreenMode = window\n\nvolume=60\n  name   =  ann  \ntheme = dark\n",
+                    "written once: only the two keys' values changed, spacing kept, the new key appended `key = value`")
+                emit @SetConfig { file: "out/conf_defaults.conf", key: "fullscreen", value: "true" }
+            }
+            if f.tag == "rawfresh" {
+                do yes(f.text == "speed = 3\n", "the new file holds the one key (\(f.text))")
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 20 {
+                emit @ReadConfig { file: fresh }
+                emit @SetConfig { file: fresh, key: "speed", value: "3" }
+            }
+            if c.frame == 45 {
+                do yes(step == 3 and writes == 1, "the config was written exactly once in all (\(writes))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

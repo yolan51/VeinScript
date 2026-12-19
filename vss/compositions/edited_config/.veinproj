@@ -1,0 +1,4 @@
+{
+  "Principal": "edited_config.vein",
+  "Bundles": [ "../../candidates/console" ]
+}
