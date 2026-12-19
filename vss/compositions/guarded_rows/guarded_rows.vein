@@ -1,0 +1,98 @@
+// vss/compositions/guarded_rows — samples/diagnostics_guard.vein as a console tool: rows typed as commands, a guard
+// that says what is wrong with each, and a collector nobody had to write.
+//   veinc run vss/compositions/guarded_rows/guarded_rows.vein --ticks 200
+//
+// diagnostics_guard.vein's two halves were a Guard (error: rejected, warn: kept but odd, info: a total) and a
+// hand-written Collector printing "   WARN  | …". Here the guard is still the program's own — what a bad row IS
+// belongs to the program — and the collector is the NEW candidate Faults (copy Log). Typist (copy Keys) types the
+// rows, Commands (copy Cmds) turns each line into @Commanded. The program writes only the verb and the guard.
+// vein.settings: Log.layout, Log.warnLabel and Log.least (the NEW candidate), Keys.lines (Typist), Cmds.prompt (Commands).
+bundle GuardedRows by vsscomp {
+    need "Vein.Console"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Faults"
+
+    shape $Row { title: string, rank: int = 0 }
+    mark #Row
+    mark #Add
+
+    shard Keys from *vss.Typist.Keys.!Typist { tune first = 5  tune gap = 5 }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune commandLine = false }
+    shard Log from *vss.Faults.Log.!Faults
+
+    shard Start {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <rank> <title>   one row" }
+            mark add #Usable #Add
+        }
+    }
+
+    // The guard: the one place a row crosses into the program. error rejects it; warn keeps it and says why.
+    shard Guard {
+        var kept: int = 0
+        hear @Commanded as c {
+            if c.what carries #Add {
+                let ws = words(c.rest)
+                var rank = 0
+                var title = ""
+                if len(ws) > 0 {
+                    rank = int(ws[0])
+                    title = trim(substring(c.rest, indexOf(c.rest, ws[0]) + len(ws[0]), len(c.rest)))
+                }
+                if title == "" {
+                    do *Vein.Diagnostics.Report.error("row rejected: \"\(c.rest)\" has no title")
+                } else {
+                    if rank < 1 {
+                        do *Vein.Diagnostics.Report.warn("row \"\(title)\" has rank \(rank): sent as 0, or not a number")
+                    }
+                    let r = spawn()
+                    attach $Row to r { title: title, rank: rank }
+                    mark r #Row
+                    kept += 1
+                    do *Vein.Diagnostics.Report.info("\(kept) rows kept")
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var shown: list<string> = []
+        var tally = ""
+
+        hear @Reported as r {
+            shown += r.line
+            tally = "\(r.notes)/\(r.warnings)/\(r.errors)"
+        }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")      // ends the prompt's line, so an ok or FAIL starts its own
+            var bad = 0
+            let want = "CHECK: row \"ship it\" has rank 0: sent as 0, or not a number," +
+                "ERROR: row rejected: \"7\" has no title," +
+                "CHECK: row \"paint it\" has rank 0: sent as 0, or not a number"
+            if join(shown, ",") == want {
+                do print("ok   Log.layout and Log.warnLabel from vein.settings: the guard's warnings read CHECK, its error ERROR")
+            } else {
+                do print("FAIL shown (Log.layout, Log.warnLabel): \(shown)")
+                bad += 1
+            }
+            if tally == "0/2/1" {
+                do print("ok   Log.least = 1 from vein.settings: the guard's three info totals were neither shown nor counted")
+            } else {
+                do print("FAIL counts (Log.least): \(tally)")
+                bad += 1
+            }
+            var rows: list<string> = []
+            target $Row #Row by Row.rank as r { rows += "\(r.Row.rank) \(r.Row.title)" }
+            if join(rows, ",") == "0 ship it,0 paint it,2 write the docs" {
+                do print("ok   a warned row is kept, a rejected one is not: three rows, by rank")
+            } else {
+                do print("FAIL rows \(rows)")
+                bad += 1
+            }
+            if bad == 0 { do quit(0) } else { do quit(1) }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+# The project's values (D21). Each Log line is asserted by the program: delete one and its check FAILs.
+[vsscomp.GuardedRows]
+# The NEW candidate Faults, at its Log copy: the samples' "   WARN  | …" becomes "CHECK: …".
+Log.layout = "{label}: {message}"
+Log.warnLabel = "CHECK"
+# The NEW candidate Faults: notes (the guard's running total) are not shown (the default, 0, shows every diagnostic).
+Log.least = 1
+# The earlier candidate Typist: diagnostics_guard.vein's four rows, as typed commands ("rnk" became a word).
+Keys.lines = "add 2 write the docs; add 0 ship it; add 7; add rnk paint it"
+# The earlier candidate Commands: a prompt of its own.
+Cmds.prompt = "rows> "

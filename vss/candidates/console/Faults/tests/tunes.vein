@@ -1,0 +1,83 @@
+// Faults.Faults with every shown-line setting at the copy: layout "[{label}] {shard}/{phase}:{line} {message}", labels
+// i / w / e, least 1 (notes hidden and uncounted), errors to stderr (the @Reported line is the same either way).
+//   veinc run vss/candidates/console/Faults/tests/tunes.vein --ticks 12
+// run once: info (hidden), warn, error. Frame 3: `!Log.least = 2` at run time (lands at the commit). Frame 4: a warn
+// (now hidden) and an error. {file} is written by the runtime for a raise inside a unit. Quits at frame 6.
+// Not asserted here (a VeinScript test cannot hear @Print, @PrintError or @Quit, VS0362): `echo`, which stream a line
+// went to, and `quitCode` — the report of 2026-12-19T0027Z runs those three by hand and says what came out.
+bundle FaultsTunes by vsstest {
+    need "vss.Faults"
+    need "Vein.Console"
+    need "Vein.Diagnostics"
+
+    shard Log from *vss.Faults.Log.!Faults {
+        tune layout = "[{label}] {shard}/{phase}:{line} {message}"
+        tune infoLabel = "i"
+        tune warnLabel = "w"
+        tune errorLabel = "e"
+        tune least = 1
+        tune errorsToStderr = true
+    }
+
+    shard Raise {
+        run once {
+            do *Vein.Diagnostics.Report.info("hidden note")
+            do *Vein.Diagnostics.Report.warn("first warning")
+            do *Vein.Diagnostics.Report.error("first error")
+        }
+        each tick as t {
+            if t.frame == 3 { !Log.least = 2 }
+            if t.frame == 4 {
+                do *Vein.Diagnostics.Report.warn("second warning")
+                do *Vein.Diagnostics.Report.error("second error")
+            }
+        }
+    }
+
+    // `head`, then a line number above 0, then `tail`. The number is not pinned: for a raise (not a fault) the runtime
+    // gives the line of the unit's head (`run once`), not of the statement (vss/COMPILER-LIMITS.md L13).
+    fn shownAs(text: string, head: string, tail: string) return bool {
+        if not (startsWith(text, head) and endsWith(text, tail)) { return false }
+        let n = substring(text, len(head), len(text) - len(head) - len(tail))
+        return isNumber(n) and int(n) > 0
+    }
+
+    shard Check {
+        var lines: list<string> = []
+        var counts: list<string> = []
+
+        hear @Reported as r {
+            lines += r.line
+            counts += "\(r.notes)/\(r.warnings)/\(r.errors)"
+        }
+
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                if len(lines) == 3 and shownAs(lines[0], "[w] Raise/once:", " first warning") and shownAs(lines[1], "[e] Raise/once:", " first error") {
+                    do print("ok   layout with {label} {shard} {phase} {line}; labels at the copy; a note under least 1 is not shown")
+                } else {
+                    do print("FAIL lines \(lines)")
+                    bad += 1
+                }
+                if len(lines) == 3 and shownAs(lines[2], "[e] Raise/tick:", " second error") {
+                    do print("ok   !Log.least = 2 at run time: the next warning is not shown, the error is")
+                } else {
+                    do print("FAIL run-time least: \(lines)")
+                    bad += 1
+                }
+                if join(counts, ",") == "0/1/0,0/1/1,0/1/2" {
+                    do print("ok   only what is shown is counted: no note, one warning, then the errors")
+                } else {
+                    do print("FAIL counts \(counts)")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 10 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}

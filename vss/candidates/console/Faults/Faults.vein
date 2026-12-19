@@ -1,0 +1,89 @@
+// vss/candidates/console/Faults/Faults.vein — CANDIDATE (VSS shard factory, 2026-12-19T0027Z).
+//
+//   shard Log from *vss.Faults.Log.!Faults { tune least = 1  tune quitCode = 2 }
+//   do *Vein.Diagnostics.Report.warn("row has no rank")       anywhere: what YOUR code decides is worth saying
+//   (a fault in any unit)                                      the runtime raises the same @DiagnosticRaised
+//   hear @Reported as r { … r.line … r.errors … }              each diagnostic shown, as text, with the counts so far
+//
+// stdlib/Diagnostics.vein raises diagnostics and says "collecting raised diagnostics is the tool's job, not the
+// library's". Two programs write that collector by hand, word for word the same three lines:
+// - samples/diagnostics.vein (Collector): `if d.severity == 0 { print("   note  | " + d.message) }`, then 1 → WARN,
+//   2 → ERROR;
+// - samples/diagnostics_guard.vein (Collector): the same three lines, for a guard's info / warn / error.
+// And both hand-rolled copies hide a failure without a word: an ERROR nobody hears fails the run (exit code 1, RULES
+// 28g); the moment a collector hears it, the run ends 0, so a script calling the tool can no longer tell. Measured:
+// `Report.error("boom")` alone exits 1; with the collector's hear added, it exits 0.
+//
+// The ideas: one hear of @DiagnosticRaised, the only "catch" the language has (1-LANGUAGE §9); each diagnostic at or
+// above `least` becomes ONE line from `layout` ({label} {message} {shard} {phase} {file} {line}), printed (an error
+// to stderr when `errorsToStderr`) and said as @Reported with the counts so far, so a window or a test can show it;
+// `quitCode` is how a run that hears its errors can still fail: the first error quits with it. It writes nothing on
+// any identity and keeps no state but three counts.
+bundle Faults by vss {
+
+    publicator Log {
+        shared("One diagnostic shown: its severity, the line written, and how many notes, warnings and errors so far.")
+        event @Reported { severity: int = 0, line: string = "", message: string = "", shard: string = "", notes: int = 0, warnings: int = 0, errors: int = 0 }
+
+        // Templates resolve bare names in the bundle that copies them (D27), so every stdlib name is written in full.
+        shared("Copy it: hears every @DiagnosticRaised, prints one labelled line each, says @Reported; may fail the run.")
+        shard Faults {
+            tune("The line per diagnostic: {label}, {message}, {shard}, {phase} (once, tick, hear @E), {file}, {line}.")
+            var layout: string = "   {label} | {message}"
+            tune("{label} for severity 0 (info).")
+            var infoLabel: string = "note "
+            tune("{label} for severity 1 (warning).")
+            var warnLabel: string = "WARN "
+            tune("{label} for severity 2 (error).")
+            var errorLabel: string = "ERROR"
+            tune("The lowest severity shown and counted: 0 every diagnostic, 1 warnings and errors, 2 errors only.")
+            var least: int = 0
+            tune("Write errors to stderr (do printError), so `tool > out.txt` keeps only the output; false: stdout.")
+            var errorsToStderr: bool = false
+            tune("Print each line; false: only say it as @Reported (a window shows it in a widget).")
+            var echo: bool = true
+            tune("0: keep running after an error (a heard error then ends the run with 0). Else quit with this code at the first.")
+            var quitCode: int = 0
+
+            var notes: int = 0
+            var warnings: int = 0
+            var errors: int = 0
+
+            hear *Vein.Diagnostics.Report.@DiagnosticRaised as d {
+                if d.severity >= least {
+                    var label = "\(d.severity)"
+                    if d.severity == 0 {
+                        label = infoLabel
+                        notes += 1
+                    }
+                    if d.severity == 1 {
+                        label = warnLabel
+                        warnings += 1
+                    }
+                    if d.severity >= 2 {
+                        label = errorLabel
+                        errors += 1
+                    }
+                    var text = replace(layout, "{label}", label)
+                    text = replace(text, "{shard}", d.shard)
+                    text = replace(text, "{phase}", d.phase)
+                    text = replace(text, "{file}", d.file)
+                    text = replace(text, "{line}", "\(d.line)")
+                    // The message last, so a message that itself holds "{shard}" is written as it came.
+                    text = replace(text, "{message}", d.message)
+                    if echo {
+                        if errorsToStderr and d.severity >= 2 {
+                            emit *Vein.Console.Io.@PrintError { text: text }
+                        } else {
+                            emit *Vein.Console.Io.@Print { text: text }
+                        }
+                    }
+                    emit *vss.Faults.Log.@Reported { severity: d.severity, line: text, message: d.message, shard: d.shard, notes: notes, warnings: warnings, errors: errors }
+                    if d.severity >= 2 and errors == 1 and quitCode > 0 {
+                        emit *Vein.Console.Io.@Quit { code: quitCode }
+                    }
+                }
+            }
+        }
+    }
+}

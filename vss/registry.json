@@ -3016,6 +3016,45 @@
       ],
       "differsFrom": "vss.Progress and vss.Tallies COUNT and SAY (@Progressed, and a printed line); Readout counts nothing and shows what they said in window widgets. vss.Status prints one console line of bodies' hp/coins; vss.Gauge stretches a game picture by a body's $Health. Readout writes a Desktop/UI widget's $Text or $Progress from a group's counts, chosen by data on the widget ($Readout.group), with a per-widget layout.",
       "reason": "Next gap 1 of the 2026-12-18T1227Z report: Tallies gave todo.vein and kanban.vein their counts, but their widgets still had to be written by hand (todo's SF show and its climb from group to owner to widget; kanban's #LaneCount and #Status). With Readout a desktop program's widgets say what they show and nothing repaints by hand (shown_tasks)."
+    },
+    {
+      "bundle": "vss.Faults",
+      "shard": "*vss.Faults.Log.!Faults",
+      "path": "vss/candidates/console/Faults/Faults.vein",
+      "status": "candidate",
+      "run": "2026-12-19T0027Z",
+      "uses": [
+        "*Vein.Diagnostics.Report.@DiagnosticRaised (stdlib; raised by Report.info/warn/error and by every runtime fault)",
+        "*Vein.Console.Io.@Print / @PrintError / @Quit (stdlib)",
+        "vss.Typist (Keys: types the rows, guarded_rows)",
+        "vss.Commands (Cmds: @Commanded, guarded_rows)"
+      ],
+      "declares": [
+        "@Reported { severity, line, message, shard, notes, warnings, errors } (shared)"
+      ],
+      "settings": [
+        "layout: string = \"   {label} | {message}\" — the line per diagnostic ({label} {message} {shard} {phase} {file} {line})",
+        "infoLabel: string = \"note \"",
+        "warnLabel: string = \"WARN \"",
+        "errorLabel: string = \"ERROR\"",
+        "least: int = 0 — lowest severity shown and counted",
+        "errorsToStderr: bool = false — errors through @PrintError",
+        "echo: bool = true — print; false: only @Reported",
+        "quitCode: int = 0 — else quit with it at the first error (a heard error otherwise ends the run 0)"
+      ],
+      "compositions": [
+        "vss/compositions/guarded_rows"
+      ],
+      "tests": [
+        "vss/candidates/console/Faults/tests/defaults.vein",
+        "vss/candidates/console/Faults/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/diagnostics.vein (Collector)",
+        "samples/diagnostics_guard.vein (Collector)"
+      ],
+      "differsFrom": "stdlib Vein.Diagnostics raises diagnostics and declares no collector ('collecting is the tool's job'); no vss candidate hears @DiagnosticRaised. vss.Commands writes its OWN refusals to stderr; Faults shows any shard's raised diagnostics and runtime faults, and can keep a heard error failing the run (quitCode).",
+      "reason": "Two samples hand-write the same three-line severity collector; hearing @DiagnosticRaised silently turns a failing run (exit 1) into exit 0, which the copy can undo with quitCode."
     }
   ],
   "gates": {

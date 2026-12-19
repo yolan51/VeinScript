@@ -1,0 +1,4 @@
+{
+  "Principal": "guarded_rows.vein",
+  "Bundles": [ "../../candidates/console" ]
+}

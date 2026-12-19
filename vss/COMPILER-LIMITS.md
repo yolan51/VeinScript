@@ -388,6 +388,41 @@ still searched. Workaround: the factory renamed the two later test bundles (`Tab
 programs only, no candidate changed. Owner question: should a folder search skip a bundle folder's `tests/` (or any
 file that is the principal of nothing and needed by nobody), or is a unique test-bundle name the rule?
 
+## L13. A RAISED diagnostic's `line` is the unit's head, not the statement (2026-12-19T0027Z)
+
+stdlib/Diagnostics.vein says `@DiagnosticRaised` carries "the file and the line of the statement that failed — inside
+a called fn or SF too". For a FAULT that holds (`xs[5] = 9` reports its own line). For a diagnostic a shard RAISES —
+`Report.info/warn/error`, or an emit of `@DiagnosticRaised` with no line — the runtime fills in the line of the
+unit's head instead, the same number for every raise in the block:
+
+```vein
+bundle Line by you {
+    SF two() {
+        do *Vein.Diagnostics.Report.warn("in an SF")
+    }
+    shard A {
+        run once {
+            let a = 1
+            do *Vein.Diagnostics.Report.warn("third line of the block")
+            do two()
+            emit *Vein.Diagnostics.Report.@DiagnosticRaised { severity: 1, message: "emitted directly" }
+        }
+        hear *Vein.Diagnostics.Report.@DiagnosticRaised as d { emit *Vein.Console.Io.@Print { text: "\(d.line) \(d.phase) \(d.message)" } }
+    }
+}
+```
+
+```
+6 once third line of the block
+6 once in an SF
+6 once emitted directly
+```
+
+Line 6 is `run once {`; the three raises are on lines 8, 3 and 10. A guard with several `warn`s in one handler
+therefore cannot be told apart by `{line}`. Found writing vss.Faults (its `{line}` placeholder); its test does not pin
+the number for a raise. Owner question: give a raise its statement's line (as a fault has), or say in the stdlib
+comment that a raise carries the unit's line.
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must

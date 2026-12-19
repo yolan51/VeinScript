@@ -1,0 +1,81 @@
+// Faults.Faults at its defaults (layout "   {label} | {message}", note / WARN / ERROR, least 0, stdout, echo, quitCode 0).
+//   veinc run vss/candidates/console/Faults/tests/defaults.vein --ticks 12
+// run once: info, warn and error through stdlib Report — each one line, in order, with its counts. Frame 2: a runtime
+// FAULT (a list written past its end) in a tick: the runtime's @DiagnosticRaised arrives too, as an ERROR, with the
+// shard and phase it happened in. Frame 3: a severity above the stdlib's three (5, a host's) is an ERROR. Frame 4: one
+// below 0 is under `least` and not shown. The run goes on after every error (quitCode 0). Quits at frame 6.
+bundle FaultsDefaults by vsstest {
+    need "vss.Faults"
+    need "Vein.Console"
+    need "Vein.Diagnostics"
+
+    shard Log from *vss.Faults.Log.!Faults
+
+    shard Raise {
+        run once {
+            do *Vein.Diagnostics.Report.info("4 rows arrived")
+            do *Vein.Diagnostics.Report.warn("row \"ship it\" has rank 0")
+            do *Vein.Diagnostics.Report.error("row rejected: no title")
+        }
+        each tick as t {
+            if t.frame == 2 {
+                var xs = [1]
+                xs[5] = 9
+            }
+            if t.frame == 3 { emit *Vein.Diagnostics.Report.@DiagnosticRaised { severity: 5, message: "off the scale" } }
+            if t.frame == 4 { emit *Vein.Diagnostics.Report.@DiagnosticRaised { severity: -1, message: "below every severity" } }
+        }
+    }
+
+    shard Check {
+        var lines: list<string> = []
+        var counts: list<string> = []
+        var faultShard = ""
+        var faultPhase = ""
+        var faultSeverity = -1
+
+        hear @Reported as r {
+            lines += r.line
+            counts += "\(r.severity):\(r.notes)/\(r.warnings)/\(r.errors)"
+            if r.shard == "Raise" and r.severity == 2 and not (r.message == "row rejected: no title") {
+                faultShard = r.shard
+                faultSeverity = r.severity
+            }
+        }
+
+        each tick as t {
+            if t.frame == 6 {
+                var bad = 0
+                if len(lines) == 5 and lines[0] == "   note  | 4 rows arrived" and lines[1] == "   WARN  | row \"ship it\" has rank 0" and lines[2] == "   ERROR | row rejected: no title" {
+                    do print("ok   info, warn and error: one line each, labelled as the samples' collectors label them, in order")
+                } else {
+                    do print("FAIL lines \(lines)")
+                    bad += 1
+                }
+                if len(lines) == 5 and startsWith(lines[3], "   ERROR | ") and faultShard == "Raise" and faultSeverity == 2 {
+                    do print("ok   a runtime fault is shown too, as an ERROR, with the shard it happened in; the run went on")
+                } else {
+                    do print("FAIL the fault: \(faultShard) \(faultSeverity) \(lines)")
+                    bad += 1
+                }
+                if len(lines) == 5 and lines[4] == "   ERROR | off the scale" {
+                    do print("ok   a severity above 2 is an ERROR; one below `least` (0) is not shown")
+                } else {
+                    do print("FAIL unnamed severity: \(lines)")
+                    bad += 1
+                }
+                if join(counts, ",") == "0:1/0/0,1:1/1/0,2:1/1/1,2:1/1/2,5:1/1/3" {
+                    do print("ok   @Reported carries the counts so far: notes, warnings, errors")
+                } else {
+                    do print("FAIL counts \(counts)")
+                    bad += 1
+                }
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+            if t.frame == 10 {
+                do print("FAIL the test did not end")
+                do quit(1)
+            }
+        }
+    }
+}
