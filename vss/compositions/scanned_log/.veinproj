@@ -1,0 +1,4 @@
+{
+  "Principal": "scanned_log.vein",
+  "Bundles": [ "../../candidates/console" ]
+}

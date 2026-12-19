@@ -1,0 +1,110 @@
+// vss/candidates/console/FileRows/FileRows.vein — CANDIDATE (VSS shard factory, 2026-12-19T0627Z).
+//
+//   shard Log from *vss.FileRows.Read.!FileRows { tune file = "server.log"  tune table = "log"  tune numbered = true }
+//   shard Errors from *vss.Sift.Rows.!Sift { tune table = "log"  tune into = "errors"  tune column = 1  tune query = "ERROR" }
+//   shard Shown from *vss.Table.Columns.!Table { tune table = "errors" }
+//   hear @RowsRead as r { … r.rows … r.found … }            the file was said as rows (or was missing)
+//   emit @ReadRows { table: "log" }                         read it again (`!Log.file = …` first: another file)
+//
+// Programs that look at a text file write the same loop over its lines by hand. samples/file_edit.vein's Scan reads
+// server.log, walks `lines(f.text)`, keeps `contains(l, "ERROR")`, numbers each kept line `Index + 1`, counts them in a
+// `seen` var and reports "log: N line(s) worth keeping", then "line n: text" for each — and guards with a `scanned`
+// bool so a re-read does not double the report. samples/file_tags.vein's #Log arm does it again ("log line N: …").
+// vss.Sift (search), vss.Table (columns), vss.Totals (sums) and vss.Listing (a page) already do the keeping, the
+// counting and the showing — for ROWS. Nothing turns a file into rows: vss.Records reads a file only through the
+// program's own loom hook (identities), and StringParser's parseLines says @Line events no row-reader hears.
+//
+// The ideas: the template owns the READ (once at the start, or on @ReadRows; a missing file still ends the table, so
+// a shower prints its `empty` line and nothing waits forever); each kept line is ONE @TableRow of `table`, in file
+// order, then @TableDone, then @RowsRead { rows, lines, found, why }. What a row is stays a setting: the line's
+// number as a first cell (`numbered`, counted in the file, blank lines included, so it matches an editor), blank and
+// comment lines left out (`skipBlank`, `comment`), a header skipped (`skipFirst`), and the file's own separator turned
+// into the rows' `sep` (`cellsBy`, "," for a CSV) — or, when the line is one cell, a `sep` inside it replaced by
+// `sepIn`, so "a|b" in a log never becomes two cells. Every read says the whole file again: no `scanned` guard.
+bundle FileRows by vss {
+    need "vss.Table"
+    // A copy carries this need (D39); every name below is still written in full, as in every vss template.
+
+    publicator Read {
+        shared("Read the file again and say its rows. `table` empty: every copy; else only the copy of that table.")
+        event @ReadRows { table: string = "" }
+
+        shared("A file was said as rows of `table`: `rows` kept of `lines` read; `found` false: missing, `why` says why.")
+        event @RowsRead { table: string = "", file: string = "", rows: int = 0, lines: int = 0, found: bool = false, why: string = "" }
+
+        shared("A file's line as one row's cells: `fileSep` (the file's separator) turned into `sep`, or `sep` in it into `sepIn`.")
+        fn rowCells(line: string, fileSep: string, sep: string, sepIn: string) return string {
+            if fileSep == "" { return replace(line, sep, sepIn) }
+            if fileSep == sep { return line }
+            return replace(replace(line, sep, sepIn), fileSep, sep)
+        }
+
+        shared("Copy it: reads a text file, says each kept line as a @TableRow of its table, then @TableDone and @RowsRead.")
+        shard FileRows {
+            tune("The file, under the host's files root; set at run time with `!Copy.file = …`, then @ReadRows.")
+            var file: string = "lines.txt"
+            tune("The table its rows are said as: what a vss.Table, Sift, Totals or Listing copy reads.")
+            var table: string = "lines"
+            tune("What separates two cells in a row (the readers' `sep`).")
+            var sep: string = "|"
+            tune("The file's own cell separator, turned into `sep` (\",\" for a CSV); empty: the whole line is one cell.")
+            var cellsBy: string = ""
+            tune("What a `sep` already inside a line becomes, so it is not read as a cell break.")
+            var sepIn: string = "/"
+            tune("The line's number in the file (1 first, blank lines counted) is the row's first cell.")
+            var numbered: bool = false
+            tune("Lines that are empty or only spaces are left out.")
+            var skipBlank: bool = true
+            tune("Lines that start with this (after spaces) are left out, \"#\" for a config; empty: none.")
+            var comment: string = ""
+            tune("Lines at the top left out before any other test: a header.")
+            var skipFirst: int = 0
+            tune("Read the file at the start; false: only on @ReadRows.")
+            var atStart: bool = true
+
+            run once {
+                if atStart { emit *Vein.Files.Io.@ReadFile { path: file, tag: "vss.FileRows/" + table } }
+            }
+
+            hear *vss.FileRows.Read.@ReadRows as r {
+                if r.table == "" or r.table == table {
+                    emit *Vein.Files.Io.@ReadFile { path: file, tag: "vss.FileRows/" + table }
+                }
+            }
+
+            hear *Vein.Files.Io.@FileLoaded as f {
+                if f.tag == "vss.FileRows/" + table {
+                    let all = lines(f.text)
+                    var last = len(all)
+                    // lines() gives one empty entry after a final line break, and one for an empty file: not a line.
+                    if last > 0 {
+                        if all[last - 1] == "" and (f.text == "" or endsWith(f.text, "\n")) { last -= 1 }
+                    }
+                    var kept = 0
+                    repeat last as i {
+                        let line = all[i]
+                        let bare = trim(line)
+                        var keep = i >= skipFirst
+                        if skipBlank and bare == "" { keep = false }
+                        if not (comment == "") and startsWith(bare, comment) { keep = false }
+                        if keep {
+                            kept += 1
+                            var cells = *vss.FileRows.Read.rowCells(line, cellsBy, sep, sepIn)
+                            if numbered { cells = "\(i + 1)" + sep + cells }
+                            emit *vss.Table.Columns.@TableRow { table: table, cells: cells }
+                        }
+                    }
+                    emit *vss.Table.Columns.@TableDone { table: table }
+                    emit *vss.FileRows.Read.@RowsRead { table: table, file: f.path, rows: kept, lines: last, found: true }
+                }
+            }
+
+            hear *Vein.Files.Io.@FileMissing as m {
+                if m.tag == "vss.FileRows/" + table {
+                    emit *vss.Table.Columns.@TableDone { table: table }
+                    emit *vss.FileRows.Read.@RowsRead { table: table, file: m.path, found: false, why: m.reason }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,93 @@
+// FileRows, as copied with few settings: a text file's lines become one table's rows, in file order.
+//   veinc run vss/candidates/console/FileRows/tests/defaults.vein --ticks 40
+// The file is out/rows_defaults.txt (git-ignored), written by this test each run before it is read.
+// 1. samples/file_edit.vein's server.log, said as rows: the blank line left out, the final line break is no line, a
+//    "|" inside a line becomes "/" (one cell, not two); @TableDone ends it, so vss.Table prints it; @RowsRead 3 of 4.
+// 2. the file changed at run time (`!Log.file = …`) to one that is not there: the table still ends (Table's empty
+//    line), @RowsRead found = false with a reason, and no row.
+// 3. a copy with the defaults (atStart) whose file is missing from the start: it says so once, by itself.
+// 4. reading again says the whole file again — no "scanned" guard in the program, no doubled count.
+bundle FileRowsDefaults by vsstest {
+    need "vss.FileRows"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Log from *vss.FileRows.Read.!FileRows { tune file = "out/rows_defaults.txt"  tune table = "log"  tune atStart = false }
+    shard Never from *vss.FileRows.Read.!FileRows { tune file = "out/never_written.txt"  tune table = "never" }
+    shard Shown from *vss.Table.Columns.!Table { tune table = "log"  tune echo = false }
+
+    shard Check {
+        var bad = 0
+        var cells = ""
+        var reads = 0
+        var tables = 0
+        var neverSaid = 0
+        var step = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit *Vein.Files.Io.@WriteFile {
+                path: "out/rows_defaults.txt", append: false, tag: "seed",
+                text: "INFO  started\nERROR disk full\n\nFATAL out | of memory\n"
+            }
+        }
+
+        hear *Vein.Files.Io.@FileWritten as w {
+            if w.tag == "seed" { emit @ReadRows { table: "log" } }
+        }
+
+        hear @TableRow as r {
+            if r.table == "log" { cells += "[\(r.cells)]" }
+        }
+
+        hear @Tabled as t {
+            if t.table == "log" { tables += 1 }
+        }
+
+        hear @RowsRead as r {
+            if r.table == "never" {
+                neverSaid += 1
+                do yes(not r.found and r.rows == 0 and not (r.why == ""), "a missing file at the start: said once, found false (\(r.why))")
+            }
+            if r.table == "log" {
+                reads += 1
+                if reads == 1 {
+                    do yes(r.found and r.rows == 3 and r.lines == 4 and
+                        cells == "[INFO  started][ERROR disk full][FATAL out / of memory]",
+                        "the log as rows: blank left out, last break no line, '|' kept in one cell (\(r.rows) of \(r.lines): \(cells))")
+                    cells = ""
+                    emit @ReadRows { table: "log" }
+                }
+                if reads == 2 {
+                    do yes(r.found and r.rows == 3 and cells == "[INFO  started][ERROR disk full][FATAL out / of memory]",
+                        "read again: the whole file again, not doubled (\(r.rows))")
+                    cells = ""
+                    !Log.file = "out/not_there.txt"
+                    step = 1
+                }
+                if reads == 3 {
+                    do yes(not r.found and r.rows == 0 and cells == "" and endsWith(r.file, "not_there.txt"),
+                        "the file set at run time is missing: found false, no row (\(r.file))")
+                }
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if step == 1 {
+                step = 2
+                emit @ReadRows { table: "log" }
+            }
+            if c.frame == 30 {
+                do yes(reads == 3 and tables == 3 and neverSaid == 1,
+                    "three reads, each ended as a table Table printed; the missing copy said once (\(reads), \(tables), \(neverSaid))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

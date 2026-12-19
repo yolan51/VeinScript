@@ -3055,6 +3055,49 @@
       ],
       "differsFrom": "stdlib Vein.Diagnostics raises diagnostics and declares no collector ('collecting is the tool's job'); no vss candidate hears @DiagnosticRaised. vss.Commands writes its OWN refusals to stderr; Faults shows any shard's raised diagnostics and runtime faults, and can keep a heard error failing the run (quitCode).",
       "reason": "Two samples hand-write the same three-line severity collector; hearing @DiagnosticRaised silently turns a failing run (exit 1) into exit 0, which the copy can undo with quitCode."
+    },
+    {
+      "bundle": "vss.FileRows",
+      "shard": "*vss.FileRows.Read.!FileRows",
+      "path": "vss/candidates/console/FileRows/FileRows.vein",
+      "status": "candidate",
+      "run": "2026-12-19T0627Z",
+      "uses": [
+        "*vss.Table.Columns.@TableRow / @TableDone (vss.Table)",
+        "*Vein.Files.Io.@ReadFile / @FileLoaded / @FileMissing",
+        "lines, trim, startsWith, endsWith, replace (built-ins)",
+        "!Sift, !Table, !Totals, !Listing read what it says (feeds, per connectome)"
+      ],
+      "declares": [
+        "@ReadRows { table } (shared)",
+        "@RowsRead { table, file, rows, lines, found, why } (shared)",
+        "fn rowCells(line, fileSep, sep, sepIn) (shared)"
+      ],
+      "settings": [
+        "file: string = \"lines.txt\" — the file; at run time `!Copy.file = …` then @ReadRows",
+        "table: string = \"lines\" — the table its rows are said as",
+        "sep: string = \"|\" — what separates two cells in a row",
+        "cellsBy: string = \"\" — the file's own cell separator, turned into sep; empty: the line is one cell",
+        "sepIn: string = \"/\" — what a sep already inside a line becomes",
+        "numbered: bool = false — the line's number in the file is the first cell",
+        "skipBlank: bool = true — blank lines left out",
+        "comment: string = \"\" — lines starting with this (after spaces) left out",
+        "skipFirst: int = 0 — lines at the top left out (a header)",
+        "atStart: bool = true — read at the start; false: only on @ReadRows"
+      ],
+      "compositions": [
+        "vss/compositions/scanned_log"
+      ],
+      "tests": [
+        "vss/candidates/console/FileRows/tests/defaults.vein",
+        "vss/candidates/console/FileRows/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/file_edit.vein (Scan + Report: lines(f.text), contains ERROR, Index + 1, a `seen` count, a `scanned` guard)",
+        "samples/file_tags.vein (Route, #Log arm: lines(f.text), contains ERROR / startsWith FATAL, Index + 1)"
+      ],
+      "differsFrom": "vss.Records reads a file only through the program's own loom hook (identities, a save round); FileRows needs no program code and says the lines as vss.Table rows, so Sift, Table, Totals and Listing apply to a file. StringParser's parseLines says @Line events that no row reader hears, with no skip/number/cell settings. vss.Typist types lines from a setting as @Input, not from a file.",
+      "reason": "Two samples hand-write the same read-walk-filter-number-count loop over a log file; with FileRows the existing Sift/Table stages do the filter and the showing, and the program writes no loop (scanned_log)."
     }
   ],
   "gates": {
@@ -3098,6 +3141,7 @@
     "2026-12-18T0027Z": "vss.Progress: check ok (bundle, 2 tests, vss/compositions/tallied_tasks). Tests: counts 2 ok, tunes 2 ok; integration tallied_tasks 3 ok. vss/check-all.sh fresh: ALL PASS, 236 check ok, 175 run ok (232/172 before). tallied_tasks negatives: without Left.layout 1 FAIL, without Point.missing 1 FAIL. Progress mutations: 6 of 6 caught. A first shape name $Tally clashed with ranked_board's (VS0220), renamed $Tallied before commit. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures.",
     "2026-12-18T0627Z": "vss.Acts: check ok (bundle, 2 tests, vss/compositions/acted_tasks). Tests: acts 4 ok, tunes 3 ok; integration acted_tasks 3 ok. acted_tasks negatives: without Act.removeLine 1 FAIL, without Act.already 2 FAIL, without Point.missing 1 FAIL. Acts mutations: 7 of 7 caught. See vss/reports/2026-12-18T0627Z.md for vss/check-all.sh and dotnet test.",
     "2026-12-18T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh, 244 check ok, 181 run ok). grouped_tasks negatives: each of its five vein.settings lines removed in turn gives a FAIL. Tallies mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
-    "2026-12-18T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 248 check ok, 184 run ok). shown_tasks negatives: each of its three vein.settings lines removed in turn gives a FAIL. Readout mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
+    "2026-12-18T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 248 check ok, 184 run ok). shown_tasks negatives: each of its three vein.settings lines removed in turn gives a FAIL. Readout mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
+    "2026-12-19T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh, 256 check ok, 190 run ok; 252/187 before). scanned_log negatives: each of its three vein.settings lines removed in turn gives a FAIL (3, 2, 1). FileRows mutations: 8 of 8 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
   }
 }

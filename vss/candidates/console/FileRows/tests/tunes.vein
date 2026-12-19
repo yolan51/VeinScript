@@ -1,0 +1,88 @@
+// FileRows with every row setting changed at the copy: a CSV with a header and comments, numbered, blanks kept.
+//   veinc run vss/candidates/console/FileRows/tests/tunes.vein --ticks 40
+// The file is out/rows_tunes.csv (git-ignored), written by this test each run before it is read.
+// 1. skipFirst 1 drops the header; comment "#" drops "  # note" (after its spaces); skipBlank false keeps the empty
+//    line; numbered puts each line's number in the FILE (header and comment counted) first; cellsBy "," becomes the
+//    rows' sep ";"; a ";" already in a cell becomes sepIn "+"; cells keep their spaces (vss.Table trims them).
+// 2. @ReadRows naming another table is not this copy's: nothing is read.
+// 3. a second copy of the same file with the defaults: one cell per line, the header and the comment kept, the blank
+//    line left out — the settings are each copy's own.
+bundle FileRowsTunes by vsstest {
+    need "vss.FileRows"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Csv from *vss.FileRows.Read.!FileRows {
+        tune file = "out/rows_tunes.csv"
+        tune table = "csv"
+        tune atStart = false
+        tune sep = ";"
+        tune cellsBy = ","
+        tune sepIn = "+"
+        tune numbered = true
+        tune skipBlank = false
+        tune comment = "#"
+        tune skipFirst = 1
+    }
+    shard Plain from *vss.FileRows.Read.!FileRows { tune file = "out/rows_tunes.csv"  tune table = "plain"  tune atStart = false }
+
+    shard Check {
+        var bad = 0
+        var csv = ""
+        var plain = ""
+        var reads = 0
+        var step = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        run once {
+            emit *Vein.Files.Io.@WriteFile {
+                path: "out/rows_tunes.csv", append: false, tag: "seed",
+                text: "name,qty\n  # note\napple,3\n\n pear , 2\nfig;x,1\n"
+            }
+        }
+
+        hear *Vein.Files.Io.@FileWritten as w {
+            if w.tag == "seed" {
+                emit @ReadRows { table: "elsewhere" }
+                step = 1
+            }
+        }
+
+        hear @TableRow as r {
+            if r.table == "csv" { csv += "[\(r.cells)]" }
+            if r.table == "plain" { plain += "[\(r.cells)]" }
+        }
+
+        hear @RowsRead as r {
+            reads += 1
+            if r.table == "csv" {
+                do yes(r.found and r.rows == 4 and r.lines == 6 and
+                    csv == "[3;apple;3][4;][5; pear ; 2][6;fig+x;1]",
+                    "header, comment out; blank kept; numbered in the file; ',' to ';', ';' to '+' (\(r.rows) of \(r.lines): \(csv))")
+            }
+            if r.table == "plain" {
+                do yes(r.found and r.rows == 5 and
+                    plain == "[name,qty][  # note][apple,3][ pear , 2][fig;x,1]",
+                    "the same file, another copy's defaults: one cell a line, only the blank out (\(r.rows): \(plain))")
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if step == 1 and c.frame > 3 {
+                step = 2
+                do yes(reads == 0 and csv == "" and plain == "", "@ReadRows naming another table reads nothing (\(reads))")
+                emit @ReadRows { }
+            }
+            if c.frame == 30 {
+                do yes(reads == 2, "an empty @ReadRows reads every copy, once each (\(reads))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

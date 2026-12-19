@@ -1,0 +1,77 @@
+// vss/compositions/scanned_log — samples/file_edit.vein's log scan, assembled.
+//   veinc run vss/compositions/scanned_log/scanned_log.vein --ticks 60
+//
+// file_edit's Scan reads server.log, walks `lines(f.text)`, keeps the lines that mention ERROR but are not the test
+// line, numbers each `Index + 1`, counts them in a `seen` var, guards a re-read with a `scanned` bool, and its Report
+// prints "log: N line(s) worth keeping", each "line n: text", then "FATAL at line n". samples/file_tags.vein's #Log
+// arm writes the same loop again. Here no line of the program reads the file or walks its lines:
+// - the NEW candidate FileRows (copy Log) says each line of the log as a row of "log", numbered;
+// - the earlier candidate Sift, three copies: Errors keeps the rows whose text holds ERROR ("errors"), Kept drops
+//   the test line from those ("kept"), Fatal keeps the rows whose text starts with FATAL ("fatal");
+// - the earlier candidate Table, two copies, prints "kept" and "fatal" in columns.
+// vein.settings: Log.file and Log.numbered (the NEW candidate), Shown.columns (Table). Each is asserted below.
+// The program's own part: writing the log it scans (file_edit's own seed, word for word), and the checks.
+bundle ScannedLog by vsscomp {
+    need "Vein.Console"
+    need "vss.FileRows"
+    need "vss.Sift"
+    need "vss.Table"
+
+    shard Log from *vss.FileRows.Read.!FileRows { tune table = "log"  tune atStart = false }
+    shard Errors from *vss.Sift.Rows.!Sift { tune table = "log"  tune into = "errors"  tune column = 1  tune query = "ERROR" }
+    shard Kept from *vss.Sift.Rows.!Sift { tune table = "errors"  tune into = "kept"  tune column = 1  tune query = "test"  tune drop = true }
+    shard Fatal from *vss.Sift.Rows.!Sift { tune table = "log"  tune into = "fatal"  tune column = 1  tune query = "FATAL"  tune way = "starts" }
+    shard Shown from *vss.Table.Columns.!Table { tune table = "kept" }
+    shard Fatals from *vss.Table.Columns.!Table { tune table = "fatal" }
+
+    shard Seed {
+        run once {
+            emit *Vein.Files.Io.@WriteFile {
+                path: "out/server.log", append: false, tag: "seed",
+                text: "INFO  started\n" +
+                      "ERROR disk full\n" +
+                      "INFO  retrying\n" +
+                      "FATAL out of memory\n" +
+                      "DEBUG ERROR appears in this test line\n"
+            }
+        }
+        hear *Vein.Files.Io.@FileWritten as w {
+            if w.tag == "seed" { emit @ReadRows { table: "log" } }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        var said = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        hear @RowsRead as r {
+            do yes(r.found and r.rows == 5 and endsWith(r.file, "server.log"),
+                "Log.file: the settings' log was read, all 5 lines rows (\(r.rows), \(r.file))")
+        }
+
+        hear @Tabled as t {
+            said += 1
+            if t.table == "kept" {
+                do yes(t.rows == 1 and t.text == "line  text\n----  ---------------\n   2  ERROR disk full",
+                    "Shown.columns and Log.numbered: the line worth keeping, under its header, with its number in the file")
+            }
+            if t.table == "fatal" {
+                do yes(t.rows == 1 and t.text == "4  FATAL out of memory", "FATAL at line 4, numbered by the file, no header (Fatals' own)")
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 40 {
+                do yes(said == 2, "two tables printed, once each (\(said))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.ScannedLog]
+# The NEW candidate FileRows, at its Log copy: the log file, and each line's number as the first cell (the copy says
+# neither: it reads "lines.txt", one cell a line).
+Log.file = "out/server.log"
+Log.numbered = true
+# The earlier candidate Table, at its Shown copy: the header (the copy has none).
+Shown.columns = "line|text"
