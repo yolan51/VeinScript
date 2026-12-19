@@ -1,0 +1,4 @@
+{
+  "Principal": "fetched_tasks.vein",
+  "Bundles": [ "../../candidates/console", "../../candidates/net" ]
+}

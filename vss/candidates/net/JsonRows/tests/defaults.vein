@@ -1,0 +1,95 @@
+// JsonRows, as copied with few settings: a JSON service's array answer becomes one table's rows, in answer order.
+//   veinc run vss/candidates/net/JsonRows/tests/defaults.vein --ticks 40
+// No network: the test says the @Fetched / @Failed a host would (an event like any other), as samples/db_query's
+// PostgREST would answer.
+// 1. a 2xx array: one row per record, cells in `columns` order; "a|b" stays one cell ("a/b"), a line break is a
+//    space, a field the record lacks is an empty cell, a bare number in the array is no row (skipped 1); Table prints it.
+// 2. a 401 (the service answered, with its message): no row, the table still ends, found false, why says the status.
+// 3. no answer at all (@Failed): no row, the table ends, found false, why says so.
+// 4. an answer to ANOTHER url (the program's insert, or the same select with more after it): this copy says nothing.
+// 5. a 200 whose body is not an array (an error object): refused, no row — never two rows of the object's fields.
+// 6. a copy with the defaults (url "/rows") hears none of these.
+bundle JsonRowsDefaults by vsstest {
+    need "vss.JsonRows"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Tasks from *vss.JsonRows.Reply.!JsonRows { tune url = "/rest/v1/tasks?select=id,title"  tune table = "tasks" }
+    shard Plain from *vss.JsonRows.Reply.!JsonRows
+    shard Shown from *vss.Table.Columns.!Table { tune table = "tasks"  tune echo = false }
+
+    shard Check {
+        var bad = 0
+        var cells = ""
+        var reads = 0
+        var tables = 0
+        var plainSaid = 0
+        var printed = ""
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        SF answer(status: int, body: string) {
+            emit *Vein.Net.Http.@Fetched { url: "https://demo.supabase.co/rest/v1/tasks?select=id,title", status: status, body: body }
+        }
+
+        run once {
+            do answer(200, "[{\"id\": 1, \"title\": \"buy milk\", \"rank\": 2}, {\"id\": 2, \"title\": \"a|b\"}, 7, " +
+                "{\"id\": 3, \"title\": \"two\\nlines\"}, {\"id\": 4}]")
+        }
+
+        hear @TableRow as r {
+            if r.table == "tasks" { cells += "[\(r.cells)]" }
+        }
+
+        hear @Tabled as t {
+            if t.table == "tasks" {
+                tables += 1
+                if tables == 1 { printed = t.text }
+            }
+        }
+
+        hear @JsonRead as r {
+            if r.table == "rows" { plainSaid += 1 }
+            if r.table == "tasks" {
+                reads += 1
+                if reads == 1 {
+                    do yes(r.found and r.rows == 4 and r.skipped == 1 and r.status == 200 and
+                        cells == "[1|buy milk][2|a/b][3|two lines][4|]",
+                        "a 2xx array as rows: columns in order, '|' and a line break kept in one cell, a lacking field empty, 7 skipped (\(r.rows), \(r.skipped): \(cells))")
+                    cells = ""
+                    do answer(401, "{\"message\": \"Invalid API key\"}")
+                }
+                if reads == 2 {
+                    do yes(not r.found and r.rows == 0 and cells == "" and startsWith(r.why, "status 401") and contains(r.why, "Invalid API key"),
+                        "a 401: no row, found false, why names the status and the service's message (\(r.why))")
+                    emit *Vein.Net.Http.@Fetched { url: "https://demo.supabase.co/rest/v1/tasks", status: 201, body: "[{\"id\": 9}]" }
+                    emit *Vein.Net.Http.@Fetched { url: "https://demo.supabase.co/rest/v1/tasks?select=id,title&limit=1", status: 200, body: "[{\"id\": 9}]" }
+                    emit *Vein.Net.Http.@Failed { url: "https://demo.supabase.co/rest/v1/tasks?select=id,title", reason: "connection refused" }
+                }
+                if reads == 3 {
+                    do yes(not r.found and r.rows == 0 and cells == "" and r.why == "no answer: connection refused",
+                        "no answer (@Failed): no row, found false; answers to other urls (an insert, a longer select) were not this copy's (\(r.why))")
+                    do answer(200, "{\"message\": \"bad\", \"code\": 7}")
+                }
+                if reads == 4 {
+                    do yes(not r.found and r.rows == 0 and cells == "" and r.why == "the answer is not a JSON array",
+                        "a 200 that is an object, not an array: refused, no row (\(r.why))")
+                }
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 30 {
+                do yes(reads == 4 and tables == 4 and plainSaid == 0,
+                    "four answers, each ended as a table Table printed; the default copy (url /rows) heard none (\(reads), \(tables), \(plainSaid))")
+                do yes(contains(printed, "buy milk") and contains(printed, "a/b"), "Table printed the rows: \(printed)")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

@@ -3142,6 +3142,46 @@
       ],
       "differsFrom": "vss.FileRows says a file's lines as table rows and never writes; ConfigFile reads by KEY (one event per key, its line) and edits one key in place, keeping comments, order, spacing and line ends, writing only when the text changed. vss.Records, Vein.Editing's LevelFile and toText<Ini/KeyValue> write the whole file from identities, so comments and hand-made order are lost. vein.settings is compile-time project configuration (D21), not a file the program edits at run time.",
       "reason": "Two samples hand-write a key = value config: file_edit replaces a whole old line and needs a hand guard so its write does not loop; file_tags finds a key by startsWith, which matches the wrong lines. ConfigFile reads and sets by key, applies sets heard together in one write, and never writes an unchanged file (edited_config: no line of the program touches the file)."
+    },
+    {
+      "bundle": "vss.JsonRows",
+      "shard": "*vss.JsonRows.Reply.!JsonRows",
+      "path": "vss/candidates/net/JsonRows/JsonRows.vein",
+      "status": "candidate",
+      "run": "2026-12-19T1827Z",
+      "uses": [
+        "*Vein.Net.Http.@Fetched / @Failed (stdlib answers to @Fetch, Vein.Rest.Db.get/post)",
+        "*vss.Table.Columns.@TableRow / @TableDone (says rows any vss.Table, Sift, Totals or Listing copy reads)",
+        "fromJson, trim, split, join, replace, startsWith, endsWith, substring (built-ins)",
+        "!Sift and !Table read its rows (fetched_tasks); !Totals and !Listing are fed the same way (connectome: feeds, not composed this run)"
+      ],
+      "declares": [
+        "@JsonRead { table, url, rows, skipped, status, found, why } (shared)",
+        "fn cellOf(value, sep, sepIn, missing), isFor(replyUrl, url) (shared)"
+      ],
+      "settings": [
+        "url: string = \"/rows\" — the end of the url whose answer this copy reads (a path and query is enough); empty: none",
+        "table: string = \"rows\" — the table its rows are said as",
+        "columns: string = \"id|title\" — the record fields that become a row's cells, in order, separated by `sep`",
+        "sep: string = \"|\" — what separates two cells (and two names in `columns`)",
+        "sepIn: string = \"/\" — what a `sep` inside a value becomes",
+        "at: string = \"\" — the answer's field holding the array; empty: the answer is the array",
+        "missing: string = \"\" — what a cell shows for a lacking field or a null"
+      ],
+      "compositions": [
+        "vss/compositions/fetched_tasks"
+      ],
+      "tests": [
+        "vss/candidates/net/JsonRows/tests/defaults.vein",
+        "vss/candidates/net/JsonRows/tests/tunes.vein"
+      ],
+      "handRolledIn": [
+        "samples/db_query.vein (Rows: every @Fetched, `f.url` to tell the request, the 4xx/5xx guard, fromJson, \"N rows\", then id/rank/title per row by hand)",
+        "samples/db_supabase.vein (Replies + Listing: the status guard, fromJson, the row count, \"rank title done=\" per row)",
+        "samples/json_roundtrip.vein (rows read from a field of the answer: doc.rows)"
+      ],
+      "differsFrom": "vss.FileRows says a TEXT FILE's lines as rows (cut by a separator); JsonRows says a SERVICE's JSON answer as rows, cells picked by field NAME, with the HTTP status and @Failed as refusals. vss.Records and `weave` make IDENTITIES from JSON through the program's own loom; JsonRows makes table rows for the vss row stages, with no shape declared. vss.Roster/Relay carry peer messages, not HTTP answers. It never asks: the request (url, headers, key) stays the program's (Vein.Rest.Db).",
+      "reason": "Two samples hand-write the reader of a JSON service's answer (status guard, fromJson, count, a print per row by named fields), and nothing fed the row stages (Table, Sift, Totals, Listing) from a service. Earlier reports set this aside for want of an offline stand-in for @Fetched; a program can say @Fetched itself, so the tests and fetched_tasks run with no network."
     }
   ],
   "gates": {
@@ -3186,6 +3226,7 @@
     "2026-12-18T0627Z": "vss.Acts: check ok (bundle, 2 tests, vss/compositions/acted_tasks). Tests: acts 4 ok, tunes 3 ok; integration acted_tasks 3 ok. acted_tasks negatives: without Act.removeLine 1 FAIL, without Act.already 2 FAIL, without Point.missing 1 FAIL. Acts mutations: 7 of 7 caught. See vss/reports/2026-12-18T0627Z.md for vss/check-all.sh and dotnet test.",
     "2026-12-18T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh, 244 check ok, 181 run ok). grouped_tasks negatives: each of its five vein.settings lines removed in turn gives a FAIL. Tallies mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
     "2026-12-18T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 248 check ok, 184 run ok). shown_tasks negatives: each of its three vein.settings lines removed in turn gives a FAIL. Readout mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
-    "2026-12-19T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh, 256 check ok, 190 run ok; 252/187 before). scanned_log negatives: each of its three vein.settings lines removed in turn gives a FAIL (3, 2, 1). FileRows mutations: 8 of 8 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
+    "2026-12-19T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh, 256 check ok, 190 run ok; 252/187 before). scanned_log negatives: each of its three vein.settings lines removed in turn gives a FAIL (3, 2, 1). FileRows mutations: 8 of 8 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
+    "2026-12-19T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 264 check ok, 196 run ok; 260/193 before). fetched_tasks negatives: each of its two vein.settings lines removed in turn gives a FAIL (2, 1). JsonRows mutations: 9 of 9 caught (one after a test was added). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
   }
 }

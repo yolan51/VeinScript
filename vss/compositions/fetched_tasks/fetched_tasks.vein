@@ -1,0 +1,98 @@
+// vss/compositions/fetched_tasks — samples/db_query.vein's reading of a PostgREST answer, assembled.
+//   veinc run vss/compositions/fetched_tasks/fetched_tasks.vein --ticks 60
+//
+// db_query's Rows shard hears every @Fetched, tells its request by `f.url`, guards a 4xx/5xx, `fromJson`s the body,
+// prints "N rows", then "id  rank N  title" per row by hand; db_supabase's Replies and Listing do it again. Here no
+// line of the program reads an answer or walks its records:
+// - the NEW candidate JsonRows (copy Tasks) says each record of the answer to db_query's own filter url (qBasic, every
+//   task) as a row of "tasks", with the cells `columns` names;
+// - the earlier candidate Sift (copy Found) keeps the rows whose title (column 2) holds "the" — a search over rows
+//   already fetched, where db_query sends a second filtered request for each view;
+// - the earlier candidate Table, two copies: Shown prints every task under a header, Founds prints the kept ones.
+// vein.settings: Tasks.columns (the NEW candidate), Shown.columns (Table). Each is asserted below.
+// The program's own part: ASKING stays the program's (its url, headers and key — Vein.Rest.Db's `get`), and this
+// test has no network, so shard Service answers as PostgREST would: the request's url, a JSON array, then a 401
+// (the placeholder key db_query warns about), each said as a host says @Fetched. And the checks.
+bundle FetchedTasks by vsscomp {
+    need "Vein.Console"
+    need "vss.JsonRows"
+    need "vss.Sift"
+    need "vss.Table"
+
+    shard Tasks from *vss.JsonRows.Reply.!JsonRows { tune url = "/rest/v1/tasks?select=id,title,rank&order=rank.asc"  tune table = "tasks" }
+    shard Found from *vss.Sift.Rows.!Sift { tune table = "tasks"  tune into = "found"  tune column = 2  tune query = "the" }
+    shard Shown from *vss.Table.Columns.!Table { tune table = "tasks" }
+    shard Founds from *vss.Table.Columns.!Table { tune table = "found"  tune empty = "no task found" }
+
+    // Stands in for the network: what a host says after `do *Vein.Rest.Db.get(site, key, path)`.
+    shard Service {
+        var answers = 0
+        run once {
+            emit *Vein.Net.Http.@Fetched {
+                url: "https://YOUR-PROJECT.supabase.co/rest/v1/tasks?select=id,title,rank&order=rank.asc", status: 200,
+                body: "[{\"id\": 4, \"title\": \"write the docs\", \"rank\": 1}, {\"id\": 1, \"title\": \"fix the build\", \"rank\": 3}, " +
+                      "{\"id\": 7, \"title\": \"ship it\", \"rank\": 5}]"
+            }
+        }
+        hear @JsonRead as r {
+            answers += 1
+            if answers == 1 {
+                emit *Vein.Net.Http.@Fetched {
+                    url: "https://YOUR-PROJECT.supabase.co/rest/v1/tasks?select=id,title,rank&order=rank.asc", status: 401,
+                    body: "{\"message\": \"Invalid API key\", \"hint\": \"Double check your Supabase `anon` or `service_role` API key.\"}"
+                }
+            }
+        }
+    }
+
+    shard Check {
+        var bad = 0
+        var reads = 0
+        var shown = 0
+        var found = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        hear @JsonRead as r {
+            reads += 1
+            if reads == 1 {
+                do yes(r.found and r.rows == 3 and r.status == 200, "the answer to the request's url: 3 records, 3 rows (\(r.rows))")
+            }
+            if reads == 2 {
+                do yes(not r.found and r.rows == 0 and startsWith(r.why, "status 401") and contains(r.why, "Invalid API key"),
+                    "a 401: no row, why carries the service's message, as db_query prints it (\(r.why))")
+            }
+        }
+
+        hear @Tabled as t {
+            if t.table == "tasks" {
+                shown += 1
+                if shown == 1 {
+                    do yes(t.rows == 3 and t.text == "id  rank  title\n--  ----  --------------\n 4     1  write the docs\n 1     3  fix the build\n 7     5  ship it",
+                        "Tasks.columns and Shown.columns: id, rank and title of each record, in the answer's order, under the header")
+                }
+                if shown == 2 {
+                    do yes(t.rows == 0 and contains(t.text, "(nothing)"), "after the 401, the table ends empty: Table's own empty line")
+                }
+            }
+            if t.table == "found" {
+                found += 1
+                if found == 1 {
+                    do yes(t.rows == 2 and t.text == "4  1  write the docs\n1  3  fix the build", "Sift kept the titles holding \"the\" from the same rows (no second request)")
+                }
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 40 {
+                do yes(reads == 2 and shown == 2 and found == 2, "two answers, two tables each (\(reads), \(shown), \(found))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

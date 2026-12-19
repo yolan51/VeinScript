@@ -1,0 +1,76 @@
+// JsonRows with every setting changed at the copy: the array in a field of the answer, other separators, a shown
+// `missing`, and a copy with no url.
+//   veinc run vss/candidates/net/JsonRows/tests/tunes.vein --ticks 40
+// 1. `at = "data"` (samples/json_roundtrip's `doc.rows`, an API's `{ "data": [...] }`): the field's records are the
+//    rows; `sep = ";"`, so a ";" in a value is `sepIn` ","; `missing = "-"` for a lacking field AND a null; columns
+//    named with spaces around them are trimmed; numbers and true/false print as JSON wrote them.
+// 2. an answer without that field: refused, why names it — never zero rows that look like an empty table.
+// 3. `data` that is a record, not an array: refused.
+// 4. a copy whose url is empty hears nothing, though every reply's url "ends with" "".
+bundle JsonRowsTunes by vsstest {
+    need "vss.JsonRows"
+    need "vss.Table"
+    need "Vein.Console"
+
+    shard Items from *vss.JsonRows.Reply.!JsonRows {
+        tune url = "api.example.com/v2/items"  tune table = "items"  tune at = "data"  tune columns = " name ; price ; stock ;sale"
+        tune sep = ";"  tune sepIn = ","  tune missing = "-"
+    }
+    shard Nowhere from *vss.JsonRows.Reply.!JsonRows { tune url = ""  tune table = "nowhere" }
+
+    shard Check {
+        var bad = 0
+        var cells = ""
+        var reads = 0
+        var nowhere = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        SF answer(body: string) {
+            emit *Vein.Net.Http.@Fetched { url: "https://api.example.com/v2/items", status: 200, body: body }
+        }
+
+        run once {
+            do answer("{\"total\": 2, \"data\": [{\"name\": \"tea; green\", \"price\": 3.5, \"stock\": 12, \"sale\": true}, " +
+                "{\"name\": \"cup\", \"price\": null, \"stock\": 0}]}")
+        }
+
+        hear @TableRow as r {
+            if r.table == "items" { cells += "[\(r.cells)]" }
+        }
+
+        hear @JsonRead as r {
+            if r.table == "nowhere" { nowhere += 1 }
+            if r.table == "items" {
+                reads += 1
+                if reads == 1 {
+                    do yes(r.found and r.rows == 2 and cells == "[tea, green;3.5;12;true][cup;-;0;-]",
+                        "at = data: the field's records, ';' cells, ';' in a value is ',', a null and a lacking field '-' (\(cells))")
+                    cells = ""
+                    do answer("{\"total\": 0, \"items\": []}")
+                }
+                if reads == 2 {
+                    do yes(not r.found and r.rows == 0 and cells == "" and r.why == "the answer has no `data`",
+                        "an answer without the field: refused, why names it (\(r.why))")
+                    do answer("{\"data\": {\"name\": \"one\"}}")
+                }
+                if reads == 3 {
+                    do yes(not r.found and r.rows == 0 and cells == "" and r.why == "`data` is not a JSON array",
+                        "the field is a record, not an array: refused (\(r.why))")
+                }
+            }
+        }
+
+        hear *Vein.Time.Clock.@Ticked as c {
+            if c.frame == 30 {
+                do yes(reads == 3 and nowhere == 0, "three answers read; the copy with no url heard none (\(reads), \(nowhere))")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+    }
+}

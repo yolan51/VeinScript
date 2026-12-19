@@ -1,0 +1,6 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.FetchedTasks]
+# The NEW candidate JsonRows, at its Tasks copy: the record fields that become cells (the copy says "id|title").
+Tasks.columns = "id|rank|title"
+# The earlier candidate Table, at its Shown copy: the header (the copy has none).
+Shown.columns = "id|rank|title"
