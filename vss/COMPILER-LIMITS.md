@@ -423,6 +423,36 @@ therefore cannot be told apart by `{line}`. Found writing vss.Faults (its `{line
 the number for a raise. Owner question: give a raise its statement's line (as a fault has), or say in the stdlib
 comment that a raise carries the unit's line.
 
+## L14. A loom cannot leave out a mark, so a state kept as a mark cannot be saved by one loom (2026-12-20T0027Z)
+
+RULES-OF-THUMB 5 and 10 say: a state is a MARK, and a file is saved with `toText<Format>(Loom)`. The two do not meet.
+A loom names the marks its records GET (`loom<Json> T { $Todo  mark #Todo }`); `toText<Json>(T)` writes every identity
+carrying those shapes and marks. A task that is done (`#Complete`, vss.Progress) still carries `$Todo #Todo`, so it is
+written too, and its state is lost: woven back, it is open again. There is no way to say "the ones WITHOUT #Complete":
+
+```vein
+bundle LoomNot by you {
+    need "Vein.Console"
+    shape $Todo { title: string }
+    mark #Todo
+    mark #Complete
+    loom<Json> OpenTask { $Todo   mark #Todo not #Complete }
+    shard S { run once { do print(toText<Json>(OpenTask)) } }
+}
+```
+
+```
+loomnot.vein:6:50: error VS0100: Expected member name, found MarkRef 'Complete'.
+```
+
+So apps/tasks/tasks.vein and samples/desktop/todo.vein keep "done" as a `done: bool` field — the very thing RULES-OF-THUMB
+5 tells a program not to do — because a field is the one thing a loom round-trips. The workaround in
+vss/compositions/saved_tasks: a second mark kept the OPPOSITE of the state (`#Open`, unmarked on done, marked on undo,
+in one `hear @Acted`), and one loom per state, one file each (`OpenTask { … mark #Todo #Open }`, `DoneTask { … mark
+#Todo #Complete }`). It works, at the cost of a hand-kept mirror mark that nothing checks. Owner question: let a loom
+take a target's list (`mark #Todo not #Complete` — `not` excluding on `toText`, nothing on `weave`), or let a loom carry
+a state mark as a yes/no value (written as a field, given as a mark on `weave`).
+
 ## Notes (not limits)
 
 - `veinc run --ticks N` ends with exit 0 when the ticks run out, whatever the program printed. A VeinScript test must

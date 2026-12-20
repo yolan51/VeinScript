@@ -1395,7 +1395,8 @@
         "vss/compositions/glanced_slime",
         "vss/compositions/turned_slime",
         "vss/compositions/ended_slime",
-        "vss/compositions/farewell_menu"
+        "vss/compositions/farewell_menu",
+        "vss/compositions/saved_tasks"
       ],
       "tests": [
         "vss/candidates/console/Typist/tests/types.vein",
@@ -2073,7 +2074,8 @@
         "failCode: int = 1 — the exit code of a refused one-shot command"
       ],
       "compositions": [
-        "vss/compositions/typed_ledger"
+        "vss/compositions/typed_ledger",
+        "vss/compositions/saved_tasks"
       ],
       "tests": [
         "vss/candidates/console/Commands/tests/commands.vein",
@@ -2193,7 +2195,8 @@
         "atStart: bool = true — read at the start; false: only on @RecordsReload, changes held until then"
       ],
       "compositions": [
-        "vss/compositions/kept_ledger"
+        "vss/compositions/kept_ledger",
+        "vss/compositions/saved_tasks"
       ],
       "tests": [
         "vss/candidates/console/Records/tests/rounds.vein",
@@ -2803,7 +2806,8 @@
         "twice: string = \"more than one is called {key}\" — why a key two or more carry is refused"
       ],
       "compositions": [
-        "vss/compositions/pointed_tasks"
+        "vss/compositions/pointed_tasks",
+        "vss/compositions/saved_tasks"
       ],
       "tests": [
         "vss/candidates/console/Lookup/tests/points.vein",
@@ -2840,7 +2844,8 @@
         "reuse: bool = false — hand out a removed top number again (kept_ledger); false: never twice in a run (apps/tasks)"
       ],
       "compositions": [
-        "vss/compositions/numbered_tasks"
+        "vss/compositions/numbered_tasks",
+        "vss/compositions/saved_tasks"
       ],
       "tests": [
         "vss/candidates/console/Numbers/tests/counts.vein",
@@ -2885,7 +2890,8 @@
         "atStart: bool = false — say the counts before anything was counted"
       ],
       "compositions": [
-        "vss/compositions/tallied_tasks"
+        "vss/compositions/tallied_tasks",
+        "vss/compositions/saved_tasks"
       ],
       "tests": [
         "vss/candidates/console/Progress/tests/counts.vein",
@@ -2926,7 +2932,8 @@
         "echo: bool = true — print each line"
       ],
       "compositions": [
-        "vss/compositions/acted_tasks"
+        "vss/compositions/acted_tasks",
+        "vss/compositions/saved_tasks"
       ],
       "tests": [
         "vss/candidates/console/Acts/tests/acts.vein",
@@ -3227,6 +3234,7 @@
     "2026-12-18T1227Z": "check/run/integration: all pass (vss/check-all.sh fresh, 244 check ok, 181 run ok). grouped_tasks negatives: each of its five vein.settings lines removed in turn gives a FAIL. Tallies mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
     "2026-12-18T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 248 check ok, 184 run ok). shown_tasks negatives: each of its three vein.settings lines removed in turn gives a FAIL. Readout mutations: 8 of 8 caught by its two tests. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
     "2026-12-19T0627Z": "check/run/integration: all pass (vss/check-all.sh fresh, 256 check ok, 190 run ok; 252/187 before). scanned_log negatives: each of its three vein.settings lines removed in turn gives a FAIL (3, 2, 1). FileRows mutations: 8 of 8 caught. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
-    "2026-12-19T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 264 check ok, 196 run ok; 260/193 before). fetched_tasks negatives: each of its two vein.settings lines removed in turn gives a FAIL (2, 1). JsonRows mutations: 9 of 9 caught (one after a test was added). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
+    "2026-12-19T1827Z": "check/run/integration: all pass (vss/check-all.sh fresh, 264 check ok, 196 run ok; 260/193 before). fetched_tasks negatives: each of its two vein.settings lines removed in turn gives a FAIL (2, 1). JsonRows mutations: 9 of 9 caught (one after a test was added). dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name.",
+    "2026-12-20T0027Z": "No new candidate. check/run/integration: all pass (vss/check-all.sh fresh, 265 check ok, 197 run ok; 264/196 before: + vss/compositions/saved_tasks). saved_tasks negatives: each of its four vein.settings lines removed in turn gives a FAIL (1 each); its #Open workaround removed gives a FAIL. dotnet test src/Vein.Tests: 2662/2671, the same 9 container-only failures by name."
   }
 }

@@ -1,0 +1,179 @@
+// vss/compositions/saved_tasks — a task tool that keeps its tasks between runs, with no load or save code written.
+//   veinc run vss/compositions/saved_tasks/saved_tasks.vein --ticks 120
+//
+// apps/tasks/tasks.vein reads tasks.json by hand (`fromJson`, `target rows as row: $Task`, `bring Task(…)`, its own
+// nextId scan and @Ready), writes it back on its own @Save, and keeps "done" as a bool field `done` — because a state
+// that is a MARK cannot be written by one loom: a loom names the marks its records GET, never one they lack
+// (vss/COMPILER-LIMITS.md L14). Six reports carried this composition over ("acted_tasks + vss.Records").
+//
+// Here the earlier candidates do every step:
+//   Records ×2 (copies Open, Done)  read open.json and done.json through the hooks below, write them after a change;
+//   Typist (Keys) · Commands (Cmds) the session;  Lookup (Point) finds a task by key;  Acts (Act) done/undo/remove;
+//   Numbers (Number) gives an added task the number after the highest LOADED key;  Progress (Left) "N of M left".
+// The program's own part: the verbs, what `add` makes, the two looms with their hooks, and ONE hear that keeps the
+// #Open mark the opposite of Progress's #Complete — the workaround L14 asks for — and says @RecordsChanged.
+// vein.settings: Open.file and Done.file (Records), Number.prefix is NOT set (keys stay "1", "2"…), Left.layout
+// (Progress), Act.doneLine (Acts). Each is asserted below.
+bundle SavedTasks by vsscomp {
+    need "Vein.Console"
+    need "Vein.Files"
+    need "vss.Typist"
+    need "vss.Commands"
+    need "vss.Lookup"
+    need "vss.Numbers"
+    need "vss.Progress"
+    need "vss.Acts"
+    need "vss.Records"
+
+    shape $Todo { title: string }
+    mark #Todo
+    mark #Open
+    mark #Add
+
+    // One loom per state: a record of open.json is an open task, one of done.json a finished one.
+    loom<Json> OpenTask { $Todo $Handle $Tallied   mark #Todo #Open }
+    loom<Json> DoneTask { $Todo $Handle $Tallied   mark #Todo #Complete }
+
+    shard Open from *vss.Records.File.!Records { tune kind = "open"  tune atStart = false }
+    shard Done from *vss.Records.File.!Records { tune kind = "done"  tune atStart = false }
+    shard Keys from *vss.Typist.Keys.!Typist {
+        tune lines = "add call mum; done 1; undo 2; remove 3"
+        tune first = 20  tune gap = 5
+    }
+    shard Cmds from *vss.Commands.Verbs.!Commands { tune prompt = "tasks> "  tune commandLine = false }
+    shard Point from *vss.Lookup.Handles.!Lookup { tune missing = "no task {key}" }
+    shard Number from *vss.Numbers.Counting.!Numbers
+    shard Left from *vss.Progress.Tally.!Progress
+    shard Act from *vss.Acts.Deeds.!Acts
+
+    // Records' hooks: the file's text in, the identities' text out. One pair for both copies, told apart by kind.
+    SF recordsLoaded(kind: string, text: string) {
+        if kind == "open" { weave OpenTask(text) }
+        if kind == "done" { weave DoneTask(text) }
+    }
+    fn recordsText(kind: string) return string {
+        if kind == "open" { return toText<Json>(OpenTask) }
+        if kind == "done" { return toText<Json>(DoneTask) }
+        return "[]"
+    }
+
+    shard Start {
+        run once {
+            let add = spawn()
+            attach $Verb to add { word: "add", usage: "add <title>     a new task" }
+            mark add #Usable #Add
+            let done = spawn()
+            attach $Verb to done { word: "done", usage: "done <id>       mark one done" }
+            mark done #Usable #Aimed #Completes
+            let undo = spawn()
+            attach $Verb to undo { word: "undo", usage: "undo <id>       mark it not done" }
+            mark undo #Usable #Aimed #Reopens
+            let remove = spawn()
+            attach $Verb to remove { word: "remove", usage: "remove <id>     delete one" }
+            mark remove #Usable #Aimed #Removes
+        }
+    }
+
+    shard Tasks {
+        hear @Commanded as c {
+            if c.what carries #Add {
+                if c.rest == "" {
+                    emit @Refused { who: 0, what: c.what, why: "usage: add <title>" }
+                } else {
+                    let t = spawn()
+                    attach $Todo to t { title: c.rest }
+                    attach $Handle to t { }
+                    attach $Tallied to t { }
+                    mark t #Todo #Open #Unnumbered
+                }
+            }
+        }
+        // A new task is saved once it has its number.
+        hear @Numbered as n { emit @RecordsChanged { } }
+        // L14's workaround: #Open is kept the opposite of #Complete, so each loom writes one state. Acts' mark has
+        // landed by now (@Acted is its own event); this unmark lands before @RecordsDue writes.
+        hear @Acted as a {
+            if a.what carries #Completes { unmark a.at #Open }
+            if a.what carries #Reopens { mark a.at #Open }
+            emit @RecordsChanged { }
+        }
+    }
+
+    // Not the program: a stand-in for an earlier run. It writes the two files that run would have left.
+    shard Seed {
+        var written = 0
+        run once {
+            emit *Vein.Files.Io.@WriteFile { path: !Open.file, text: "[{\"title\":\"buy milk\",\"key\":\"1\"},{\"title\":\"call bank\",\"key\":\"3\"}]", tag: "seed" }
+            emit *Vein.Files.Io.@WriteFile { path: !Done.file, text: "[{\"title\":\"pay bill\",\"key\":\"2\"}]", tag: "seed" }
+        }
+        hear *Vein.Files.Io.@FileWritten as w {
+            if w.tag == "seed" {
+                written += 1
+                if written == 2 { emit @RecordsReload { } }
+            }
+        }
+    }
+
+    shard Check {
+        var ready = ""
+        var openSaved = ""
+        var doneSaved = ""
+        var acts: list<string> = []
+        var lefts: list<string> = []
+        var numbered: list<string> = []
+        var typedAt = 0
+        var openText = ""
+        var doneText = ""
+        var bad = 0
+
+        SF yes(right: bool, words: string) {
+            if right { do print("ok   " + words) } else {
+                do print("FAIL " + words)
+                bad += 1
+            }
+        }
+
+        hear @RecordsReady as r { ready += "\(r.kind):\(r.found) " }
+        hear @RecordsSaved as s {
+            if s.kind == "open" { openSaved = s.file }
+            if s.kind == "done" { doneSaved = s.file }
+        }
+        hear @Acted as a { acts += a.line }
+        hear @Progressed as p { lefts += p.line }
+        hear @Numbered as n { numbered += n.key }
+
+        hear *vss.Typist.Keys.@Typed as d {
+            do print("")
+            typedAt = d.frame
+        }
+
+        each tick as t {
+            if typedAt > 0 and t.frame == typedAt + 5 {
+                emit *Vein.Files.Io.@ReadFile { path: !Open.file, tag: "check/open" }
+                emit *Vein.Files.Io.@ReadFile { path: !Done.file, tag: "check/done" }
+            }
+            if typedAt > 0 and t.frame == typedAt + 10 {
+                do yes(contains(ready, "open:true") and contains(ready, "done:true"),
+                    "both files read through vein.settings' Open.file and Done.file (\(ready))")
+                do yes(endsWith(openSaved, "out/saved_tasks/open.json") and endsWith(doneSaved, "out/saved_tasks/done.json"),
+                    "each state written to its own file, as vein.settings says (\(openSaved), \(doneSaved))")
+                do yes(join(numbered, ",") == "4",
+                    "add got key 4: Numbers counted the LOADED keys 1-3 (\(numbered))")
+                do yes(join(acts, ",") == "finished 1,undo 2,removed 3",
+                    "done, undo and remove acted on loaded tasks; done said vein.settings' Act.doneLine (\(acts))")
+                do yes(join(lefts, ",") == "2 open of 3,3 open of 4,2 open of 4,3 open of 4,2 open of 3",
+                    "Progress counted the loaded #Complete and followed every act in Left.layout's words (\(lefts))")
+                do yes(contains(openText, "pay bill") and contains(openText, "call mum") and not (contains(openText, "buy milk")) and not (contains(openText, "call bank")),
+                    "open.json holds the reopened and the added task only: \(openText)")
+                do yes(contains(doneText, "buy milk") and not (contains(doneText, "pay bill")) and not (contains(doneText, "call bank")),
+                    "done.json holds the finished task only: \(doneText)")
+                if bad == 0 { do quit(0) } else { do quit(1) }
+            }
+        }
+
+        hear *Vein.Files.Io.@FileLoaded as f {
+            if f.tag == "check/open" { openText = f.text }
+            if f.tag == "check/done" { doneText = f.text }
+        }
+    }
+}

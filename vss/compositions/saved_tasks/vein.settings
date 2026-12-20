@@ -1,0 +1,9 @@
+# The project's values (D21). Every line below is asserted by the program: delete one and its check FAILs.
+[vsscomp.SavedTasks]
+# Records, at its two copies: where each state's tasks are kept (the copies say "records.json").
+Open.file = "out/saved_tasks/open.json"
+Done.file = "out/saved_tasks/done.json"
+# Progress, at its Left copy: the line (the default is "{left} of {all} left").
+Left.layout = "{left} open of {all}"
+# Acts, at its Act copy: what `done` says (the default is "done {key}").
+Act.doneLine = "finished {key}"
