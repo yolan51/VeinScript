@@ -1,0 +1,53 @@
+// samples/experts/experts.vein — one language model, two experts, switched without reloading the model.
+//
+//     pip install -r samples/experts/server/requirements.txt
+//     python samples/experts/server/make_demo.py          (once: a toy model and two toy experts)
+//     veinc run samples/experts/experts.vein
+//
+// The Python this replaces:
+//
+//     model = PeftModel.from_pretrained(base_model, "Experts/Networking/v1.0", adapter_name="Networking")
+//     model.load_adapter("Experts/Debugging/v1.0", adapter_name="Debugging")
+//     model.set_adapter("Networking")
+//     model.set_adapter("Debugging")
+//
+// The calls still happen, in server/expert_server.py; bundles/Experts.vein starts it and talks to it. A real model
+// is a different name here — @LoadModel { name: "Qwen/Qwen2.5-0.5B-Instruct" } — with adapters trained on that model.
+
+bundle VeinMind by you {
+    need "faculty.Experts"
+    need "Vein.Console"
+
+    shard Work {
+        run once {
+            emit @LoadModel { name: "VeinMind" }
+            emit @AddExpert { name: "Networking" }
+            emit @AddExpert { name: "Debugging" }
+
+            emit @ActivateExpert { name: "Networking" }
+            emit @Generate { text: "Create a multiplayer server" }
+
+            emit @ActivateExpert { name: "Debugging" }
+            emit @ReviewGeneratedCode { }
+            emit @Generate { text: "Create a multiplayer server" }     // the same question, another expert
+
+            emit @CloseModel { }
+        }
+    }
+
+    shard Screen {
+        var code: int = 0
+
+        hear @ModelLoaded as m { do print("loaded \(m.name): \(m.about), \(m.seconds) s") }
+        hear @ExpertAdded as e { do print("added \(e.name), \(e.seconds) s") }
+        hear @ExpertActivated as e { do print("\n== \(e.name) is active (switched in \(e.seconds) s)") }
+        hear @Generated as g { do print("\n[\(g.expert)] wrote:\n\(g.text)") }
+        hear @Reviewed as r { do print("\n[\(r.expert)] reviewed it:\n\(r.text)") }
+        hear @ModelClosed as c { do quit(code) }
+        hear @ExpertsFailed as f {
+            do printError("could not \(f.action) \(f.name): \(f.reason)")
+            code = 1
+            emit @CloseModel { }
+        }
+    }
+}

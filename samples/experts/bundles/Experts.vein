@@ -1,0 +1,303 @@
+// faculty.Experts — a language model and its experts (LoRA adapters), driven by events.
+//
+// The model runs in Python (server/expert_server.py, Hugging Face PEFT). This bundle starts that program, sends it
+// one order at a time over HTTP on this machine, and says what came back. A program that needs it writes no Python:
+//
+//     emit @LoadModel { name: "VeinMind" }
+//     emit @AddExpert { name: "Networking" }
+//     emit @ActivateExpert { name: "Networking" }
+//     emit @Generate { text: "Create a multiplayer server" }
+//
+// ORDERS WAIT THEIR TURN. All four lines above run in one moment, and loading takes seconds. Each becomes an
+// identity marked #Waiting; the first one is sent when nothing is #Running (D30: order is stated with marks).
+//
+// A FAILURE STOPS THE REST. When an order fails, those still waiting are dropped and @ExpertsFailed says why: after a
+// failed @ActivateExpert, a @Generate that went ahead would be answered by the wrong expert.
+
+bundle Experts by faculty {
+    need "Vein.Programs"
+    need "Vein.Net"
+
+    publicator Mind {
+        shared("Load a base model: a folder under Models/, or a Hugging Face id. It replaces the one loaded, and its experts.")
+        event @LoadModel { name: string }
+
+        shared("Load an expert next to the model, from Experts/<name>/<version> unless `path` says where. It is not active yet.")
+        event @AddExpert { name: string, version: string = "v1.0", path: string = "" }
+
+        shared("Answer with this expert from now on. The base model is not reloaded. \"\" is the base model alone.")
+        event @ActivateExpert { name: string }
+
+        shared("Let go of an expert's memory.")
+        event @RemoveExpert { name: string }
+
+        shared("Ask the model, through the active expert. `limit` is the most tokens it may write.")
+        event @Generate { text: string, limit: int = 300 }
+
+        shared("Ask the active expert to review the last thing generated.")
+        event @ReviewGeneratedCode { limit: int = 300 }
+
+        shared("Stop the Python program, once every order before this one is done.")
+        event @CloseModel { }
+
+        shared("The base model is loaded.")
+        event @ModelLoaded { name: string, about: string, seconds: float }
+
+        shared("An expert is loaded, and can be activated.")
+        event @ExpertAdded { name: string, seconds: float }
+
+        shared("This expert answers from now on.")
+        event @ExpertActivated { name: string, seconds: float }
+
+        shared("The expert is gone.")
+        event @ExpertRemoved { name: string }
+
+        shared("What the model wrote. `expert` is who wrote it, \"\" for the base model alone.")
+        event @Generated { expert: string, text: string, seconds: float }
+
+        shared("What the active expert said about the last generated text.")
+        event @Reviewed { expert: string, text: string, seconds: float }
+
+        shared("The Python program has stopped.")
+        event @ModelClosed { }
+
+        shared("An order failed, and the orders after it were dropped.")
+        event @ExpertsFailed { action: string, name: string, reason: string }
+
+        shared("An expert the model holds. The one that answers wears #ActiveExpert.")
+        shape $Expert { name: string, path: string }
+
+        shared("The expert that answers now.")
+        mark #ActiveExpert
+    }
+
+    // What the server is asked, field for field its JSON.
+    shape $Order { action: string, name: string = "", path: string = "", text: string = "", limit: int = 0 }
+    shape $Mind { lastText: string = "" }
+
+    mark #Waiting
+    mark #Running
+    mark #Review       // a "generate" whose question is the last generated text
+    mark #Starting     // on the $Mind: the Python program is not answering yet
+    mark #Ready        // on the $Mind: it is
+    mark #Ours         // on the $Mind: this run started it, and hears it end
+    mark #Closing      // on the $Mind: it was told to stop, and has not ended yet
+
+    event @Next { }
+    event @Answered { ok: bool, text: string, seconds: float }
+    event @Failing { reason: string }
+
+    builder Order { $Order  mark #Waiting }
+    builder ReviewOrder { $Order  mark #Waiting  mark #Review }
+
+    fn reviewOf(text: string) return string {
+        return "Review this code and say what is wrong with it:\n" + text
+    }
+
+    // ---- what the program asks becomes an order -----------------------------------------------------------
+
+    shard Orders {
+        run once { let m = spawn()  attach $Mind to m { } }
+
+        hear @LoadModel as l {
+            bring Order("load", l.name, "", "", 0)
+            emit @Next { }
+        }
+        hear @AddExpert as a {
+            var path = a.path
+            if path == "" { path = "Experts/\(a.name)/\(a.version)" }
+            bring Order("add", a.name, path, "", 0)
+            emit @Next { }
+        }
+        hear @ActivateExpert as a {
+            bring Order("activate", a.name, "", "", 0)
+            emit @Next { }
+        }
+        hear @RemoveExpert as r {
+            bring Order("remove", r.name, "", "", 0)
+            emit @Next { }
+        }
+        hear @Generate as g {
+            bring Order("generate", "", "", g.text, g.limit)
+            emit @Next { }
+        }
+        hear @ReviewGeneratedCode as r {
+            target $Mind as m { bring ReviewOrder("generate", "", "", reviewOf(m.Mind.lastText), r.limit) }
+            emit @Next { }
+        }
+        hear @CloseModel as c {
+            bring Order("close", "", "", "", 0)
+            emit @Next { }
+        }
+    }
+
+    // ---- one order at a time, over HTTP -------------------------------------------------------------------
+
+    shard Wire {
+        tune("Where the Python program answers. Change its --port in programs.json too.")
+        var address: string = "http://127.0.0.1:8765"
+        tune("Seconds to wait for the Python program to answer for the first time.")
+        var patience: int = 60
+        var waited: int = 0
+
+        hear @Next as n {
+            var busy = false
+            target $Order #Running as o { busy = true }
+            if not busy {
+                target $Mind not #Ready not #Starting as m {
+                    target $Order #Waiting as o {
+                        if o.Order.action == "close" {
+                            destroy o
+                            emit @ModelClosed { }       // it is not running: nothing to stop
+                        } else {
+                            waited = 0
+                            mark m #Starting
+                            emit *Vein.Programs.Events.@StartProgram { name: "ExpertServer", tag: "experts" }
+                        }
+                        break
+                    }
+                }
+                target $Mind #Ready as m {
+                    target $Order #Waiting as o {
+                        unmark o #Waiting
+                        mark o #Running
+                        if o.Order.action == "close" {
+                            do *Vein.Net.Http.post(address + "/close", "")
+                        } else {
+                            do *Vein.Net.Http.post(address + "/orders", toJson(o.Order))
+                        }
+                        break
+                    }
+                }
+            }
+        }
+
+        every 1 {
+            target $Mind #Starting as m {
+                waited += 1
+                if waited > patience {
+                    emit *Vein.Programs.Events.@StopProgram { name: "ExpertServer", tag: "late" }
+                    emit @Failing { reason: "the Python program did not answer at \(address) within \(patience) s" }
+                } else {
+                    do *Vein.Net.Http.get(address + "/health")
+                }
+            }
+        }
+
+        hear *Vein.Net.Http.@Fetched as f {
+            if f.url == address + "/health" {
+                target $Mind #Starting as m {
+                    unmark m #Starting
+                    mark m #Ready
+                    emit @Next { }
+                }
+            } else if f.url == address + "/close" {
+                // Closed means ENDED when it is ours: until then it holds the port the next run needs.
+                target $Mind #Ours as m { mark m #Closing }
+                target $Mind not #Ours as m { emit @Answered { ok: true, text: "", seconds: 0.0 } }
+            } else if startsWith(f.url, address + "/orders") {
+                let reply = fromJson(f.body)
+                if f.status == 202 {
+                    do *Vein.Net.Http.get("\(address)/orders/\(reply.id)")
+                } else if not (f.status == 200) {
+                    emit @Failing { reason: "the Python program answered \(f.status): \(f.body)" }
+                } else if reply.done {
+                    emit @Answered { ok: reply.ok, text: reply.text, seconds: reply.seconds }
+                } else {
+                    do *Vein.Net.Http.get(f.url)
+                }
+            }
+        }
+
+        // No answer to /health only means it is still starting: `every 1` asks again.
+        hear *Vein.Net.Http.@Failed as f {
+            if f.url == address + "/close" {
+                emit @Answered { ok: true, text: "", seconds: 0.0 }     // already gone, which is what was asked
+            } else if startsWith(f.url, address + "/orders") {
+                target $Mind as m { unmark m #Ready }                   // the next order starts it again, empty
+                target $Expert as x { destroy x }
+                emit @Failing { reason: "the Python program stopped answering: \(f.reason)" }
+            }
+        }
+
+        hear *Vein.Programs.Events.@ProgramRefused as r {
+            if r.tag == "experts" { emit @Failing { reason: r.reason } }
+        }
+        hear *Vein.Programs.Events.@ProgramStarted as s {
+            if s.tag == "experts" { target $Mind as m { mark m #Ours } }
+        }
+        hear *Vein.Programs.Events.@ProgramEnded as e {
+            if e.tag == "experts" {
+                target $Mind #Closing as m { emit @Answered { ok: true, text: "", seconds: 0.0 } }
+                // Code 3: the port is taken, by a server an earlier run left open. /health finds that one.
+                if not (e.code == 3) {
+                    target $Mind #Starting as m {
+                        emit @Failing { reason: "the Python program ended with code \(e.code); server.log says why" }
+                    }
+                }
+                target $Mind as m {
+                    unmark m #Ours
+                    unmark m #Closing
+                }
+            }
+        }
+    }
+
+    // ---- what an answer means -----------------------------------------------------------------------------
+
+    shard Answers {
+        hear @Answered as a {
+            target $Order #Running as o {
+                if not a.ok {
+                    emit @Failing { reason: a.text }
+                } else {
+                    let action = o.Order.action
+                    if action == "load" {
+                        target $Expert as x { destroy x }
+                        emit @ModelLoaded { name: o.Order.name, about: a.text, seconds: a.seconds }
+                    } else if action == "add" {
+                        let x = spawn()
+                        attach $Expert to x { name: o.Order.name, path: o.Order.path }
+                        emit @ExpertAdded { name: o.Order.name, seconds: a.seconds }
+                    } else if action == "activate" {
+                        target $Expert as x {
+                            if x.Expert.name == o.Order.name { mark x #ActiveExpert } else { unmark x #ActiveExpert }
+                        }
+                        emit @ExpertActivated { name: o.Order.name, seconds: a.seconds }
+                    } else if action == "remove" {
+                        target $Expert as x { if x.Expert.name == o.Order.name { destroy x } }
+                        emit @ExpertRemoved { name: o.Order.name }
+                    } else if action == "generate" {
+                        var who = ""
+                        target $Expert #ActiveExpert as x { who = x.Expert.name }
+                        if o carries #Review {
+                            emit @Reviewed { expert: who, text: a.text, seconds: a.seconds }
+                        } else {
+                            target $Mind as m { m.Mind.lastText = a.text }
+                            target $Order #Review #Waiting as r { r.Order.text = reviewOf(a.text) }
+                            emit @Generated { expert: who, text: a.text, seconds: a.seconds }
+                        }
+                    } else if action == "close" {
+                        target $Expert as x { destroy x }
+                        target $Mind as m { unmark m #Ready }
+                        emit @ModelClosed { }
+                    }
+                    destroy o
+                    emit @Next { }
+                }
+            }
+        }
+
+        hear @Failing as f {
+            var action = "start"
+            var name = "ExpertServer"
+            target $Order #Running as o {
+                action = o.Order.action
+                name = o.Order.name
+            }
+            target $Order as o { destroy o }
+            target $Mind as m { unmark m #Starting }
+            emit @ExpertsFailed { action: action, name: name, reason: f.reason }
+        }
+    }
+}

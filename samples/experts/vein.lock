@@ -1,0 +1,25 @@
+# vein.lock — the signatures this project was written against, for every member it uses from bundles/.
+#
+# A builder, fn or SF takes its arguments BY POSITION. If a bundle swaps two parameters of the same type,
+# every call still compiles and now means something else. The compiler compares each use with the line
+# below: a parameter that MOVED is VS0344 (an error, at the call); any other change is VS0345 (a warning).
+# Events are matched by field NAME, so their order is never reported.
+#
+# Lines are added by the first `veinc run` / `build` / `serve` / `render` that uses something not listed.
+# A line that CHANGED is never rewritten for you: read what the bundle changed, fix the calls, then run
+# `veinc lock <app-or-file>`. Compiling never writes this file. Commit it. In a merge conflict, keep
+# either side and run `veinc lock`. The standard library is not recorded: it ships with the compiler.
+
+event faculty.Experts.Mind.ActivateExpert { name: string }
+event faculty.Experts.Mind.AddExpert { name: string, path: string, version: string }
+event faculty.Experts.Mind.CloseModel { }
+event faculty.Experts.Mind.ExpertActivated { name: string, seconds: float }
+event faculty.Experts.Mind.ExpertAdded { name: string, seconds: float }
+event faculty.Experts.Mind.ExpertsFailed { action: string, name: string, reason: string }
+event faculty.Experts.Mind.Generate { limit: int, text: string }
+event faculty.Experts.Mind.Generated { expert: string, seconds: float, text: string }
+event faculty.Experts.Mind.LoadModel { name: string }
+event faculty.Experts.Mind.ModelClosed { }
+event faculty.Experts.Mind.ModelLoaded { about: string, name: string, seconds: float }
+event faculty.Experts.Mind.ReviewGeneratedCode { limit: int }
+event faculty.Experts.Mind.Reviewed { expert: string, seconds: float, text: string }

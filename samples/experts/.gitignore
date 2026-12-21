@@ -1,0 +1,5 @@
+# Made by server/make_demo.py on each machine: the model, the experts and where Python is.
+Models/
+Experts/
+programs.json
+server.log
